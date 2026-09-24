@@ -1,0 +1,46 @@
+[package]
+name = "zecnero-wallet-gui"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Zecnero desktop wallet (Tauri), transparent-only testnet beta"
+license = "MIT OR Apache-2.0"
+repository = "https://gitlab.com/zecnero/zecnero-wallet-gui"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = { version = "1", features = ["alloc"] }
+rand = "0.8"
+qrcode = { version = "0.14", default-features = false }
+# All key, address, fee, signing and amount logic lives here.
+zecnero-wallet = { path = "../../zecnero-wallet" }
+
+[features]
+# Serves ../ui from inside the binary. The Tauri CLI turns this on for
+# release builds; a plain `cargo build --release` needs --features custom-protocol.
+custom-protocol = ["tauri/custom-protocol"]
+
+[dev-dependencies]
+rqrr = "0.8"
+
+# A dependency's [patch] section is ignored by Cargo, so the patch that
+# gives zecnero-wallet Zecnero's branch ID and address prefixes has to be
+# repeated here. Without it the GUI would link upstream Zcash constants.
+# Keep in sync with ../../zecnero-wallet/Cargo.toml.
+[patch.crates-io]
+zcash_protocol = { path = "../../zecnerod/vendor/zcash_protocol" }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+debug = 0
+strip = true
+lto = "thin"
+codegen-units = 4

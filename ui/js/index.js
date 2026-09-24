@@ -1,0 +1,11 @@
+(function () {
+  'use strict';
+  api('app_state').then(function (s) {
+    if (!s.hasWallet) go('welcome.html');
+    else if (!s.unlocked) go('unlock.html');
+    else if (s.needsBackup) go('seed.html');
+    else go('wallet.html');
+  }, function (e) {
+    document.getElementById('msg').textContent = e.message;
+  });
+})();

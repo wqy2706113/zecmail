@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="assets/zecnero-coin.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<title>Zecnero Wallet</title>
+</head>
+<body>
+<x-dc></x-dc>
+<template id="dc">
+<div css="width: 100vw; height: 100vh; min-width: 1100px; background: #1F1F1F; display: flex; overflow: hidden;">
+
+<aside css="width: 240px; flex-shrink: 0; background: #161616; border-right: 1px solid #2E2E2E; box-sizing: border-box; padding: 24px 16px; display: flex; flex-direction: column; gap: 28px;">
+<div css="display: flex; align-items: center; gap: 12px; padding: 0 8px;">
+<img src="assets/zecnero-coin.svg" alt="" css="width: 32px; height: 32px;">
+<div css="display: flex; flex-direction: column; gap: 2px;"><span css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em;">ZECNERO</span><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A6A6A6; letter-spacing: 0.1em;">WALLET</span></div>
+</div>
+<nav aria-label="Wallet" css="display: flex; flex-direction: column; gap: 4px; font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase;">
+<sc-for list="{{tabs}}" as="t">
+<button type="button" onClick="{{t.go}}" aria-current="{{t.cur}}" css="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: none; cursor: pointer; text-align: left; font: inherit; letter-spacing: inherit; text-transform: inherit; background: {{t.bg}}; color: {{t.fg}};">{{t.label}}</button>
+</sc-for>
+</nav>
+<div css="flex-grow: 1;"></div>
+<button type="button" onClick="{{lockNow}}" css="height: 40px; background: transparent; border: 1px solid #3A3A3A; color: #D9D9D9; font-family: 'JetBrains Mono', monospace; font-size: 12px; cursor: pointer;">Lock wallet</button>
+<div css="background: #1F1F1F; border: 1px solid #2E2E2E; padding: 14px; display: flex; flex-direction: column; gap: 8px;">
+<div css="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #D9D9D9;"><span css="width: 8px; height: 8px; background: {{syncColor}};"></span>{{syncLabel}}</div>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A6A6A6;">{{syncDetail}}</span>
+</div>
+</aside>
+
+<main css="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; position: relative;">
+<svg width="100%" height="100%" viewBox="0 0 1040 800" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" css="position: absolute; left: 0; top: 0;">
+<polygon points="1040,0 1040,800 772,800 1040,480" fill="#222222"></polygon>
+<line x1="1310" y1="160" x2="772" y2="800" stroke="{{accent}}" stroke-width="1.5" opacity="0.6"></line>
+</svg>
+<div css="position: relative; height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 0 40px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #2E2E2E;">
+<h1 css="margin: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 22px; color: #FFFFFF;">{{title}}</h1>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.08em; color: #F2B08C; border: 1px solid #7A4A30; padding: 4px 8px;">{{badge}}</span>
+</div>
+<sc-if value="{{banner}}"><div css="position: relative; padding: 12px 40px; background: #3A2320; color: #F2C2B0; font-size: 14px; border-bottom: 1px solid #E8543A;">{{banner}}</div></sc-if>
+
+<div class="scroll" css="position: relative; flex-grow: 1; min-height: 0;">
+
+<sc-if value="{{isOverview}}">
+<div css="box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 28px;">
+<div css="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;">
+<div css="grid-column: span 2; background: {{accent}}; color: #1A1A1A; padding: 28px 32px; display: flex; flex-direction: column; gap: 8px; clip-path: polygon(24px 0, 100% 0, 100% calc(100% - 24px), calc(100% - 24px) 100%, 0 100%, 0 24px);">
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase;">Spendable balance</span>
+<span css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 56px; line-height: 1.0;">{{spendable}}</span>
+<div css="display: flex; gap: 12px; padding-top: 14px;">
+<button type="button" onClick="{{goSend}}" css="height: 44px; padding: 0 22px; background: #1A1A1A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Send</button>
+<button type="button" onClick="{{goReceive}}" css="height: 44px; padding: 0 22px; background: transparent; color: #1A1A1A; border: 2px solid #1A1A1A; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Receive</button>
+</div>
+</div>
+<div css="display: flex; flex-direction: column; gap: 16px;">
+<sc-for list="{{subBalances}}" as="b">
+<div css="flex-grow: 1; background: #262626; border: 1px solid #3A3A3A; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px;"><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #A6A6A6; text-transform: uppercase;">{{b.label}}</span><span css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 26px; color: #FFFFFF;">{{b.value}}</span></div>
+</sc-for>
+</div>
+</div>
+<div css="display: flex; flex-direction: column; gap: 12px;">
+<h2 css="margin: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em; text-transform: uppercase;">Recent activity</h2>
+<div css="border: 1px solid #3A3A3A; background: #1F1F1F;">
+<sc-for list="{{activity}}" as="a">
+<div css="display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 0 20px; border-bottom: 1px solid #2E2E2E;">
+<span css="width: 36px; height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #2E2E2E; font-family: 'JetBrains Mono', monospace; font-size: 16px; color: {{a.iconColor}};">{{a.icon}}</span>
+<div css="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><span css="font-size: 15px; color: #FFFFFF;">{{a.label}}</span><span css="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A6A6A6;">{{a.when}}</span></div>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: {{a.tagColor}}; border: 1px solid {{a.tagColor}}; padding: 3px 8px;">{{a.tag}}</span>
+<span css="width: 170px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 15px; color: {{a.amtColor}};">{{a.amt}}</span>
+</div>
+</sc-for>
+<sc-if value="{{activityEmpty}}"><div css="padding: 22px 20px; font-size: 14px; color: #A6A6A6;">{{activityEmpty}}</div></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isSendForm}}">
+<div css="box-sizing: border-box; padding: 32px 40px; display: flex; gap: 32px; align-items: flex-start;">
+<div css="flex-grow: 1; max-width: 560px; display: flex; flex-direction: column; gap: 20px;">
+<div css="display: flex; flex-direction: column; gap: 8px;">
+<label for="to" css="font-size: 14px; font-weight: 500; color: #D9D9D9;">To</label>
+<input id="to" value="{{formTo}}" type="text" spellcheck="false" autocomplete="off" placeholder="{{toPlaceholder}}" css="height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; outline: none; font-size: 14px;">
+</div>
+<div css="display: flex; flex-direction: column; gap: 8px;">
+<label for="amt" css="font-size: 14px; font-weight: 500; color: #D9D9D9;">Amount</label>
+<div css="display: flex;">
+<input id="amt" value="{{formAmt}}" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" css="flex-grow: 1; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; outline: none; border-right: none; font-size: 18px;">
+<span css="height: 52px; display: flex; align-items: center; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; border-left: none; font-family: 'JetBrains Mono', monospace; color: #A6A6A6;">ZMR</span>
+<button type="button" onClick="{{sendMax}}" disabled="{{busy}}" css="height: 52px; padding: 0 18px; margin-left: 8px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; cursor: pointer;">MAX</button>
+</div>
+<span css="font-size: 13px; color: #A6A6A6;">{{available}}</span>
+</div>
+<p css="margin: 0; min-height: 20px; font-size: 14px; color: #E8A090;">{{sendErr}}</p>
+<button type="button" onClick="{{review}}" disabled="{{busy}}" css="height: 56px; padding: 0 28px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);">Review send</button>
+</div>
+<div css="width: 340px; flex-shrink: 0; background: #262626; border: 1px solid #3A3A3A; padding: 24px; display: flex; flex-direction: column; gap: 16px;">
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #A6A6A6; text-transform: uppercase;">Privacy check</span>
+<div css="display: flex; align-items: center; gap: 12px;"><span css="width: 40px; height: 40px; border: 2px solid #A6A6A6; box-sizing: border-box;"></span><span css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 22px; color: #FFFFFF;">Transparent</span></div>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8;">This beta sends transparent transactions only. Sender, receiver and amount are public on chain.</p>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8;">You will see the exact fee and change on the next screen before anything is signed.</p>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isSendConfirm}}">
+<div css="box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 22px; max-width: 720px;">
+<h2 css="margin: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em; text-transform: uppercase;">Confirm send</h2>
+<div css="background: #262626; border: 1px solid #3A3A3A; padding: 24px; display: flex; flex-direction: column; gap: 14px; font-family: 'JetBrains Mono', monospace; font-size: 14px;">
+<div css="display: flex; flex-direction: column; gap: 6px;"><span css="color: #A6A6A6; font-size: 12px; letter-spacing: 0.1em;">TO</span><span css="color: #FFFFFF; word-break: break-all; font-size: 15px;">{{pv.to}}</span></div>
+<div css="border-top: 1px solid #3A3A3A;"></div>
+<div css="display: flex; justify-content: space-between; color: #D9D9D9;"><span>Amount</span><span>{{pv.amount}}</span></div>
+<div css="display: flex; justify-content: space-between; color: #D9D9D9;"><span>Network fee</span><span>{{pv.fee}}</span></div>
+<div css="display: flex; justify-content: space-between; color: #FFFFFF; font-weight: 500;"><span>Total leaving wallet</span><span>{{pv.total}}</span></div>
+<div css="border-top: 1px solid #3A3A3A;"></div>
+<div css="display: flex; justify-content: space-between; color: #A6A6A6;"><span>Change back to you</span><span>{{pv.change}}</span></div>
+<div css="display: flex; justify-content: space-between; color: #A6A6A6;"><span>Inputs spent</span><span>{{pv.inputs}}</span></div>
+<sc-if value="{{hasDust}}"><div css="display: flex; justify-content: space-between; color: #E8A090;"><span>Change too small to keep, added to fee</span><span>{{pv.dust}}</span></div></sc-if>
+</div>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8;">Check the address character by character against where you copied it from. A transaction cannot be reversed once sent.</p>
+<p css="margin: 0; min-height: 20px; font-size: 14px; color: #E8A090;">{{sendErr}}</p>
+<div css="display: flex; gap: 12px;">
+<button type="button" onClick="{{confirmSend}}" disabled="{{busy}}" css="height: 56px; padding: 0 28px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);">Confirm and send</button>
+<button type="button" onClick="{{cancelSend}}" disabled="{{busy}}" css="height: 56px; padding: 0 28px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Cancel</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isSendDone}}">
+<div css="box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 18px; max-width: 720px;">
+<h2 css="margin: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em; text-transform: uppercase;">Sent</h2>
+<p css="margin: 0; font-size: 15px; color: #D9D9D9;">The transaction was accepted by your node. Transaction id:</p>
+<div css="background: #111111; border: 1px solid #3A3A3A; padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #FFFFFF; word-break: break-all;">{{txid}}</div>
+<div><button type="button" onClick="{{goOverview}}" css="height: 56px; padding: 0 28px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Back to overview</button></div>
+</div>
+</sc-if>
+
+<sc-if value="{{isReceive}}">
+<div css="box-sizing: border-box; padding: 32px 40px; display: flex; gap: 40px; align-items: flex-start;">
+<div css="background: #FFFFFF; flex-shrink: 0;">
+<svg role="img" aria-label="QR code for your address" width="300" height="300" viewBox="0 0 {{qrSize}} {{qrSize}}" shape-rendering="crispEdges" css="display: block;"><rect x="0" y="0" width="{{qrSize}}" height="{{qrSize}}" fill="#FFFFFF"></rect><sc-for list="{{qr}}" as="q"><rect x="{{q.x}}" y="{{q.y}}" width="1" height="1" fill="#111111"></rect></sc-for></svg>
+</div>
+<div css="flex-grow: 1; display: flex; flex-direction: column; gap: 18px;">
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #A6A6A6; text-transform: uppercase;">Your transparent address</span>
+<div css="background: #111111; border: 1px solid #3A3A3A; padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 15px; line-height: 1.7; color: #FFFFFF; word-break: break-all;">{{addr}}</div>
+<div css="display: flex; gap: 12px;">
+<button type="button" onClick="{{copyAddr}}" disabled="{{noAddr}}" css="height: 48px; padding: 0 22px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">{{copyLabel}}</button>
+<button type="button" onClick="{{newAddr}}" disabled="{{busy}}" css="height: 48px; padding: 0 22px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">New address</button>
+</div>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">Everything sent to a transparent address is public on chain: amount, sender and this address. Shielded addresses come in a later release.</p>
+<p css="margin: 0; min-height: 20px; font-size: 14px; color: #E8A090;">{{recvErr}}</p>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isHistory}}">
+<div css="box-sizing: border-box; padding: 32px 40px;">
+<div css="border: 1px solid #3A3A3A; background: #1F1F1F;">
+<sc-for list="{{history}}" as="a">
+<div css="display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 0 20px; border-bottom: 1px solid #2E2E2E;">
+<span css="width: 36px; height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #2E2E2E; font-family: 'JetBrains Mono', monospace; font-size: 16px; color: {{a.iconColor}};">{{a.icon}}</span>
+<div css="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><span css="font-size: 15px; color: #FFFFFF;">{{a.label}}</span><span css="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A6A6A6;">{{a.when}}</span></div>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: {{a.tagColor}}; border: 1px solid {{a.tagColor}}; padding: 3px 8px;">{{a.tag}}</span>
+<span css="width: 170px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 15px; color: {{a.amtColor}};">{{a.amt}}</span>
+</div>
+</sc-for>
+<sc-if value="{{historyEmpty}}"><div css="padding: 22px 20px; font-size: 14px; color: #A6A6A6;">{{historyEmpty}}</div></sc-if>
+</div>
+</div>
+</sc-if>
+
+</div>
+</main>
+</div>
+</template>
+<script src="js/dc.js"></script>
+<script src="js/api.js"></script>
+<script src="js/wallet.js"></script>
+</body>
+</html>

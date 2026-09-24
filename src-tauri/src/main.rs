@@ -1,0 +1,41 @@
+// No console window in release builds on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod onboarding;
+mod qr;
+mod settings;
+
+use tauri::Manager;
+
+fn main() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let dir = app.path().app_config_dir()?;
+            app.manage(commands::App::new(dir));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app_state,
+            commands::unlock,
+            commands::lock_wallet,
+            commands::onboard_new,
+            commands::onboard_reveal,
+            commands::onboard_challenge,
+            commands::onboard_verify,
+            commands::onboard_discard,
+            commands::restore_wallet,
+            commands::settings_get,
+            commands::settings_set,
+            commands::node_test,
+            commands::wallet_overview,
+            commands::wallet_history,
+            commands::receive_address,
+            commands::receive_new_address,
+            commands::send_preview,
+            commands::send_cancel,
+            commands::send_confirm,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the wallet");
+}

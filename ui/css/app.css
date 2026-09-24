@@ -1,0 +1,11 @@
+@import url("../assets/fonts.css");
+html,body{height:100%}
+body{margin:0;background:#1F1F1F;color:#F2F2F2;font-family:"IBM Plex Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:#F26822;text-decoration:none}a:hover{color:#FF8A4C}
+input::placeholder,textarea::placeholder{color:#8C8C8C}
+button:disabled{cursor:not-allowed;opacity:.55}
+.stage{height:100%;display:flex;align-items:center;justify-content:center;background:#161616;overflow:auto}
+.scroll{overflow-y:auto}
+/* Seed words must not be selectable or dragged out of the window. */
+.noselect{-webkit-user-select:none;user-select:none}
+.boot{font-family:'JetBrains Mono',monospace;font-size:13px;color:#A6A6A6}
