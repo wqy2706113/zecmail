@@ -6,7 +6,9 @@
   var invoke = window.__TAURI__.core.invoke;
   window.api = function (cmd, args) {
     return invoke(cmd, args || {}).catch(function (e) {
-      throw new Error(typeof e === 'string' ? e : (e && e.message) || 'Unknown error');
+      var m = typeof e === 'string' ? e : (e && e.message);
+      // Never an empty error: a failure must always say something on screen.
+      throw new Error(m && String(m).trim() ? String(m) : 'The wallet reported an error without a message (' + cmd + ').');
     });
   };
   // Every screen change replaces the current page, so the webview history

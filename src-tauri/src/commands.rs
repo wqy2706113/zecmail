@@ -72,7 +72,12 @@ impl App {
     }
 
     fn wallet_path(&self) -> PathBuf {
-        default_wallet_path(lock(&self.settings).network)
+        let p = default_wallet_path(lock(&self.settings).network);
+        // For testing a packaged build without the user's wallet files.
+        match (std::env::var_os("ZECNERO_GUI_WALLET_DIR"), p.file_name()) {
+            (Some(dir), Some(name)) => PathBuf::from(dir).join(name),
+            _ => p,
+        }
     }
 }
 
@@ -105,6 +110,55 @@ fn with_wallet<T>(
     // Taken before any call that may scan, so the page can poll it meanwhile.
     *lock(&app.progress) = Some(w.scan_progress());
     f(w).map_err(msg)
+}
+
+/// Runs a send/shield/sweep stage and records it in gui.log: the stage, the
+/// outcome and, on failure, the error kind and message. Amounts and fees
+/// are logged; addresses only as their first 6 characters, and never in
+/// the same line as an amount. No memo, key or seed ever reaches here.
+fn with_wallet_act<T>(
+    app: &App,
+    action: &str,
+    f: impl FnOnce(&mut Wallet) -> Result<T, WalletError>,
+) -> Result<T, String> {
+    let mut guard = lock(&app.wallet);
+    let w = guard.as_mut().ok_or_else(|| {
+        crate::crashlog::error(&format!("{action}: refused, wallet locked"));
+        "The wallet is locked.".to_string()
+    })?;
+    *lock(&app.progress) = Some(w.scan_progress());
+    f(w).map_err(|e| {
+        let kind = e.kind();
+        let m = msg(e);
+        crate::crashlog::error(&format!("{action}: failed, {kind}: {}", scrub(&m)));
+        m
+    })
+}
+
+fn log_preview(action: &str, pv: &SendPreview) {
+    crate::crashlog::info(&format!(
+        "{action}: preview ok, kind {}, amount {}, fee {}, {} inputs, {} notes",
+        pv.kind,
+        format_zmr(pv.amount),
+        format_zmr(pv.fee),
+        pv.inputs,
+        pv.notes
+    ));
+}
+
+/// Cuts anything that looks like an address (or key) to its first 6 characters.
+fn scrub(s: &str) -> String {
+    s.split(' ')
+        .map(|w| {
+            let core = w.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+            if core.len() >= 25 && core.chars().all(|c| c.is_ascii_alphanumeric()) {
+                w.replace(core, &format!("{}…", &core[..6]))
+            } else {
+                w.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[derive(Serialize, PartialEq, Debug)]
@@ -519,21 +573,25 @@ fn sync_view(st: &NodeStatus) -> SyncView {
             ),
         };
     }
+    // Gate on the node's tip and peers, never on its time-based
+    // verificationprogress (it stays under 100% while blocks are slower
+    // than 75 s, which showed "syncing 99.9%" forever).
+    let peers = match st.peers {
+        Some(1) => ", 1 peer".to_string(),
+        Some(n) => format!(", {n} peers"),
+        None => String::new(),
+    };
     if !st.synced {
-        let pct = st
-            .verification_progress
-            .map(|p| format!(", {:.1}%", p * 100.0))
-            .unwrap_or_default();
         return SyncView {
             ok: false,
-            label: "Node syncing".into(),
-            detail: format!("{blocks}{pct}"),
+            label: "Node has no peers".into(),
+            detail: format!("{blocks}{peers}"),
         };
     }
     SyncView {
         ok: true,
         label: "Synced".into(),
-        detail: blocks,
+        detail: format!("{blocks}{peers}"),
     }
 }
 
@@ -814,7 +872,15 @@ pub async fn send_preview(
                 "MAX only sweeps the transparent balance without a memo. Enter an amount.".into(),
             );
         }
-        let pv = with_wallet(app, |w| {
+        let action = if req.max {
+            "sweep"
+        } else if req.from_shielded {
+            "send (shielded)"
+        } else {
+            "send"
+        };
+        crate::crashlog::info(&format!("{action}: preview requested, to {}", scrub(&to)));
+        let pv = with_wallet_act(app, action, |w| {
             if req.max {
                 return w.preview_sweep(&to);
             }
@@ -827,6 +893,7 @@ pub async fn send_preview(
                 w.preview_send(&to, amount)
             }
         })?;
+        log_preview(action, &pv);
         let view = preview_view(&pv)?;
         let mut previews = lock(&app.previews);
         // Only the preview on screen can be confirmed.
@@ -877,10 +944,19 @@ pub async fn send_confirm(app: State<'_, AppState>, id: String) -> Result<String
         refuse_during_setup(app)?;
         // Taken out before signing: a preview can be confirmed at most once,
         // so a double click cannot broadcast twice.
-        let pv = lock(&app.previews)
-            .remove(&id)
-            .ok_or("This preview is no longer valid. Review the send again.")?;
-        with_wallet(app, |w| w.confirm_send(&pv)).map(|sent| sent.txid)
+        let pv = lock(&app.previews).remove(&id).ok_or_else(|| {
+            crate::crashlog::error("confirm: refused, preview no longer valid");
+            "This preview is no longer valid. Review the send again.".to_string()
+        })?;
+        let action = format!("confirm {}", pv.kind);
+        crate::crashlog::info(&format!(
+            "{action}: signing and broadcasting, amount {}, fee {}",
+            format_zmr(pv.amount),
+            format_zmr(pv.fee)
+        ));
+        let txid = with_wallet_act(app, &action, |w| w.confirm_send(&pv)).map(|sent| sent.txid)?;
+        crate::crashlog::info(&format!("{action}: broadcast ok, txid {txid}"));
+        Ok(txid)
     })
     .await
 }
@@ -917,10 +993,11 @@ pub async fn import_sweep_preview(
 ) -> Result<PreviewView, String> {
     blocking(&app, move |app| {
         refuse_during_setup(app)?;
-        let pv = with_wallet(app, |w| {
+        let pv = with_wallet_act(app, "import sweep", |w| {
             let to = w.receive_address()?.address;
             w.preview_sweep_from(&from, &to)
         })?;
+        log_preview("import sweep", &pv);
         keep_preview(app, pv)
     })
     .await
@@ -934,7 +1011,8 @@ pub async fn import_shield_preview(
 ) -> Result<PreviewView, String> {
     blocking(&app, move |app| {
         refuse_during_setup(app)?;
-        let pv = with_wallet(app, |w| w.preview_shield_from(&from))?;
+        let pv = with_wallet_act(app, "import shield", |w| w.preview_shield_from(&from))?;
+        log_preview("import shield", &pv);
         keep_preview(app, pv)
     })
     .await
@@ -988,7 +1066,8 @@ pub async fn receive_new_shielded_address(app: State<'_, AppState>) -> Result<Re
 pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, String> {
     blocking(&app, |app| {
         refuse_during_setup(app)?;
-        let pv = with_wallet(app, |w| w.preview_shield())?;
+        let pv = with_wallet_act(app, "shield", |w| w.preview_shield())?;
+        log_preview("shield", &pv);
         keep_preview(app, pv)
     })
     .await
@@ -996,6 +1075,15 @@ pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, Str
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn log_scrub_cuts_addresses() {
+        assert_eq!(
+            super::scrub("Invalid address: nmUkT1TkuSptYqBceab4Ws9vnoSN5Q6Sddo."),
+            "Invalid address: nmUkT1….",
+        );
+        assert_eq!(super::scrub("fee 0.0001 ZMR"), "fee 0.0001 ZMR");
+    }
+
     #[test]
     fn app_state_does_not_wait_for_a_busy_wallet() {
         let dir = std::env::temp_dir().join(format!("zmr-gui-status-{}", std::process::id()));

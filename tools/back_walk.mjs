@@ -62,7 +62,7 @@ async function expect(name, page, marker, ms = 2500) {
     }
     await sleep(100);
   }
-  problems.push(`${name}: expected ${page} with "${marker}", got ${last.slice(0, 120)}`);
+  problems.push(`${name}: expected ${page} with "${marker}", got ${last.slice(0, 600)}`);
   console.log(`FAIL ${name}  -> ${last.slice(0, 120)}`);
 }
 async function step(name, action, page, marker, ms) {

@@ -34,10 +34,12 @@
     refresh() {
       var self = this;
       api('wallet_overview').then(function (ov) {
-        self.setState({ ov: ov, banner: '' });
+        // Only this poll's own error is cleared here. An action's error
+        // (actErr) stays until the user acts again: a poll must never wipe it.
+        self.setState({ ov: ov, ovErr: '' });
       }, function (e) {
-        if (/locked/i.test(e.message)) { go('index.html'); return; }
-        self.setState({ banner: e.message });
+        if (e.message === 'The wallet is locked.') { go('index.html'); return; }
+        self.setState({ ovErr: e.message });
       });
       if (this.state.screen === 'history') this.loadHistory();
     }
@@ -45,13 +47,13 @@
     loadHistory() {
       var self = this;
       api('wallet_history').then(function (h) { self.setState({ history: h }); },
-        function (e) { self.setState({ banner: e.message }); });
+        function (e) { self.setState({ actErr: e.message }); });
     }
 
     rescan() {
       var self = this;
       // The library reports no progress while it syncs; show that it is working.
-      self.setState({ rescanning: true, notice: 'Rescanning\u2026', banner: '' });
+      self.setState({ rescanning: true, notice: 'Rescanning\u2026', actErr: '' });
       // The rescan holds the wallet; progress is read from a separate handle.
       // The handle still holds the last scan's 100% until the rescan resets it.
       var started = false;
@@ -67,7 +69,7 @@
         clearInterval(timer);
         self.setState({ rescanning: false, notice: m });
         self.refresh();
-      }, function (e) { clearInterval(timer); self.setState({ rescanning: false, notice: '', banner: e.message }); });
+      }, function (e) { clearInterval(timer); self.setState({ rescanning: false, notice: '', actErr: e.message }); });
     }
 
     importKey() {
@@ -94,10 +96,10 @@
 
     shield() {
       var self = this;
-      self.setState({ busy: true, banner: '' });
+      self.setState({ busy: true, actErr: '' });
       api('shield_preview').then(function (pv) {
         self.setState({ busy: false, preview: pv, confirmKind: 'shield', screen: 'confirm' });
-      }, function (e) { self.setState({ busy: false, banner: e.message }); });
+      }, function (e) { self.setState({ busy: false, actErr: e.message }); });
     }
 
     loadAddress(fresh) {
@@ -119,7 +121,7 @@
     show(screen) {
       // Leaving a pending confirm screen drops the preview on the Rust side.
       if (this.state.preview) api('send_cancel', { id: this.state.preview.id }).catch(function () {});
-      this.setState({ screen: screen, preview: null, confirmKind: null, imported: '', sendErr: '', importErr: '', txid: '' });
+      this.setState({ actErr: '', screen: screen, preview: null, confirmKind: null, imported: '', sendErr: '', importErr: '', txid: '' });
       if (screen === 'receive' && !this.state.recv) this.loadAddress(false);
       if (screen === 'history') this.loadHistory();
     }
@@ -168,7 +170,7 @@
       var history = (st.history || []).map(styleRow);
       var sync = ov ? ov.sync : null;
       return {
-        accent: ACCENT, tabs: tabs, title: titles[s], banner: st.banner || '', notice: st.notice || '',
+        accent: ACCENT, tabs: tabs, title: titles[s], banner: st.actErr || st.ovErr || '', notice: st.notice || '',
         // Accurate for the open wallet: Sapling works, Orchard is not supported yet.
         badge: net === 'Regtest' ? 'Regtest · Sapling, no Orchard yet' : BADGE,
         rescan: function () { self.rescan(); },
@@ -238,7 +240,7 @@
             // A failed broadcast may still have reached the network; the
             // preview is spent either way, so go back to the form.
             if (fromImport) self.setState({ busy: false, preview: null, screen: 'import', importErr: e.message });
-            else if (kind === 'shield') self.setState({ busy: false, preview: null, screen: 'overview', banner: e.message });
+            else if (kind === 'shield') self.setState({ busy: false, preview: null, screen: 'overview', actErr: e.message });
             else self.setState({ busy: false, preview: null, screen: 'send', sendErr: e.message });
           });
         },
