@@ -6,14 +6,9 @@ mod crashlog;
 mod onboarding;
 mod qr;
 mod settings;
+mod webview2;
 
 use tauri::Manager;
-
-const WEBVIEW2_MISSING: &str = "Zecnero Wallet needs the Microsoft Edge WebView2 Runtime, \
-which is not installed on this PC.\n\n\
-Install the \"Evergreen Standalone Installer\" (x64) from\n\
-https://developer.microsoft.com/microsoft-edge/webview2/\n\
-then start the wallet again.";
 
 fn main() {
     crashlog::init();
@@ -25,21 +20,39 @@ fn main() {
     ));
 
     // Without the runtime Tauri cannot create the window and used to exit
-    // without a word. Say what is missing instead.
-    match tauri::webview_version() {
-        Ok(v) => crashlog::info(&format!("WebView2 runtime {v}")),
-        Err(e) => {
-            crashlog::error(&format!("WebView2 runtime not found: {e}"));
-            crashlog::message_box("Zecnero Wallet", WEBVIEW2_MISSING);
+    // without a word. Say what is wrong instead, and only claim the runtime
+    // is missing when the registry agrees.
+    let log = crashlog::log_dir()
+        .map(|d| d.join("gui.log").display().to_string())
+        .unwrap_or_else(|| "the wallet's logs folder".into());
+    match webview2::check() {
+        webview2::Check::Ok(v) => crashlog::info(&format!(
+            "WebView2 runtime {v}; {}",
+            webview2::diagnostics()
+        )),
+        webview2::Check::NotInstalled(e) => {
+            crashlog::error(&format!(
+                "WebView2 runtime query failed ({e}) and the registry lists no runtime; {}",
+                webview2::diagnostics()
+            ));
+            crashlog::message_box("Zecnero Wallet", webview2::NOT_INSTALLED);
+            std::process::exit(1);
+        }
+        webview2::Check::InstalledButFailed { version, error } => {
+            crashlog::error(&format!(
+                "WebView2 runtime query failed ({error}) although the registry lists {version}; {}",
+                webview2::diagnostics()
+            ));
+            crashlog::message_box(
+                "Zecnero Wallet",
+                &webview2::installed_but_failed(&version, &error, &log),
+            );
             std::process::exit(1);
         }
     }
 
     if let Err(e) = run() {
         crashlog::error(&format!("startup failed: {e}"));
-        let log = crashlog::log_dir()
-            .map(|d| d.join("gui.log").display().to_string())
-            .unwrap_or_else(|| "the wallet's logs folder".into());
         crashlog::message_box(
             "Zecnero Wallet",
             &format!("Zecnero Wallet could not start:\n\n{e}\n\nDetails are in {log}"),
