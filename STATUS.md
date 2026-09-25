@@ -1,9 +1,10 @@
 # zecnero-wallet-gui status
 
-Tauri 2 desktop wallet, Windows first. Testnet beta, transparent only.
-Every key, address, amount, fee, coin-selection and signing operation is a
-call into `zecnero-wallet` (../zecnero-wallet, API.md v1 plus the v1.1
-`set_regtest_coinbase_spendable`). This crate holds no wallet logic.
+Tauri 2 desktop wallet, Windows first. Testnet beta: transparent and
+Sapling; Orchard is not supported yet. Every key, address, amount, fee,
+coin-selection, proving and signing operation is a call into
+`zecnero-wallet` (../zecnero-wallet, branch `phase2`, API.md v2.1). This
+crate holds no wallet logic.
 
 ## Layout
 
@@ -39,7 +40,7 @@ show `zecnerod/vendor/zcash_protocol`.
   restore, node settings, and the wallet (overview, send, confirm, sent,
   receive, history). There is no sample data; the design's fake seed,
   answers, QR and balances are gone.
-- The "Testnet beta · transparent only" label is on every screen.
+- The "Testnet beta" label is on every screen (now "· Sapling, no Orchard yet").
 - Settings: network (Testnet/Regtest), RPC port, cookie path (for example
   `\\wsl.localhost\Ubuntu-22.04\home\you\.cache\zebra\.cookie`), and a
   Regtest-only "node allows transparent coinbase spends" flag passed to the library.
@@ -70,14 +71,88 @@ enabled for the test only):
 - The receive QR, read from the live app's SVG, decodes to the address on screen.
 - Test wallet, settings and WebView profile were deleted afterwards.
 
+## GUI parity (branch gui-parity, 2026-09-24)
+
+Built against the library at `phase2` 4cff594 (API.md v2.1).
+
+Done, each driven in the release exe over CDP against an isolated Regtest
+zecnerod (127.0.0.1:38732/38733, ephemeral state in a scratch dir, cookie
+auth), using a test build with its own identifier
+(`TAURI_CONFIG='{"identifier":"org.zecnero.wallet.paritytest"}'`) so the
+user's settings and WebView profile were never touched. 6.25 ZMR per block.
+
+- **Import key and sweep** (Import key tab). `import_wif`, then
+  `preview_sweep` to the wallet's own receive address; the confirm screen
+  shows the imported address, destination, amount, fee and inputs from the
+  preview; `confirm_send`. The WIF field is emptied before the IPC call
+  (`takeField`); Rust wraps it in `Zeroizing`. The library has no per-key
+  sweep, so the sweep moves **all** spendable funds to the seed address,
+  and the screen says so. Tested (coinbase opt-in on): 12.5 wallet + 18.75
+  on a zecnero-keygen key -> amount 31.24975, fee 0.00025, 5 inputs, no
+  change; node showed key address 0 and wallet address 31.24975; overview
+  43.74975 (31.24975 spendable + 12.5 immature). A bad key is refused
+  ("Invalid key: not a Base58Check WIF key").
+- **Restore with birthday** (optional field, digits and commas, 1..u32).
+  Checked by a separate command before the phrase fields are read, so a bad
+  height doesn't cost the typed phrase. "12k", "0" and "99999999999" refused
+  with a message; birthday 1 restored to exactly 12.5 ZMR (two mature coinbase).
+- **Rescan** (sidebar): `rescan(None)`, the button shows "Rescanning…" and
+  is disabled while it runs, then a status line ("Rescanned to block 108: 0
+  new addresses found, 2 unspent outputs."). The library reports no
+  progress, so there is no percentage. Balances were identical after a
+  rescan with Sapling notes present.
+- **Balance split** as in the mockup: total; Shielded (Sapling) tile; a
+  Transparent tile with spendable, coinbase immature, coinbase mature
+  (shield before spending) and pending. Under the Mainnet rule: 31.25 total
+  = 0 spendable + 12.5 immature + 18.75 mature shield-only.
+- **Shield it**: `preview_shield`, confirm screen with destination Sapling
+  address, amount, fee, inputs; `confirm_send`. 18.74975 shielded, fee
+  0.00025, 3 inputs. After one block: shielded 18.74975, transparent 12.5,
+  history tag SHIELDED.
+- **Send from shielded / memo**: "Pay from" Transparent|Shielded and a memo
+  field. 5 ZMR with memo to another wallet's Sapling address: fee 0.0001,
+  change 13.74965, 1 note; the recipient's CLI showed +5 shielded with
+  the memo. A memo to a transparent address is refused by the library.
+  2 ZMR shielded -> transparent: fee 0.00015, change 11.7495; the node
+  showed exactly +2.0 at the recipient; wallet 11.7495 shielded + 12.5 = 24.2495.
+- **Receive** shows the Sapling address (`sapling_address`) under the
+  transparent one, plus "Orchard (unified) addresses are not supported yet".
+- **Orchard / badge**: "Testnet beta · Sapling, no Orchard yet" (Regtest
+  wallets: "Regtest · …"); Orchard notice on the overview and Receive.
+- **WalletInUse**: a second instance on the same wallet file shows "This
+  wallet is open in another program …"; after locking the first, the
+  second unlocked.
+- **Coinbase opt-in** (API v2.0): now `allow_unshielded_coinbase`, a
+  labelled "Debug, Testnet and Regtest only" checkbox, default off, reset
+  on a network switch, passed on every unlock/create/restore/save. Old
+  `regtestCoinbaseSpendable` settings still load (serde alias). There is
+  no Mainnet in the GUI.
+- 19 unit tests pass as a Windows exe; `cargo fmt` and
+  `cargo clippy --all-targets -D warnings` are clean.
+
+Not done / found:
+
+1. **Library: Sapling params download is broken.** With no params on disk,
+   shielding fails with `Node unreachable: downloading
+   https://downloads.zecnero.org/sapling-spend.params: … no TLS backend is
+   configured` (ureq without TLS; also misfiled as NodeUnreachable). Nothing
+   is broadcast. The test passed after copying `sapling-{spend,output}.params`
+   next to the exe (a documented lookup path). Until fixed, the release zip
+   has to ship the params, or users need `~/.zcash-params`.
+2. Sweep of an imported key covers all spendable funds (no per-key sweep in
+   the API). Mined coins on an imported key under the Mainnet rule are not
+   swept; they need Shield.
+3. The Sapling receive screen shows the address as text; there is no QR
+   or "new Sapling address" button yet (`new_sapling_address` exists).
+4. MAX is transparent-only and takes no memo; the page refuses the combination.
+5. Shielded-send and Shield confirms depend on Groth16 proving; the first
+   one loads the params (≈50 MB) and takes a few seconds.
+
 ## Open risks / follow-ups
 
-1. **Testnet coinbase.** The library keeps coinbase shield-only outside
-   Regtest, but zecnerod now allows unshielded coinbase spends on Testnet
-   (`testnet.rs`, `should_allow_unshielded_coinbase_spends: true`).
-   Testnet miners will see mined coins as "not spendable here" in this
-   wallet. This is conservative, so no coins are lost, but it needs a
-   decision with the library owner before tonight.
+1. **Testnet coinbase.** Since API v2.0 mined coins are shield-only on
+   every network by default; Testnet miners use Shield it (or the debug
+   option). Resolved in the gui-parity branch.
 2. **Secrets in the WebView.** The phrase is sent to the page once, as a
    JSON string, to be displayed. The passphrase and restore phrase are
    typed there. JS strings can't be zeroized; the page blanks fields and
