@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn wsl_cookie_path_is_kept_verbatim() {
         let mut s = Settings::default();
-        let p = r"\\wsl$\Ubuntu\home\coco\.cache\zebra\.cookie";
+        let p = r"\\wsl$\Ubuntu\home\you\.cache\zebra\.cookie";
         s.apply(SettingsView {
             network: Network::Regtest,
             rpc_port: 18232,
