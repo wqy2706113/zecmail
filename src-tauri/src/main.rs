@@ -25,6 +25,7 @@ fn main() {
             commands::onboard_verify,
             commands::onboard_discard,
             commands::restore_wallet,
+            commands::restore_check_birthday,
             commands::settings_get,
             commands::settings_set,
             commands::node_test,
@@ -35,6 +36,10 @@ fn main() {
             commands::send_preview,
             commands::send_cancel,
             commands::send_confirm,
+            commands::import_key_preview,
+            commands::wallet_rescan,
+            commands::receive_shielded_address,
+            commands::shield_preview,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the wallet");

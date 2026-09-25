@@ -111,6 +111,11 @@ fn msg(e: WalletError) -> String {
             // The library's detail may quote a word; keep it off screen and out of IPC.
             "That is not a valid recovery phrase. Check the words and their order.".into()
         }
+        WalletError::WalletInUse(_) => {
+            "This wallet is open in another program (another Zecnero Wallet \
+             window or the zecnero-wallet command line). Close it there, then try again."
+                .into()
+        }
         _ => e.to_string(),
     };
     let mut c = s.chars();
@@ -120,17 +125,14 @@ fn msg(e: WalletError) -> String {
     }
 }
 
-/// Hands the Regtest coinbase setting to the library, which refuses the
-/// flag on any network but Regtest.
+/// Hands the debug coinbase option to the library. It is session-only there
+/// (API v2.0), so this runs on every unlock, create, restore and settings save.
 fn apply_network_flags(app: &App, w: &mut Wallet) -> Result<(), String> {
     let on = {
         let s = lock(&app.settings);
-        s.network == zecnero_wallet::Network::Regtest && s.regtest_coinbase_spendable
+        s.network == w.network() && s.allow_unshielded_coinbase
     };
-    if w.network() == zecnero_wallet::Network::Regtest {
-        w.set_regtest_coinbase_spendable(on).map_err(msg)?;
-    }
-    Ok(())
+    w.set_allow_unshielded_coinbase(on).map_err(msg)
 }
 
 fn zmr(z: u64) -> String {
@@ -304,12 +306,14 @@ pub async fn restore_wallet(
     phrase: String,
     passphrase: String,
     confirm: String,
+    birthday: Option<String>,
 ) -> Result<(), String> {
     let phrase = Zeroizing::new(phrase);
     let passphrase = Zeroizing::new(passphrase);
     let confirm = Zeroizing::new(confirm);
     Wallet::validate_seed_phrase(&phrase).map_err(msg)?;
     check_new_passphrase(&passphrase, &confirm)?;
+    let birthday = parse_birthday(birthday.as_deref())?;
     blocking(&app, move |app| {
         let path = app.wallet_path();
         if path.exists() {
@@ -319,7 +323,11 @@ pub async fn restore_wallet(
             let s = lock(&app.settings);
             (s.network, s.rpc_config())
         };
-        let mut wallet = Wallet::restore(&path, &passphrase, &phrase, network, rpc).map_err(msg)?;
+        let mut wallet = match birthday {
+            Some(h) => Wallet::restore_with_birthday(&path, &passphrase, &phrase, network, rpc, h),
+            None => Wallet::restore(&path, &passphrase, &phrase, network, rpc),
+        }
+        .map_err(msg)?;
         apply_network_flags(app, &mut wallet)?;
         {
             let mut s = lock(&app.settings);
@@ -330,6 +338,30 @@ pub async fn restore_wallet(
         Ok(())
     })
     .await
+}
+
+/// Checks the birthday field before the page gives up the phrase fields,
+/// so a bad height does not make the user retype the phrase.
+#[tauri::command]
+pub fn restore_check_birthday(birthday: Option<String>) -> Result<(), String> {
+    parse_birthday(birthday.as_deref()).map(|_| ())
+}
+
+/// The optional birthday field: empty means "scan from height 1".
+fn parse_birthday(s: Option<&str>) -> Result<Option<u32>, String> {
+    let s = s.unwrap_or("").trim();
+    if s.is_empty() {
+        return Ok(None);
+    }
+    let digits = s.replace(',', "");
+    if !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("The birthday height must be a block number, like 12000.".into());
+    }
+    match digits.parse::<u32>() {
+        Ok(0) => Err("The birthday height starts at 1.".into()),
+        Ok(h) => Ok(Some(h)),
+        Err(_) => Err("That birthday height is too large.".into()),
+    }
 }
 
 // ---------------------------------------------------------------- settings
@@ -468,9 +500,20 @@ pub struct Row {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Overview {
+    /// Everything: transparent plus shielded.
+    total: String,
+    transparent: String,
     spendable: String,
+    /// Transparent breakdown: spendable, coinbase immature/mature, pending.
     sub: Vec<SubBalance>,
+    shielded: String,
+    /// Shielded change of our own unconfirmed sends, if any.
+    shielded_note: String,
+    /// Transparent funds a Shield action would move.
+    shieldable: bool,
+    network: zecnero_wallet::Network,
     activity: Vec<Row>,
     sync: SyncView,
 }
@@ -517,6 +560,9 @@ fn row(h: &HistoryEntry) -> Row {
         label,
         tag: if h.height.is_none() {
             "Pending".into()
+        } else if h.shielded && !h.is_coinbase {
+            // Partly shielded reads as shielded (IMPLEMENTATION.md).
+            "Shielded".into()
         } else {
             tag.into()
         },
@@ -528,24 +574,31 @@ fn row(h: &HistoryEntry) -> Row {
     }
 }
 
+fn transparent_total(b: &Balance) -> u64 {
+    b.total
+        .saturating_sub(b.shielded_spendable)
+        .saturating_sub(b.shielded_pending)
+}
+
 fn sub_balances(b: &Balance) -> Vec<SubBalance> {
-    let mut v = vec![
+    vec![
         SubBalance {
-            label: "Waiting to mature".into(),
+            label: "Spendable".into(),
+            value: zmr(b.spendable),
+        },
+        SubBalance {
+            label: "Coinbase, immature (under 100 blocks)".into(),
             value: zmr(b.immature),
+        },
+        SubBalance {
+            label: "Coinbase, mature (shield before spending)".into(),
+            value: zmr(b.coinbase_shield_only),
         },
         SubBalance {
             label: "Pending".into(),
             value: zmr(b.pending_incoming),
         },
-    ];
-    if b.coinbase_shield_only > 0 {
-        v.push(SubBalance {
-            label: "Mined, shield-only (not spendable here)".into(),
-            value: zmr(b.coinbase_shield_only),
-        });
-    }
-    v
+    ]
 }
 
 #[tauri::command]
@@ -555,10 +608,17 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
         let w = guard.as_mut().ok_or("The wallet is locked.")?;
         let st = w.node_status();
         let sync = sync_view(&st);
+        let network = w.network();
         if !st.reachable || !st.network_matches {
             return Ok(Overview {
+                total: "\u{2014}".into(),
+                transparent: "\u{2014}".into(),
                 spendable: "\u{2014}".into(),
                 sub: Vec::new(),
+                shielded: "\u{2014}".into(),
+                shielded_note: String::new(),
+                shieldable: false,
+                network,
                 activity: Vec::new(),
                 sync,
             });
@@ -566,8 +626,18 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
         let b = w.balance().map_err(msg)?;
         let recent = w.history(RECENT).map_err(msg)?;
         Ok(Overview {
+            total: zmr(b.total),
+            transparent: zmr(transparent_total(&b)),
             spendable: zmr(b.spendable),
             sub: sub_balances(&b),
+            shielded: zmr(b.shielded_spendable),
+            shielded_note: if b.shielded_pending > 0 {
+                format!("{} pending", zmr(b.shielded_pending))
+            } else {
+                String::new()
+            },
+            shieldable: b.spendable > 0 || b.coinbase_shield_only > 0,
+            network,
             activity: recent.iter().map(row).collect(),
             sync,
         })
@@ -631,10 +701,17 @@ fn refuse_during_setup(app: &App) -> Result<(), String> {
 // ---------------------------------------------------------------- send
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SendRequest {
     to: String,
     amount: Option<String>,
     max: bool,
+    /// Text memo; only a Sapling destination can carry one (the library checks).
+    #[serde(default)]
+    memo: Option<String>,
+    /// Pay from Sapling notes instead of transparent coins.
+    #[serde(default)]
+    from_shielded: bool,
 }
 
 #[derive(Serialize)]
@@ -648,6 +725,9 @@ pub struct PreviewView {
     inputs: String,
     dust: String,
     sweep: bool,
+    kind: String,
+    memo: String,
+    notes: String,
 }
 
 #[tauri::command]
@@ -658,37 +738,26 @@ pub async fn send_preview(
     blocking(&app, move |app| {
         refuse_during_setup(app)?;
         let to = req.to.trim().to_string();
+        let memo = req.memo.as_deref().filter(|m| !m.is_empty());
+        if req.max && (memo.is_some() || req.from_shielded) {
+            return Err(
+                "MAX only sweeps the transparent balance without a memo. Enter an amount.".into(),
+            );
+        }
         let pv = with_wallet(app, |w| {
             if req.max {
-                w.preview_sweep(&to)
+                return w.preview_sweep(&to);
+            }
+            let amount = parse_zmr(req.amount.as_deref().unwrap_or("").trim())?;
+            if req.from_shielded {
+                w.preview_send_shielded(&to, amount, memo)
+            } else if memo.is_some() {
+                w.preview_send_memo(&to, amount, memo)
             } else {
-                let amount = parse_zmr(req.amount.as_deref().unwrap_or("").trim())?;
                 w.preview_send(&to, amount)
             }
         })?;
-        let total = pv
-            .amount
-            .checked_add(pv.fee)
-            .ok_or("Internal error: amount plus fee overflows.")?;
-        let view = PreviewView {
-            id: pv.id.clone(),
-            to: pv.to.clone(),
-            amount: zmr(pv.amount),
-            fee: zmr(pv.fee),
-            total: zmr(total),
-            change: if pv.change == 0 {
-                "None".into()
-            } else {
-                zmr(pv.change)
-            },
-            inputs: pv.inputs.to_string(),
-            dust: if pv.dust_added_to_fee == 0 {
-                String::new()
-            } else {
-                zmr(pv.dust_added_to_fee)
-            },
-            sweep: pv.is_sweep,
-        };
+        let view = preview_view(&pv)?;
         let mut previews = lock(&app.previews);
         // Only the preview on screen can be confirmed.
         previews.clear();
@@ -696,6 +765,35 @@ pub async fn send_preview(
         Ok(view)
     })
     .await
+}
+
+fn preview_view(pv: &SendPreview) -> Result<PreviewView, String> {
+    let total = pv
+        .amount
+        .checked_add(pv.fee)
+        .ok_or("Internal error: amount plus fee overflows.")?;
+    Ok(PreviewView {
+        id: pv.id.clone(),
+        to: pv.to.clone(),
+        amount: zmr(pv.amount),
+        fee: zmr(pv.fee),
+        total: zmr(total),
+        change: if pv.change == 0 {
+            "None".into()
+        } else {
+            zmr(pv.change)
+        },
+        inputs: pv.inputs.to_string(),
+        dust: if pv.dust_added_to_fee == 0 {
+            String::new()
+        } else {
+            zmr(pv.dust_added_to_fee)
+        },
+        sweep: pv.is_sweep,
+        kind: pv.kind.clone(),
+        memo: pv.memo.clone().unwrap_or_default(),
+        notes: pv.notes.to_string(),
+    })
 }
 
 #[tauri::command]
@@ -713,6 +811,111 @@ pub async fn send_confirm(app: State<'_, AppState>, id: String) -> Result<String
             .remove(&id)
             .ok_or("This preview is no longer valid. Review the send again.")?;
         with_wallet(app, |w| w.confirm_send(&pv)).map(|sent| sent.txid)
+    })
+    .await
+}
+
+// ---------------------------------------------------------------- import key
+
+#[derive(Serialize)]
+pub struct SweepView {
+    /// The imported key's address (public).
+    imported: String,
+    /// The library's sweep preview, confirmed through `send_confirm`.
+    preview: Option<PreviewView>,
+    /// Why there is nothing to sweep, when `preview` is `None`.
+    note: String,
+}
+
+/// Imports a zecnero-keygen WIF key, then previews a sweep of everything
+/// spendable to this wallet's own receive address, so the coins end up
+/// under the recovery phrase. The library has no per-key sweep, so the
+/// preview covers all spendable funds; the confirm screen says so.
+#[tauri::command]
+pub async fn import_key_preview(
+    app: State<'_, AppState>,
+    wif: String,
+) -> Result<SweepView, String> {
+    let wif = Zeroizing::new(wif);
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+        let (imported, swept) = {
+            let mut guard = lock(&app.wallet);
+            let w = guard.as_mut().ok_or("The wallet is locked.")?;
+            let info = w
+                .import_wif(&wif, Some("Imported key".into()))
+                .map_err(msg)?;
+            drop(wif);
+            let dest = w.receive_address().map_err(msg)?.address;
+            (info.address, w.preview_sweep(&dest))
+        };
+        match swept {
+            Ok(pv) => {
+                let view = preview_view(&pv)?;
+                let mut previews = lock(&app.previews);
+                previews.clear();
+                previews.insert(pv.id.clone(), pv);
+                Ok(SweepView {
+                    imported,
+                    preview: Some(view),
+                    note: String::new(),
+                })
+            }
+            Err(e) => Ok(SweepView {
+                imported,
+                preview: None,
+                note: msg(e),
+            }),
+        }
+    })
+    .await
+}
+
+// ---------------------------------------------------------------- rescan
+
+#[tauri::command]
+pub async fn wallet_rescan(app: State<'_, AppState>) -> Result<String, String> {
+    blocking(&app, |app| {
+        let r = with_wallet(app, |w| w.rescan(None))?;
+        Ok(format!(
+            "Rescanned to block {}: {} new {} found, {} unspent {}.",
+            group(r.tip_height as u64),
+            r.new_addresses,
+            if r.new_addresses == 1 {
+                "address"
+            } else {
+                "addresses"
+            },
+            r.utxos,
+            if r.utxos == 1 { "output" } else { "outputs" },
+        ))
+    })
+    .await
+}
+
+// ---------------------------------------------------------------- shielded
+
+#[tauri::command]
+pub async fn receive_shielded_address(app: State<'_, AppState>) -> Result<Receive, String> {
+    blocking(&app, |app| {
+        refuse_during_setup(app)?;
+        receive_view(with_wallet(app, |w| w.sapling_address())?.address)
+    })
+    .await
+}
+
+/// Previews shielding mature coinbase and spendable transparent coins into
+/// this wallet's Sapling address. Confirmed through `send_confirm`.
+#[tauri::command]
+pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, String> {
+    blocking(&app, |app| {
+        refuse_during_setup(app)?;
+        let pv = with_wallet(app, |w| w.preview_shield())?;
+        let view = preview_view(&pv)?;
+        let mut previews = lock(&app.previews);
+        previews.clear();
+        previews.insert(pv.id.clone(), pv);
+        Ok(view)
     })
     .await
 }
@@ -740,6 +943,37 @@ mod tests {
         assert!(check_new_passphrase("short", "short").is_err());
         assert!(check_new_passphrase("long enough pass", "long enough pasz").is_err());
         assert!(check_new_passphrase("long enough pass", "long enough pass").is_ok());
+    }
+
+    #[test]
+    fn birthday_field() {
+        assert_eq!(parse_birthday(None), Ok(None));
+        assert_eq!(parse_birthday(Some("  ")), Ok(None));
+        assert_eq!(parse_birthday(Some("12000")), Ok(Some(12000)));
+        assert_eq!(parse_birthday(Some("1,234,567")), Ok(Some(1_234_567)));
+        assert!(parse_birthday(Some("-5")).is_err());
+        assert!(parse_birthday(Some("0")).is_err());
+        assert!(parse_birthday(Some("12k")).is_err());
+        assert!(parse_birthday(Some("99999999999")).is_err());
+    }
+
+    #[test]
+    fn wallet_in_use_is_explained() {
+        let m = msg(WalletError::WalletInUse(PathBuf::from("w.dat")));
+        assert!(m.contains("open in another program"), "{m}");
+    }
+
+    #[test]
+    fn transparent_part_excludes_shielded() {
+        let b = Balance {
+            spendable: 5,
+            immature: 7,
+            shielded_spendable: 100,
+            shielded_pending: 10,
+            total: 122,
+            ..Default::default()
+        };
+        assert_eq!(transparent_total(&b), 12);
     }
 
     #[test]

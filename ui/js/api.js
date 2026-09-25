@@ -10,5 +10,5 @@
     });
   };
   window.go = function (page) { window.location.replace(page); };
-  window.BADGE = 'Testnet beta · transparent only';
+  window.BADGE = 'Testnet beta · Sapling, no Orchard yet';
 })();

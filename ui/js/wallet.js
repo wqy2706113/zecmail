@@ -48,8 +48,45 @@
         function (e) { self.setState({ banner: e.message }); });
     }
 
+    rescan() {
+      var self = this;
+      // The library reports no progress while it syncs; show that it is working.
+      self.setState({ rescanning: true, notice: 'Rescanning: asking the node for every address of this wallet\u2026', banner: '' });
+      api('wallet_rescan').then(function (m) {
+        self.setState({ rescanning: false, notice: m });
+        self.refresh();
+      }, function (e) { self.setState({ rescanning: false, notice: '', banner: e.message }); });
+    }
+
+    importKey() {
+      var self = this;
+      var wif = takeField('wif');
+      if (!wif.trim()) { self.setState({ importErr: 'Paste a private key first.' }); return; }
+      self.setState({ busy: true, importErr: '' });
+      // Import and the sweep preview both happen in the wallet library.
+      api('import_key_preview', { wif: wif }).then(function (r) {
+        if (r.preview) {
+          self.setState({ busy: false, preview: r.preview, confirmKind: 'sweep', imported: r.imported, screen: 'confirm' });
+        } else {
+          self.setState({ busy: false, importErr: 'Key imported (address ' + r.imported + '). Nothing to move yet: ' + r.note });
+          self.refresh();
+        }
+      }, function (e) { self.setState({ busy: false, importErr: e.message }); });
+      wif = '';
+    }
+
+    shield() {
+      var self = this;
+      self.setState({ busy: true, banner: '' });
+      api('shield_preview').then(function (pv) {
+        self.setState({ busy: false, preview: pv, confirmKind: 'shield', screen: 'confirm' });
+      }, function (e) { self.setState({ busy: false, banner: e.message }); });
+    }
+
     loadAddress(fresh) {
       var self = this;
+      api('receive_shielded_address').then(function (r) { self.setState({ sapling: r, saplingErr: '' }); },
+        function (e) { self.setState({ sapling: null, saplingErr: e.message }); });
       self.setState({ busy: true, recvErr: '', copied: false });
       api(fresh ? 'receive_new_address' : 'receive_address').then(function (r) {
         self.setState({ busy: false, recv: r });
@@ -59,7 +96,7 @@
     show(screen) {
       // Leaving a pending confirm screen drops the preview on the Rust side.
       if (this.state.preview) api('send_cancel', { id: this.state.preview.id }).catch(function () {});
-      this.setState({ screen: screen, preview: null, sendErr: '', txid: '' });
+      this.setState({ screen: screen, preview: null, confirmKind: null, imported: '', sendErr: '', importErr: '', txid: '' });
       if (screen === 'receive' && !this.state.recv) this.loadAddress(false);
       if (screen === 'history') this.loadHistory();
     }
@@ -68,13 +105,16 @@
       var self = this;
       var to = document.getElementById('to').value.trim();
       var amt = document.getElementById('amt').value.trim();
+      var memo = document.getElementById('memo').value;
+      var fromShielded = this.state.source === 'shielded';
       if (!to) { self.setState({ sendErr: 'Enter an address to send to.' }); return; }
       if (!max && !amt) { self.setState({ sendErr: 'Enter an amount.' }); return; }
       self.setState({ busy: true, sendErr: '', formTo: to, formAmt: max ? '' : amt });
+      // Memo and pool rules are checked by the wallet library.
       // Parsing the amount, choosing inputs, the fee and the change all
       // happen in the wallet library. This page only shows the result.
-      api('send_preview', { req: { to: to, amount: max ? null : amt, max: !!max } }).then(function (pv) {
-        self.setState({ busy: false, preview: pv, screen: 'confirm' });
+      api('send_preview', { req: { to: to, amount: max ? null : amt, max: !!max, memo: memo || null, fromShielded: fromShielded } }).then(function (pv) {
+        self.setState({ busy: false, preview: pv, confirmKind: 'send', screen: 'confirm' });
       }, function (e) { self.setState({ busy: false, sendErr: e.message }); });
     }
 
@@ -83,8 +123,9 @@
       var self = this;
       var s = st.screen || 'overview';
       var ov = st.ov;
-      var tabOf = s === 'confirm' || s === 'sent' ? 'send' : s;
-      var tabs = [['overview', 'Overview'], ['send', 'Send'], ['receive', 'Receive'], ['history', 'History'], ['settings', 'Settings']]
+      var kind = st.confirmKind || 'send';
+      var tabOf = s === 'confirm' || s === 'sent' ? (kind === 'sweep' ? 'import' : (kind === 'shield' ? 'overview' : 'send')) : s;
+      var tabs = [['overview', 'Overview'], ['send', 'Send'], ['receive', 'Receive'], ['history', 'History'], ['import', 'Import key'], ['settings', 'Settings']]
         .map(function (t) {
           return {
             label: t[1], cur: tabOf === t[0] ? 'page' : 'false',
@@ -92,20 +133,33 @@
             go: t[0] === 'settings' ? function () { go('settings.html'); } : function () { self.show(t[0]); }
           };
         });
-      var titles = { overview: 'Overview', send: 'Send ZMR', confirm: 'Send ZMR', sent: 'Send ZMR', receive: 'Receive ZMR', history: 'History' };
+      var kindTitle = { send: 'Send ZMR', sweep: 'Import key', shield: 'Shield funds' }[kind];
+      var titles = { overview: 'Overview', send: 'Send ZMR', confirm: kindTitle, sent: kindTitle, receive: 'Receive ZMR', history: 'History', import: 'Import key' };
+      var net = ov ? ov.network : null;
       var recv = st.recv;
       var qr = [];
       if (recv) for (var i = 0; i < recv.qr.length; i++) if (recv.qr.charCodeAt(i) === 49) qr.push({ x: i % recv.size, y: Math.floor(i / recv.size) });
       var history = (st.history || []).map(styleRow);
       var sync = ov ? ov.sync : null;
       return {
-        accent: ACCENT, badge: BADGE, tabs: tabs, title: titles[s], banner: st.banner || '',
+        accent: ACCENT, tabs: tabs, title: titles[s], banner: st.banner || '', notice: st.notice || '',
+        // Accurate for the open wallet: Sapling works, Orchard is not supported yet.
+        badge: net === 'Regtest' ? 'Regtest · Sapling, no Orchard yet' : BADGE,
+        rescan: function () { self.rescan(); },
+        rescanBusy: !!st.rescanning,
+        rescanLabel: st.rescanning ? 'Rescanning\u2026' : 'Rescan',
         syncColor: sync && sync.ok ? ACCENT : '#8C8C8C',
         syncLabel: sync ? sync.label : 'Connecting…',
         syncDetail: sync ? sync.detail : '',
 
         isOverview: s === 'overview',
-        spendable: ov ? ov.spendable : '—',
+        total: ov ? ov.total : '—',
+        spendableLine: ov ? ov.spendable + ' spendable now' : '',
+        shieldedValue: ov ? ov.shielded : '—',
+        shieldedNote: ov ? ov.shieldedNote : '',
+        transparentValue: ov ? ov.transparent : '—',
+        noShield: !ov || !ov.shieldable || !!st.busy,
+        shieldIt: function () { self.shield(); },
         subBalances: ov ? ov.sub : [],
         activity: ov ? ov.activity.map(styleRow) : [],
         activityEmpty: !ov ? 'Loading\u2026' : (ov.activity.length === 0 ? 'No transactions yet.' : ''),
@@ -115,14 +169,34 @@
 
         isSendForm: s === 'send',
         formTo: st.formTo || '', formAmt: st.formAmt || '',
-        toPlaceholder: 'Transparent address',
-        available: ov ? ov.spendable + ' spendable' : '',
+        toPlaceholder: 'Transparent or Sapling address',
+        sources: [['transparent', 'Transparent'], ['shielded', 'Shielded']].map(function (o) {
+          var on = (st.source || 'transparent') === o[0];
+          return { id: 'src-' + o[0], label: o[1], on: on ? 'true' : 'false', bg: on ? ACCENT : 'transparent', fg: on ? '#1A1A1A' : '#D9D9D9',
+            pick: function () { self.setState({ source: o[0], sendErr: '' }); } };
+        }),
+        available: !ov ? '' : (st.source === 'shielded' ? ov.shielded + ' shielded spendable' : ov.spendable + ' transparent spendable'),
+        privTitle: st.source === 'shielded' ? 'Shielded' : 'Transparent',
+        privColor: st.source === 'shielded' ? ACCENT : '#A6A6A6',
+        privFill: st.source === 'shielded' ? ACCENT : 'transparent',
+        privText: st.source === 'shielded'
+          ? 'Paying from your Sapling balance hides the sender and amount. To a Sapling address the receiver is hidden too; to a transparent address the receiver and amount are public. Signing builds a proof and can take a while the first time.'
+          : 'Paying from your transparent balance: the sender and amount are public on chain. Sending to a Sapling address hides the receiver.',
         sendErr: st.sendErr || '', busy: !!st.busy,
         review: function () { self.preview(false); },
         sendMax: function () { self.preview(true); },
 
         isSendConfirm: s === 'confirm' && !!st.preview,
+        confirmTitle: { send: 'Confirm send', sweep: 'Confirm sweep of imported key', shield: 'Confirm shielding' }[kind],
+        confirmLead: kind === 'sweep'
+          ? 'The key was imported. This moves every spendable coin in this wallet, the imported key\u2019s included, to your own address below, which your recovery phrase backs up. Mined coins that must be shielded first are not included.'
+          : (kind === 'shield' ? 'This moves your mature mined coins and spendable transparent coins into your own shielded (Sapling) address below. Signing builds a zero-knowledge proof; the first time, the wallet may first download and check the Sapling parameters, which can take a while.' : ''),
+        importedAddr: kind === 'sweep' ? (st.imported || '') : '',
+        toLabel: kind === 'send' ? 'TO' : 'TO YOUR ADDRESS',
+        confirmBtn: kind === 'send' ? 'Confirm and send' : (kind === 'sweep' ? 'Confirm and sweep' : 'Confirm and shield'),
         hasDust: !!(st.preview && st.preview.dust),
+        hasNotes: !!(st.preview && st.preview.notes && st.preview.notes !== '0'),
+        totalLabel: kind === 'send' ? 'Total leaving wallet' : 'Total from inputs',
         pv: st.preview || {},
         confirmSend: function () {
           var id = st.preview.id;
@@ -133,10 +207,17 @@
           }, function (e) {
             // A failed broadcast may still have reached the network; the
             // preview is spent either way, so go back to the form.
-            self.setState({ busy: false, preview: null, screen: 'send', sendErr: e.message });
+            if (kind === 'sweep') self.setState({ busy: false, preview: null, screen: 'import', importErr: e.message });
+            else if (kind === 'shield') self.setState({ busy: false, preview: null, screen: 'overview', banner: e.message });
+            else self.setState({ busy: false, preview: null, screen: 'send', sendErr: e.message });
           });
         },
-        cancelSend: function () { self.show('send'); },
+        cancelSend: function () { self.show(kind === 'sweep' ? 'import' : (kind === 'shield' ? 'overview' : 'send')); },
+
+        isImport: s === 'import',
+        importErr: st.importErr || '',
+        importLabel: st.busy ? 'Checking\u2026' : 'Import and review',
+        importKey: function () { self.importKey(); },
 
         isSendDone: s === 'sent', txid: st.txid || '',
 
@@ -152,6 +233,8 @@
         },
         newAddr: function () { self.loadAddress(true); },
         recvErr: st.recvErr || '',
+        saplingAddr: st.sapling ? st.sapling.addr : '',
+        saplingErr: st.saplingErr || '',
 
         lockNow: function () {
           if (st.preview) api('send_cancel', { id: st.preview.id }).catch(function () {});

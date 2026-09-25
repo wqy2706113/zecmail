@@ -21,11 +21,13 @@ pub struct Settings {
     pub rpc_port: Option<u16>,
     /// `None` means the default cookie path for the network.
     pub cookie_path: Option<String>,
-    /// Regtest only: the node was started with
-    /// `should_allow_unshielded_coinbase_spends`, so mature coinbase may be
-    /// spent to transparent outputs. Passed to the library, which enforces it.
-    #[serde(default)]
-    pub regtest_coinbase_spendable: bool,
+    /// Debug option, off by default: spend mature coinbase to transparent
+    /// outputs without shielding it first. Only Zecnero Testnet and a Regtest
+    /// node with `should_allow_unshielded_coinbase_spends` accept that; the
+    /// Mainnet rule (API v2.0) forbids it. The library holds it for one
+    /// session, so it is passed again on every unlock.
+    #[serde(default, alias = "regtestCoinbaseSpendable")]
+    pub allow_unshielded_coinbase: bool,
     /// Wallet files whose recovery phrase check passed.
     #[serde(default)]
     pub verified: Vec<PathBuf>,
@@ -37,7 +39,7 @@ impl Default for Settings {
             network: Network::Testnet,
             rpc_port: None,
             cookie_path: None,
-            regtest_coinbase_spendable: false,
+            allow_unshielded_coinbase: false,
             verified: Vec::new(),
         }
     }
@@ -51,7 +53,7 @@ pub struct SettingsView {
     pub rpc_port: u16,
     pub cookie_path: String,
     #[serde(default)]
-    pub regtest_coinbase_spendable: bool,
+    pub allow_unshielded_coinbase: bool,
 }
 
 impl Settings {
@@ -90,7 +92,7 @@ impl Settings {
                 .cookie_path
                 .map(|p| p.display().to_string())
                 .unwrap_or_default(),
-            regtest_coinbase_spendable: self.regtest_coinbase_spendable,
+            allow_unshielded_coinbase: self.allow_unshielded_coinbase,
         }
     }
 
@@ -98,9 +100,9 @@ impl Settings {
         if v.rpc_port == 0 {
             return Err("Port must be a number from 1 to 65535.".into());
         }
+        // Switching network turns the debug option off again.
+        self.allow_unshielded_coinbase = v.network == self.network && v.allow_unshielded_coinbase;
         self.network = v.network;
-        self.regtest_coinbase_spendable =
-            v.network == Network::Regtest && v.regtest_coinbase_spendable;
         let default = Settings {
             network: v.network,
             ..Settings::default()
@@ -149,7 +151,7 @@ mod tests {
             network: Network::Regtest,
             rpc_port: 18232,
             cookie_path: p.into(),
-            regtest_coinbase_spendable: false,
+            allow_unshielded_coinbase: false,
         })
         .unwrap();
         assert_eq!(s.rpc_config().cookie_path.unwrap(), PathBuf::from(p));
@@ -157,16 +159,27 @@ mod tests {
     }
 
     #[test]
-    fn coinbase_flag_never_sticks_outside_regtest() {
+    fn coinbase_option_is_off_by_default_and_after_a_network_switch() {
         let mut s = Settings::default();
-        s.apply(SettingsView {
-            network: Network::Testnet,
+        assert!(!s.allow_unshielded_coinbase);
+        let v = |network, on| SettingsView {
+            network,
             rpc_port: 18732,
             cookie_path: String::new(),
-            regtest_coinbase_spendable: true,
-        })
-        .unwrap();
-        assert!(!s.regtest_coinbase_spendable);
+            allow_unshielded_coinbase: on,
+        };
+        s.apply(v(Network::Testnet, true)).unwrap();
+        assert!(s.allow_unshielded_coinbase);
+        s.apply(v(Network::Regtest, true)).unwrap();
+        assert!(!s.allow_unshielded_coinbase);
+    }
+
+    #[test]
+    fn old_settings_field_name_still_loads() {
+        let s: Settings =
+            serde_json::from_str(r#"{"network":"Regtest","regtestCoinbaseSpendable":true}"#)
+                .unwrap();
+        assert!(s.allow_unshielded_coinbase);
     }
 
     #[test]
