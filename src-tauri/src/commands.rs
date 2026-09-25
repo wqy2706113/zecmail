@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use rand::rngs::OsRng;
@@ -40,6 +41,11 @@ pub struct App {
     previews: Mutex<HashMap<String, SendPreview>>,
     /// The open wallet's scan progress handle, read without the wallet lock.
     progress: Mutex<Option<Arc<zecnero_wallet::sapling::ScanProgress>>>,
+    /// Mirrors `wallet.is_some()`, so `app_state` never waits for the wallet
+    /// lock. A sync or scan can hold that lock for a long time; `app_state`
+    /// runs on the main thread, and blocking there froze the window blank
+    /// (the grey screen after "Back" from Settings).
+    unlocked: AtomicBool,
 }
 
 pub type AppState = Arc<App>;
@@ -54,7 +60,15 @@ impl App {
             onboarding: Mutex::new(None),
             previews: Mutex::new(HashMap::new()),
             progress: Mutex::new(None),
+            unlocked: AtomicBool::new(false),
         })
+    }
+
+    /// Every change to the open wallet goes through here.
+    fn set_wallet(&self, w: Option<Wallet>) {
+        let mut guard = lock(&self.wallet);
+        self.unlocked.store(w.is_some(), Ordering::SeqCst);
+        *guard = w;
     }
 
     fn wallet_path(&self) -> PathBuf {
@@ -115,7 +129,6 @@ fn progress_view(scanned: u32, target: u32) -> Progress {
 /// Polled by the page while a rescan or balance call scans.
 #[tauri::command]
 pub fn scan_progress(app: State<'_, AppState>) -> Option<Progress> {
-    use std::sync::atomic::Ordering;
     lock(&app.progress).as_ref().map(|p| {
         progress_view(
             p.scanned.load(Ordering::Relaxed),
@@ -206,11 +219,16 @@ pub struct AppStatus {
 
 #[tauri::command]
 pub fn app_state(app: State<'_, AppState>) -> AppStatus {
+    status(&app)
+}
+
+/// Never takes the wallet lock (see `App::unlocked`).
+fn status(app: &App) -> AppStatus {
     let path = app.wallet_path();
     let settings = lock(&app.settings);
     AppStatus {
         has_wallet: path.exists(),
-        unlocked: lock(&app.wallet).is_some(),
+        unlocked: app.unlocked.load(Ordering::SeqCst),
         needs_backup: lock(&app.onboarding).is_some()
             || (path.exists() && !settings.is_verified(&path)),
         network: settings.network,
@@ -231,19 +249,24 @@ pub async fn unlock(app: State<'_, AppState>, passphrase: String) -> Result<bool
             let seed = wallet.reveal_seed(&passphrase).map_err(msg)?;
             *lock(&app.onboarding) = Some(Onboarding::new(seed.words(), false));
         }
-        *lock(&app.wallet) = Some(wallet);
+        app.set_wallet(Some(wallet));
         Ok(needs_backup)
     })
     .await
 }
 
 #[tauri::command]
-pub fn lock_wallet(app: State<'_, AppState>) {
-    lock(&app.previews).clear();
-    *lock(&app.onboarding) = None;
-    *lock(&app.progress) = None;
-    // Dropping the wallet zeroizes its secrets.
-    *lock(&app.wallet) = None;
+pub async fn lock_wallet(app: State<'_, AppState>) -> Result<(), String> {
+    // Off the main thread: it waits for any sync that holds the wallet.
+    blocking(&app, |app| {
+        lock(&app.previews).clear();
+        *lock(&app.onboarding) = None;
+        *lock(&app.progress) = None;
+        // Dropping the wallet zeroizes its secrets.
+        app.set_wallet(None);
+        Ok(())
+    })
+    .await
 }
 
 // ---------------------------------------------------------------- onboarding
@@ -280,7 +303,7 @@ pub async fn onboard_new(
         }
         lock(&app.settings).set_verified(&path, false);
         *lock(&app.onboarding) = Some(onboarding);
-        *lock(&app.wallet) = Some(wallet);
+        app.set_wallet(Some(wallet));
         Ok(())
     })
     .await
@@ -328,19 +351,22 @@ pub fn onboard_verify(app: State<'_, AppState>, answers: Vec<Answer>) -> Result<
 /// never passed and from which no address was ever shown, is deleted: no
 /// coins can have been sent to it. An older unverified file is only locked.
 #[tauri::command]
-pub fn onboard_discard(app: State<'_, AppState>) -> Result<(), String> {
-    let Some(o) = lock(&app.onboarding).take() else {
-        return Ok(());
-    };
-    *lock(&app.wallet) = None;
-    if o.created_here {
-        let path = app.wallet_path();
-        if !lock(&app.settings).is_verified(&path) {
-            fs::remove_file(&path)
-                .map_err(|e| format!("Could not remove the unfinished wallet file: {e}"))?;
+pub async fn onboard_discard(app: State<'_, AppState>) -> Result<(), String> {
+    blocking(&app, |app| {
+        let Some(o) = lock(&app.onboarding).take() else {
+            return Ok(());
+        };
+        app.set_wallet(None);
+        if o.created_here {
+            let path = app.wallet_path();
+            if !lock(&app.settings).is_verified(&path) {
+                fs::remove_file(&path)
+                    .map_err(|e| format!("Could not remove the unfinished wallet file: {e}"))?;
+            }
         }
-    }
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -377,7 +403,7 @@ pub async fn restore_wallet(
             s.set_verified(&path, true);
             s.save(&app.config_dir)?;
         }
-        *lock(&app.wallet) = Some(wallet);
+        app.set_wallet(Some(wallet));
         Ok(())
     })
     .await
@@ -428,7 +454,7 @@ pub async fn settings_set(app: State<'_, AppState>, settings: SettingsView) -> R
             // A wallet belongs to one network; switching closes it.
             lock(&app.previews).clear();
             *lock(&app.onboarding) = None;
-            *lock(&app.wallet) = None;
+            app.set_wallet(None);
             return Ok(());
         }
         let mut guard = lock(&app.wallet);
@@ -970,6 +996,29 @@ pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, Str
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn app_state_does_not_wait_for_a_busy_wallet() {
+        let dir = std::env::temp_dir().join(format!("zmr-gui-status-{}", std::process::id()));
+        let app = super::App::new(dir);
+        // Stand-in for a long sync: hold the wallet lock on another thread.
+        let busy = std::sync::Arc::clone(&app);
+        let (held_tx, held_rx) = std::sync::mpsc::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        let holder = std::thread::spawn(move || {
+            let _g = super::lock(&busy.wallet);
+            held_tx.send(()).unwrap();
+            let _ = done_rx.recv_timeout(std::time::Duration::from_secs(10));
+        });
+        held_rx.recv().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let a = std::sync::Arc::clone(&app);
+        std::thread::spawn(move || tx.send(super::status(&a).unlocked).unwrap());
+        let got = rx.recv_timeout(std::time::Duration::from_secs(2));
+        done_tx.send(()).unwrap();
+        holder.join().unwrap();
+        assert_eq!(got, Ok(false), "app_state blocked on the wallet lock");
+    }
+
     use super::*;
 
     #[test]

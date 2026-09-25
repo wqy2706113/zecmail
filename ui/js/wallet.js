@@ -154,7 +154,7 @@
           return {
             label: t[1], cur: tabOf === t[0] ? 'page' : 'false',
             bg: tabOf === t[0] ? '#2A2A2A' : 'transparent', fg: tabOf === t[0] ? ACCENT : '#D9D9D9',
-            go: t[0] === 'settings' ? function () { go('settings.html'); } : function () { self.show(t[0]); }
+            go: t[0] === 'settings' ? function () { go('settings.html?from=wallet'); } : function () { self.show(t[0]); }
           };
         });
       var kindTitle = { send: 'Send ZMR', sweep: 'Import key', ishield: 'Import key', shield: 'Shield funds' }[kind];
@@ -269,7 +269,11 @@
         newZAddr: function () { self.loadAddress('z'); },
         saplingErr: st.saplingErr || '',
 
+        lockLabel: st.locking ? 'Locking\u2026' : 'Lock wallet',
+        locking: !!st.locking,
         lockNow: function () {
+          // Locking waits for a running sync to finish; say so meanwhile.
+          self.setState({ locking: true });
           if (st.preview) api('send_cancel', { id: st.preview.id }).catch(function () {});
           api('lock_wallet').finally(function () { go('index.html'); });
         },

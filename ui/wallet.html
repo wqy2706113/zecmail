@@ -10,7 +10,7 @@
 <body>
 <x-dc></x-dc>
 <template id="dc">
-<div css="width: 100vw; height: 100vh; min-width: 1100px; background: #1F1F1F; display: flex; overflow: hidden;">
+<div css="width: 100vw; height: 100vh; min-width: 960px; background: #1F1F1F; display: flex; overflow: hidden;">
 
 <aside css="width: 240px; flex-shrink: 0; background: #161616; border-right: 1px solid #2E2E2E; box-sizing: border-box; padding: 24px 16px; display: flex; flex-direction: column; gap: 28px;">
 <div css="display: flex; align-items: center; gap: 12px; padding: 0 8px;">
@@ -24,7 +24,7 @@
 </nav>
 <div css="flex-grow: 1;"></div>
 <button type="button" onClick="{{rescan}}" disabled="{{rescanBusy}}" css="height: 40px; background: transparent; border: 1px solid #3A3A3A; color: #D9D9D9; font-family: 'JetBrains Mono', monospace; font-size: 12px; cursor: pointer;">{{rescanLabel}}</button>
-<button type="button" onClick="{{lockNow}}" css="height: 40px; background: transparent; border: 1px solid #3A3A3A; color: #D9D9D9; font-family: 'JetBrains Mono', monospace; font-size: 12px; cursor: pointer;">Lock wallet</button>
+<button type="button" onClick="{{lockNow}}" disabled="{{locking}}" css="height: 40px; background: transparent; border: 1px solid #3A3A3A; color: #D9D9D9; font-family: 'JetBrains Mono', monospace; font-size: 12px; cursor: pointer;">{{lockLabel}}</button>
 <div css="background: #1F1F1F; border: 1px solid #2E2E2E; padding: 14px; display: flex; flex-direction: column; gap: 8px;">
 <div css="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #D9D9D9;"><span css="width: 8px; height: 8px; background: {{syncColor}};"></span>{{syncLabel}}</div>
 <span css="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A6A6A6;">{{syncDetail}}</span>

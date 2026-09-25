@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  var BACK_FROM_SETTINGS = { wallet: 'wallet.html', unlock: 'unlock.html', welcome: 'welcome.html' };
   var ACCENT = '#F26822';
   var NETS = [['Testnet', 'Testnet'], ['Regtest', 'Regtest']];
   class Component extends DCLogic {
@@ -31,7 +32,8 @@
         netNote: net === 'Regtest' ? 'Regtest is for local testing against your own node only.' : 'The public Zecnero test network. Test coins have no value.',
         cbChecked: !!st.cb,
         msg: st.msg || '', msgColor: st.bad ? '#E8A090' : ACCENT,
-        back: function () { go('index.html'); },
+        // Explicit routes: back returns to the screen that opened Settings.
+        back: function () { go(BACK_FROM_SETTINGS[new URLSearchParams(location.search).get('from')] || 'index.html'); },
         save: function () {
           var port = document.getElementById('port').value.trim();
           var cookie = document.getElementById('cookie').value.trim();

@@ -9,7 +9,7 @@
         badge: BADGE, err: st.err || '', busy: !!st.busy, reset: st.busy ? 'true' : null,
         btnBg: st.busy ? '#3A3A3A' : ACCENT, btnFg: st.busy ? '#8C8C8C' : '#1A1A1A',
         back: function () { wipeFields(); go('index.html'); },
-        openSettings: function () { wipeFields(); go('settings.html'); },
+        openSettings: function () { wipeFields(); go('settings.html?from=unlock'); },
         submit: function () {
           var p = takeField('pass');
           self.setState({ busy: true, err: '' });
