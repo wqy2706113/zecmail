@@ -34,6 +34,31 @@ because Cargo ignores a dependency's patches. Check it with
 `cargo tree --target x86_64-pc-windows-gnu -i zcash_protocol`, which must
 show `zecnerod/vendor/zcash_protocol`.
 
+## 0.2.1 (2026-09-25)
+
+- Window: 1280x800, resizable, min 960x640, same size before and after
+  unlock (measured 1942x1256 physical at 150% both ways; 0.2.0 was also
+  constant at 1942x1376, the "switch" was the 390x844 phone frame).
+  Sign-in, onboarding, unlock, restore and settings are a centered card.
+- Blank screen after Back: app_state (a sync command, main thread) waited
+  for the wallet lock held by a sync; 9.3 s measured on 0.2.0. Fixed with
+  an AtomicBool; explicit Back routes; webview history navigation off.
+  `tools/back_walk.mjs` walks every Back/Cancel path over CDP.
+- Crash/startup log: `%APPDATA%\zecnero-wallet\logs\gui.log` (1 MiB, one
+  rotation). Send/shield/sweep stages and outcomes are logged (amounts,
+  txid; addresses cut to 6 characters; no memo, key or seed).
+- WebView2: registry decides "not installed" vs "installed but failed".
+  A missing WebView2Loader.dll stops the exe before main (0xC0000135);
+  it is a load-time import and windows-gnu cannot link the static loader.
+- Sync indicator: tip + peers (library `is_synced`), never
+  verificationprogress. Action errors are no longer wiped by the poll.
+- Test-only overrides: ZECNERO_GUI_CONFIG_DIR, ZECNERO_GUI_WALLET_DIR,
+  WEBVIEW2_USER_DATA_FOLDER.
+- Tests: 26 unit (cargo test --target x86_64-pc-windows-gnu), clippy clean.
+  Packaged exe smoke-tested from the extracted zip on Regtest
+  (127.0.0.1:38732): back_walk all pass, shield, shielded and transparent
+  sends mined, balances reconciled.
+
 ## Done (2026-09-24)
 
 - Screens: welcome, create passphrase, seed (shown once), verify, unlock,
