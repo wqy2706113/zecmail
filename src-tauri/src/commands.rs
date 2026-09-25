@@ -38,6 +38,8 @@ pub struct App {
     /// Previews shown on the confirm screen, by id. The page only ever sends
     /// an id back, so what gets signed is exactly what the library previewed.
     previews: Mutex<HashMap<String, SendPreview>>,
+    /// The open wallet's scan progress handle, read without the wallet lock.
+    progress: Mutex<Option<Arc<zecnero_wallet::sapling::ScanProgress>>>,
 }
 
 pub type AppState = Arc<App>;
@@ -51,6 +53,7 @@ impl App {
             wallet: Mutex::new(None),
             onboarding: Mutex::new(None),
             previews: Mutex::new(HashMap::new()),
+            progress: Mutex::new(None),
         })
     }
 
@@ -85,7 +88,40 @@ fn with_wallet<T>(
     let w = guard
         .as_mut()
         .ok_or_else(|| "The wallet is locked.".to_string())?;
+    // Taken before any call that may scan, so the page can poll it meanwhile.
+    *lock(&app.progress) = Some(w.scan_progress());
     f(w).map_err(msg)
+}
+
+#[derive(Serialize, PartialEq, Debug)]
+pub struct Progress {
+    scanned: u32,
+    target: u32,
+    percent: Option<u32>,
+}
+
+fn progress_view(scanned: u32, target: u32) -> Progress {
+    let percent = (target > 0).then(|| {
+        let p = u64::from(scanned.min(target)) * 100 / u64::from(target);
+        p as u32
+    });
+    Progress {
+        scanned,
+        target,
+        percent,
+    }
+}
+
+/// Polled by the page while a rescan or balance call scans.
+#[tauri::command]
+pub fn scan_progress(app: State<'_, AppState>) -> Option<Progress> {
+    use std::sync::atomic::Ordering;
+    lock(&app.progress).as_ref().map(|p| {
+        progress_view(
+            p.scanned.load(Ordering::Relaxed),
+            p.target.load(Ordering::Relaxed),
+        )
+    })
 }
 
 /// User-facing text for a library error, with amounts in ZMR.
@@ -110,6 +146,12 @@ fn msg(e: WalletError) -> String {
         WalletError::InvalidSeedPhrase(_) => {
             // The library's detail may quote a word; keep it off screen and out of IPC.
             "That is not a valid recovery phrase. Check the words and their order.".into()
+        }
+        WalletError::ParamsDownload(_) => {
+            "Could not download the Sapling parameters (about 50 MB, \
+             needed once to sign shielded transactions). Check the internet connection and try \
+             again. Nothing was sent."
+                .into()
         }
         WalletError::WalletInUse(_) => {
             "This wallet is open in another program (another Zecnero Wallet \
@@ -199,6 +241,7 @@ pub async fn unlock(app: State<'_, AppState>, passphrase: String) -> Result<bool
 pub fn lock_wallet(app: State<'_, AppState>) {
     lock(&app.previews).clear();
     *lock(&app.onboarding) = None;
+    *lock(&app.progress) = None;
     // Dropping the wallet zeroizes its secrets.
     *lock(&app.wallet) = None;
 }
@@ -606,6 +649,7 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
     blocking(&app, |app| {
         let mut guard = lock(&app.wallet);
         let w = guard.as_mut().ok_or("The wallet is locked.")?;
+        *lock(&app.progress) = Some(w.scan_progress());
         let st = w.node_status();
         let sync = sync_view(&st);
         let network = w.network();
@@ -817,56 +861,55 @@ pub async fn send_confirm(app: State<'_, AppState>, id: String) -> Result<String
 
 // ---------------------------------------------------------------- import key
 
-#[derive(Serialize)]
-pub struct SweepView {
-    /// The imported key's address (public).
-    imported: String,
-    /// The library's sweep preview, confirmed through `send_confirm`.
-    preview: Option<PreviewView>,
-    /// Why there is nothing to sweep, when `preview` is `None`.
-    note: String,
-}
-
-/// Imports a zecnero-keygen WIF key, then previews a sweep of everything
-/// spendable to this wallet's own receive address, so the coins end up
-/// under the recovery phrase. The library has no per-key sweep, so the
-/// preview covers all spendable funds; the confirm screen says so.
+/// Imports a zecnero-keygen WIF key and returns its (public) address. The
+/// page then offers a sweep and, for mined coins, a shield of that key only.
 #[tauri::command]
-pub async fn import_key_preview(
-    app: State<'_, AppState>,
-    wif: String,
-) -> Result<SweepView, String> {
+pub async fn import_key(app: State<'_, AppState>, wif: String) -> Result<String, String> {
     let wif = Zeroizing::new(wif);
     blocking(&app, move |app| {
         refuse_during_setup(app)?;
-        let (imported, swept) = {
-            let mut guard = lock(&app.wallet);
-            let w = guard.as_mut().ok_or("The wallet is locked.")?;
-            let info = w
-                .import_wif(&wif, Some("Imported key".into()))
-                .map_err(msg)?;
-            drop(wif);
-            let dest = w.receive_address().map_err(msg)?.address;
-            (info.address, w.preview_sweep(&dest))
-        };
-        match swept {
-            Ok(pv) => {
-                let view = preview_view(&pv)?;
-                let mut previews = lock(&app.previews);
-                previews.clear();
-                previews.insert(pv.id.clone(), pv);
-                Ok(SweepView {
-                    imported,
-                    preview: Some(view),
-                    note: String::new(),
-                })
-            }
-            Err(e) => Ok(SweepView {
-                imported,
-                preview: None,
-                note: msg(e),
-            }),
-        }
+        let info = with_wallet(app, |w| w.import_wif(&wif, Some("Imported key".into())))?;
+        Ok(info.address)
+    })
+    .await
+}
+
+fn keep_preview(app: &App, pv: SendPreview) -> Result<PreviewView, String> {
+    let view = preview_view(&pv)?;
+    let mut previews = lock(&app.previews);
+    previews.clear();
+    previews.insert(pv.id.clone(), pv);
+    Ok(view)
+}
+
+/// Sweeps only `from`'s spendable coins to this wallet's own receive
+/// address, so the recovery phrase backs them up.
+#[tauri::command]
+pub async fn import_sweep_preview(
+    app: State<'_, AppState>,
+    from: String,
+) -> Result<PreviewView, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+        let pv = with_wallet(app, |w| {
+            let to = w.receive_address()?.address;
+            w.preview_sweep_from(&from, &to)
+        })?;
+        keep_preview(app, pv)
+    })
+    .await
+}
+
+/// Shields only `from`'s coins, mature coinbase included.
+#[tauri::command]
+pub async fn import_shield_preview(
+    app: State<'_, AppState>,
+    from: String,
+) -> Result<PreviewView, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+        let pv = with_wallet(app, |w| w.preview_shield_from(&from))?;
+        keep_preview(app, pv)
     })
     .await
 }
@@ -904,6 +947,15 @@ pub async fn receive_shielded_address(app: State<'_, AppState>) -> Result<Receiv
     .await
 }
 
+#[tauri::command]
+pub async fn receive_new_shielded_address(app: State<'_, AppState>) -> Result<Receive, String> {
+    blocking(&app, |app| {
+        refuse_during_setup(app)?;
+        receive_view(with_wallet(app, |w| w.new_sapling_address())?.address)
+    })
+    .await
+}
+
 /// Previews shielding mature coinbase and spendable transparent coins into
 /// this wallet's Sapling address. Confirmed through `send_confirm`.
 #[tauri::command]
@@ -911,11 +963,7 @@ pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, Str
     blocking(&app, |app| {
         refuse_during_setup(app)?;
         let pv = with_wallet(app, |w| w.preview_shield())?;
-        let view = preview_view(&pv)?;
-        let mut previews = lock(&app.previews);
-        previews.clear();
-        previews.insert(pv.id.clone(), pv);
-        Ok(view)
+        keep_preview(app, pv)
     })
     .await
 }
@@ -955,6 +1003,22 @@ mod tests {
         assert!(parse_birthday(Some("0")).is_err());
         assert!(parse_birthday(Some("12k")).is_err());
         assert!(parse_birthday(Some("99999999999")).is_err());
+    }
+
+    #[test]
+    fn progress_percent() {
+        assert_eq!(progress_view(0, 0).percent, None);
+        assert_eq!(progress_view(50, 200).percent, Some(25));
+        assert_eq!(progress_view(300, 200).percent, Some(100));
+    }
+
+    #[test]
+    fn params_download_is_not_a_node_error() {
+        let m = msg(WalletError::ParamsDownload("tls".into()));
+        assert!(
+            m.contains("Sapling parameters") && !m.contains("node"),
+            "{m}"
+        );
     }
 
     #[test]

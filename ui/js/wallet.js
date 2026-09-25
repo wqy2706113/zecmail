@@ -51,11 +51,23 @@
     rescan() {
       var self = this;
       // The library reports no progress while it syncs; show that it is working.
-      self.setState({ rescanning: true, notice: 'Rescanning: asking the node for every address of this wallet\u2026', banner: '' });
+      self.setState({ rescanning: true, notice: 'Rescanning\u2026', banner: '' });
+      // The rescan holds the wallet; progress is read from a separate handle.
+      // The handle still holds the last scan's 100% until the rescan resets it.
+      var started = false;
+      var timer = setInterval(function () {
+        api('scan_progress').then(function (p) {
+          if (p && p.percent != null && p.percent < 100) started = true;
+          if (started && p && p.percent != null && self.state.rescanning) {
+            self.setState({ notice: 'Rescanning: block ' + p.scanned + ' of ' + p.target + ' (' + p.percent + '%)' });
+          }
+        }, function () {});
+      }, 500);
       api('wallet_rescan').then(function (m) {
+        clearInterval(timer);
         self.setState({ rescanning: false, notice: m });
         self.refresh();
-      }, function (e) { self.setState({ rescanning: false, notice: '', banner: e.message }); });
+      }, function (e) { clearInterval(timer); self.setState({ rescanning: false, notice: '', banner: e.message }); });
     }
 
     importKey() {
@@ -63,16 +75,21 @@
       var wif = takeField('wif');
       if (!wif.trim()) { self.setState({ importErr: 'Paste a private key first.' }); return; }
       self.setState({ busy: true, importErr: '' });
-      // Import and the sweep preview both happen in the wallet library.
-      api('import_key_preview', { wif: wif }).then(function (r) {
-        if (r.preview) {
-          self.setState({ busy: false, preview: r.preview, confirmKind: 'sweep', imported: r.imported, screen: 'confirm' });
-        } else {
-          self.setState({ busy: false, importErr: 'Key imported (address ' + r.imported + '). Nothing to move yet: ' + r.note });
-          self.refresh();
-        }
+      api('import_key', { wif: wif }).then(function (addr) {
+        self.setState({ busy: false, importedKey: addr, importErr: '' });
+        self.refresh();
       }, function (e) { self.setState({ busy: false, importErr: e.message }); });
       wif = '';
+    }
+
+    importMove(shield) {
+      var self = this;
+      var from = self.state.importedKey;
+      self.setState({ busy: true, importErr: '' });
+      // Both previews cover only the imported key's coins (library v2.2).
+      api(shield ? 'import_shield_preview' : 'import_sweep_preview', { from: from }).then(function (pv) {
+        self.setState({ busy: false, preview: pv, confirmKind: shield ? 'ishield' : 'sweep', imported: from, screen: 'confirm' });
+      }, function (e) { self.setState({ busy: false, importErr: e.message }); });
     }
 
     shield() {
@@ -85,6 +102,12 @@
 
     loadAddress(fresh) {
       var self = this;
+      if (fresh === 'z') {
+        self.setState({ busy: true });
+        api('receive_new_shielded_address').then(function (r) { self.setState({ busy: false, sapling: r, saplingErr: '' }); },
+          function (e) { self.setState({ busy: false, saplingErr: e.message }); });
+        return;
+      }
       api('receive_shielded_address').then(function (r) { self.setState({ sapling: r, saplingErr: '' }); },
         function (e) { self.setState({ sapling: null, saplingErr: e.message }); });
       self.setState({ busy: true, recvErr: '', copied: false });
@@ -124,7 +147,8 @@
       var s = st.screen || 'overview';
       var ov = st.ov;
       var kind = st.confirmKind || 'send';
-      var tabOf = s === 'confirm' || s === 'sent' ? (kind === 'sweep' ? 'import' : (kind === 'shield' ? 'overview' : 'send')) : s;
+      var fromImport = kind === 'sweep' || kind === 'ishield';
+      var tabOf = s === 'confirm' || s === 'sent' ? (fromImport ? 'import' : (kind === 'shield' ? 'overview' : 'send')) : s;
       var tabs = [['overview', 'Overview'], ['send', 'Send'], ['receive', 'Receive'], ['history', 'History'], ['import', 'Import key'], ['settings', 'Settings']]
         .map(function (t) {
           return {
@@ -133,12 +157,14 @@
             go: t[0] === 'settings' ? function () { go('settings.html'); } : function () { self.show(t[0]); }
           };
         });
-      var kindTitle = { send: 'Send ZMR', sweep: 'Import key', shield: 'Shield funds' }[kind];
+      var kindTitle = { send: 'Send ZMR', sweep: 'Import key', ishield: 'Import key', shield: 'Shield funds' }[kind];
       var titles = { overview: 'Overview', send: 'Send ZMR', confirm: kindTitle, sent: kindTitle, receive: 'Receive ZMR', history: 'History', import: 'Import key' };
       var net = ov ? ov.network : null;
       var recv = st.recv;
       var qr = [];
       if (recv) for (var i = 0; i < recv.qr.length; i++) if (recv.qr.charCodeAt(i) === 49) qr.push({ x: i % recv.size, y: Math.floor(i / recv.size) });
+      var zs = st.sapling, zqr = [];
+      if (zs) for (var j = 0; j < zs.qr.length; j++) if (zs.qr.charCodeAt(j) === 49) zqr.push({ x: j % zs.size, y: Math.floor(j / zs.size) });
       var history = (st.history || []).map(styleRow);
       var sync = ov ? ov.sync : null;
       return {
@@ -187,13 +213,17 @@
         sendMax: function () { self.preview(true); },
 
         isSendConfirm: s === 'confirm' && !!st.preview,
-        confirmTitle: { send: 'Confirm send', sweep: 'Confirm sweep of imported key', shield: 'Confirm shielding' }[kind],
+        confirmTitle: { send: 'Confirm send', sweep: 'Confirm sweep of imported key', ishield: 'Confirm shielding of imported key', shield: 'Confirm shielding' }[kind],
         confirmLead: kind === 'sweep'
-          ? 'The key was imported. This moves every spendable coin in this wallet, the imported key\u2019s included, to your own address below, which your recovery phrase backs up. Mined coins that must be shielded first are not included.'
+          ? 'This moves only the imported key\u2019s spendable coins to your own address below, which your recovery phrase backs up. Mined coins that must be shielded first are not included; use Shield for those.'
+          : kind === 'ishield' ? 'This moves only the imported key\u2019s coins, mined ones included, into your own shielded (Sapling) address below. Signing builds a zero-knowledge proof; the first time, the wallet may download and check the Sapling parameters (about 50 MB).'
           : (kind === 'shield' ? 'This moves your mature mined coins and spendable transparent coins into your own shielded (Sapling) address below. Signing builds a zero-knowledge proof; the first time, the wallet may first download and check the Sapling parameters, which can take a while.' : ''),
-        importedAddr: kind === 'sweep' ? (st.imported || '') : '',
+        importedAddr: fromImport ? (st.imported || '') : '',
         toLabel: kind === 'send' ? 'TO' : 'TO YOUR ADDRESS',
         confirmBtn: kind === 'send' ? 'Confirm and send' : (kind === 'sweep' ? 'Confirm and sweep' : 'Confirm and shield'),
+        importedKey: st.importedKey || '',
+        importSweep: function () { self.importMove(false); },
+        importShield: function () { self.importMove(true); },
         hasDust: !!(st.preview && st.preview.dust),
         hasNotes: !!(st.preview && st.preview.notes && st.preview.notes !== '0'),
         totalLabel: kind === 'send' ? 'Total leaving wallet' : 'Total from inputs',
@@ -207,12 +237,12 @@
           }, function (e) {
             // A failed broadcast may still have reached the network; the
             // preview is spent either way, so go back to the form.
-            if (kind === 'sweep') self.setState({ busy: false, preview: null, screen: 'import', importErr: e.message });
+            if (fromImport) self.setState({ busy: false, preview: null, screen: 'import', importErr: e.message });
             else if (kind === 'shield') self.setState({ busy: false, preview: null, screen: 'overview', banner: e.message });
             else self.setState({ busy: false, preview: null, screen: 'send', sendErr: e.message });
           });
         },
-        cancelSend: function () { self.show(kind === 'sweep' ? 'import' : (kind === 'shield' ? 'overview' : 'send')); },
+        cancelSend: function () { self.show(fromImport ? 'import' : (kind === 'shield' ? 'overview' : 'send')); },
 
         isImport: s === 'import',
         importErr: st.importErr || '',
@@ -234,6 +264,9 @@
         newAddr: function () { self.loadAddress(true); },
         recvErr: st.recvErr || '',
         saplingAddr: st.sapling ? st.sapling.addr : '',
+        zqrSize: st.sapling ? st.sapling.size : 1,
+        zqr: zqr,
+        newZAddr: function () { self.loadAddress('z'); },
         saplingErr: st.saplingErr || '',
 
         lockNow: function () {
