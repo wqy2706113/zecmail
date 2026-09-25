@@ -1,93 +1,123 @@
 # zecnero-wallet-gui
 
+Windows desktop wallet for Zecnero (ZMR). A Tauri app on top of the [zecnero-wallet](https://gitlab.com/zecnero/zecnero-wallet) library, talking to your own zecnerod.
 
+[![License: MIT OR Apache-2.0](docs/badges/license.svg)](#license)
+[![Release 0.2.1](docs/badges/release.svg)](https://zecnero.org/wallets)
+[![Status: testnet beta](docs/badges/testnet-beta.svg)](#status)
 
-## Getting started
+![The overview screen: total balance, transparent and shielded amounts, recent activity](docs/screenshot-overview.png)
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+The overview at the default 1280x800 window size, captured from a 0.2.1 build against a local Regtest node. That is why it says Regtest, and the dates are the Regtest node's block times.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Status
 
-## Add your files
+| | |
+|---|---|
+| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, transparent and Sapling receive addresses with QR codes, sends with memos, shielding mined coins, importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. The wallet syncs from your own zecnerod; there is no light server. |
+| **Not yet** | Orchard and unified addresses. Mainnet: not launched. No installer and no code signing yet, so Windows SmartScreen warns on first start. |
+| **Network** | Testnet only (Regtest for local testing). Testnet coins have no value. |
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+All wallet logic (keys, addresses, fees, coin selection, proving, signing) lives in the library. This repository holds the screens and a thin command layer.
 
+## Download
+
+Get `zecnero-wallet-gui-0.2.1-win64.zip` with `SHA256SUMS` and `SHA256SUMS.asc` from <https://downloads.zecnero.org/wallet-v0.2.1/>, or from [zecnero.org/wallets](https://zecnero.org/wallets). Verify before you unzip. The release key fingerprint is `FFFC 8AC0 2BF7 B4B4 50B4 3B1F 6532 09A3 44E7 5767`.
+
+Windows (PowerShell, with [Gpg4win](https://www.gpg4win.org/) installed):
+
+```powershell
+$base = "https://downloads.zecnero.org/wallet-v0.2.1"
+foreach ($f in "zecnero-wallet-gui-0.2.1-win64.zip", "SHA256SUMS", "SHA256SUMS.asc") { curl.exe -fLO "$base/$f" }
+curl.exe -fLO https://zecnero.org/zecnero.asc
+$gpg = "C:\Program Files\GnuPG\bin\gpg.exe"
+& $gpg --import zecnero.asc
+& $gpg --fingerprint 653209A344E75767
+& $gpg --verify SHA256SUMS.asc SHA256SUMS
+$f = "zecnero-wallet-gui-0.2.1-win64.zip"
+$expected = (Select-String -Path SHA256SUMS -Pattern " $f$").Line.Split(" ")[0]
+if ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -eq $expected) { "OK  $f" } else { "MISMATCH  $f" }
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/zecnero/zecnero-wallet-gui.git
-git branch -M main
-git push -uf origin main
+
+Compare the fingerprint by eye; gpg says "Good signature" for any key you have imported. The Linux and WSL commands are in the [zecnero-wallet README](https://gitlab.com/zecnero/zecnero-wallet#download).
+
+Extract the whole zip into one folder and run `zecnero-wallet-gui.exe` from there. It needs `WebView2Loader.dll` beside it. The two `.params` files are the Sapling parameters; keep them there too, or the wallet downloads them the first time you shield or send from shielded funds. The app uses the Microsoft Edge WebView2 Runtime, which Windows 11 and current Windows 10 already have. If it is missing, the app says so and how to install it. If the app fails to start, the reason is in the log file listed under [How it works](#how-it-works).
+
+## Quick start
+
+The node runs in WSL2; the wallet runs on Windows and reaches it over `127.0.0.1`.
+
+1. **Run a Testnet node in WSL2** with RPC on `127.0.0.1:18732`. Step 1 of the [CLI quick start](https://gitlab.com/zecnero/zecnero-wallet#quick-start) has the config.
+2. **Start the wallet** and open **Node settings**. Choose Testnet, keep port 18732, and set the cookie file path to the node's cookie seen from Windows, for example `\\wsl.localhost\Ubuntu-22.04\home\you\.cache\zebra\.cookie` (your distro name from `wsl -l`, your WSL user name). Click **Save and test**.
+3. **Create a new wallet.** Choose a passphrase of at least 10 characters. Write down the 24 words; the next screen asks for three of them before the wallet opens.
+4. **Receive.** Open Receive and copy your shielded (`ntestsapling1…`) address, or show its QR code.
+5. **Get coins.** Paste the address into the faucet at [faucet.zecnero.org](https://faucet.zecnero.org). The faucet is not running yet. Until it is, mine some coins with the [mining guide](https://zecnero.org/mine) and import the key, or ask someone on Testnet to send you some. After one confirmation the payment shows in the overview under shielded, with its memo in the history.
+
+## Build from source
+
+The Windows build is cross-compiled from Linux with MinGW. This is how the release is built and the only path that has been tested. A native MSVC build and the NSIS installer (which needs `tauri-cli` and `makensis`) have not been.
+
+Tested on Ubuntu 22.04 (WSL2) with rustc and cargo 1.98.1 and Tauri 2. `Cargo.toml` declares `rust-version = "1.85"`. The app depends on zecnero-wallet and on zecnerod's vendored `zcash_protocol` by path, so all three repositories sit side by side:
+
+```sh
+sudo apt install build-essential git gcc-mingw-w64-x86-64
+rustup target add x86_64-pc-windows-gnu
+mkdir zecnero && cd zecnero
+git clone https://gitlab.com/zecnero/zecnerod.git
+git clone https://gitlab.com/zecnero/zecnero-wallet.git
+git clone https://gitlab.com/zecnero/zecnero-wallet-gui.git
+cd zecnero-wallet-gui/src-tauri
+cargo build --release --locked --target x86_64-pc-windows-gnu --features custom-protocol
 ```
 
-## Integrate with your tools
+`--features custom-protocol` embeds the `ui/` folder in the binary. A plain `cargo build` leaves it out. The output folder `target/x86_64-pc-windows-gnu/release/` holds `zecnero-wallet-gui.exe` and `WebView2Loader.dll`. Copy both to the same folder on Windows.
 
-* [Set up project integrations](https://gitlab.com/zecnero/zecnero-wallet-gui/-/settings/integrations)
+Tests run as a Windows exe through WSL interop:
 
-## Collaborate with your team
+```sh
+cargo test --target x86_64-pc-windows-gnu
+```
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Check that the vendored `zcash_protocol` is the one linked: `cargo tree --target x86_64-pc-windows-gnu -i zcash_protocol` must show `zecnerod/vendor/zcash_protocol`. [STATUS.md](STATUS.md) has the test results and open issues.
 
-## Test and Deploy
+## How it works
 
-Use the built-in continuous integration in GitLab.
+Every key, address, fee and signing operation is a call into the zecnero-wallet library. The library's README covers the parts the two share: the [loopback-only cookie RPC](https://gitlab.com/zecnero/zecnero-wallet#how-it-works), key derivation (BIP-44 `m/44'/coin'/…` and ZIP-32 `m_Sapling/32'/coin'/0'`, coin type 1 on Testnet and 8733 on Mainnet), and where the Sapling parameters come from.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+The screens are plain HTML, CSS and JavaScript under `ui/`, served from inside the exe under a strict Content Security Policy: no remote scripts, styles, fonts, images or connections. The Rust side is in `src-tauri/src/`: `commands.rs` holds the Tauri commands, `onboarding.rs` the backup check, `qr.rs` the QR codes and `settings.rs` the node settings.
 
-***
+Files on Windows:
 
-# Editing this README
+| What | Where |
+|---|---|
+| Wallet (encrypted) | `%APPDATA%\zecnero-wallet\testnet.wallet` |
+| Node settings (no secrets) | `%APPDATA%\org.zecnero.wallet\gui-settings.json` |
+| WebView2 profile | `%LOCALAPPDATA%\org.zecnero.wallet\` |
+| Log (no secrets, rotated at 1 MiB) | `%APPDATA%\zecnero-wallet\logs\gui.log` |
+| Sapling parameters | beside the exe, or `%APPDATA%\ZcashParams`, or `%APPDATA%\zecnero-wallet\params` |
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+The GUI holds one wallet per network at that fixed path. It is the same file the command-line wallet uses by default, so both see the same wallet, one at a time.
 
-## Suggestions for a good README
+## Security
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+The wallet file is encrypted with Argon2id and XChaCha20-Poly1305; the [library README](https://gitlab.com/zecnero/zecnero-wallet#security) has the parameters. What the GUI adds:
 
-## Name
-Choose a self-explaining name for your project.
+- **Seed phrase.** It is shown once, after you choose a passphrase. The wallet only opens after you pick three of its words correctly. If the app closes before that check, the next unlock shows the phrase again and asks again, so a backup that was never checked cannot be used.
+- **Backup and restore.** The 24 words are the backup; write them down offline. **Restore from seed** takes the words, an optional birthday height and a new passphrase. A key imported from `zecnero-keygen` is not covered by the seed; keep it separately.
+- **Secrets in the WebView.** The phrase and passphrase pass through the page as JavaScript strings, which cannot be wiped from memory. The page clears fields and drops references, and turns off spellcheck and autocomplete on them. The Rust side keeps secrets in zeroizing buffers.
+- **Debugging.** If `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` contains `--remote-debugging-port`, WebView2 exposes the page to any local program. Do not run the wallet with it set.
+- **Unsigned exe.** The exe has no Authenticode signature yet. The signed `SHA256SUMS` is what tells you the file is ours.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+Report vulnerabilities to **security@zecnero.org**, not in a public issue. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+## Related repositories
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+- [zecnerod](https://gitlab.com/zecnero/zecnerod): the full node the wallet talks to
+- [zecnero-wallet](https://gitlab.com/zecnero/zecnero-wallet): the wallet library this app is built on, and the command-line wallet
+- [xmrig-zecnero](https://gitlab.com/zecnero/xmrig-zecnero): the CPU miner
+- [zecnero-bridge](https://gitlab.com/zecnero/zecnero-bridge): connects the node to the miner
+- [zecnero-explorer](https://gitlab.com/zecnero/zecnero-explorer): the block explorer at [explorer.zecnero.org](https://explorer.zecnero.org)
 
 ## License
-For open source projects, say how it is licensed.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+`src-tauri/Cargo.toml` declares the license as `MIT OR Apache-2.0`, at your option, the same as zecnerod. This repository does not contain the `LICENSE-MIT` and `LICENSE-APACHE` files yet.
