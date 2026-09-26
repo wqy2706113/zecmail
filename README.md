@@ -1,6 +1,6 @@
 # zecnero-wallet-gui
 
-Windows desktop wallet for Zecnero (ZMR). A Tauri app on top of the [zecnero-wallet](https://gitlab.com/zecnero/zecnero-wallet) library, talking to your own zecnerod.
+Windows desktop wallet for Zecnero (ZMR). A Tauri app on top of the [zecnero-wallet](https://gitlab.com/zecnero/zecnero-wallet) library. It reaches the network through the public node, your own zecnerod, or a node URL you choose; keys, the scan for your coins and signing stay on your computer.
 
 [![License: MIT OR Apache-2.0](docs/badges/license.svg)](#license)
 [![Release 0.2.1](docs/badges/release.svg)](https://zecnero.org/wallets)
@@ -8,13 +8,13 @@ Windows desktop wallet for Zecnero (ZMR). A Tauri app on top of the [zecnero-wal
 
 ![The overview screen: total balance, transparent and shielded amounts, recent activity](docs/screenshot-overview.png)
 
-The overview at the default 1280x800 window size, captured from a 0.2.1 build against a local Regtest node. That is why it says Regtest, and the dates are the Regtest node's block times.
+The overview at the default 1280x800 window size, captured from the 0.2.1 release build against a local Regtest node. That is why it says Regtest and 0 peers (a Regtest node has none), and the dates are the Regtest node's block times.
 
 ## Status
 
 | | |
 |---|---|
-| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, transparent and Sapling receive addresses with QR codes, sends with memos, shielding mined coins, importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. The wallet syncs from your own zecnerod; there is no light server. |
+| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, transparent and Sapling receive addresses with QR codes, sends with memos, shielding mined coins, importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. New wallets use the public node at node.zecnero.org, so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
 | **Not yet** | Orchard and unified addresses. Mainnet: not launched. No installer and no code signing yet, so Windows SmartScreen warns on first start. |
 | **Network** | Testnet only (Regtest for local testing). Testnet coins have no value. |
 
@@ -45,13 +45,22 @@ Extract the whole zip into one folder and run `zecnero-wallet-gui.exe` from ther
 
 ## Quick start
 
-The node runs in WSL2; the wallet runs on Windows and reaches it over `127.0.0.1`.
+1. **Start the wallet.** It uses the public node unless you choose otherwise under **Node settings**.
+2. **Create a new wallet.** Choose a passphrase of at least 10 characters. Write down the 24 words; the next screen asks for three of them before the wallet opens.
+3. **Receive.** Open Receive and copy your shielded (`ntestsapling1…`) address, or show its QR code. The addresses show at once; the status at the bottom left says whether the wallet is still scanning.
+4. **Get coins.** Paste the address into the faucet at [faucet.zecnero.org](https://faucet.zecnero.org) (it asks you to pass a captcha first), mine some coins with the [mining guide](https://zecnero.org/mine) and import the key, or ask someone on Testnet to send you some. After one confirmation the payment shows in the overview under shielded, with its memo in the history.
 
-1. **Run a Testnet node in WSL2** with RPC on `127.0.0.1:18732`. Step 1 of the [CLI quick start](https://gitlab.com/zecnero/zecnero-wallet#quick-start) has the config.
-2. **Start the wallet** and open **Node settings**. Choose Testnet, keep port 18732, and set the cookie file path to the node's cookie seen from Windows, for example `\\wsl.localhost\Ubuntu-22.04\home\you\.cache\zebra\.cookie` (your distro name from `wsl -l`, your WSL user name). Click **Save and test**.
-3. **Create a new wallet.** Choose a passphrase of at least 10 characters. Write down the 24 words; the next screen asks for three of them before the wallet opens.
-4. **Receive.** Open Receive and copy your shielded (`ntestsapling1…`) address, or show its QR code.
-5. **Get coins.** Paste the address into the faucet at [faucet.zecnero.org](https://faucet.zecnero.org). The faucet is not running yet. Until it is, mine some coins with the [mining guide](https://zecnero.org/mine) and import the key, or ask someone on Testnet to send you some. After one confirmation the payment shows in the overview under shielded, with its memo in the history.
+### Node settings
+
+- **Public node (easiest):** nothing to install. A node you do not run can see your IP address, each transaction you send and when, and your transparent addresses with their balances and history (the wallet looks up their coins by address). It also sees which blocks the wallet downloads, which shows roughly when the wallet was created. It cannot see your keys, which shielded addresses and notes are yours, your shielded balance, or shielded amounts and memos. The public node is run by the Zecnero project behind Cloudflare.
+- **My own node:** zecnerod on this computer, the most private. With the node in WSL2, run a Testnet node with RPC on `127.0.0.1:18732` ([config](https://gitlab.com/zecnero/zecnero-wallet#your-own-node)), then choose Testnet, keep port 18732, and set the cookie file path to the node's cookie seen from Windows, for example `\\wsl.localhost\Ubuntu-22.04\home\you\.cache\zebra\.cookie` (your distro name from `wsl -l`, your WSL user name). Click **Save and test**.
+- **Custom node URL:** another node you trust, `https://` only (`http://` only for 127.0.0.1).
+
+An open wallet keeps the node saved in its file; wallets from before 0.2.1's node setting keep using your own node.
+
+### Status
+
+The box at the bottom left says one thing at a time: **Synced · block N**; **Scanning your wallet · block X of N** while the wallet catches up (balance and history show what it has found so far); **Syncing · block X** when the node itself is behind; **Waiting for peers**; **Node offline** or **Public node unreachable**, retried every few seconds; **Public node busy** when it rate-limits. Sending waits until the wallet has scanned up to the node's tip.
 
 ## Build from source
 
@@ -82,9 +91,9 @@ Check that the vendored `zcash_protocol` is the one linked: `cargo tree --target
 
 ## How it works
 
-Every key, address, fee and signing operation is a call into the zecnero-wallet library. The library's README covers the parts the two share: the [loopback-only cookie RPC](https://gitlab.com/zecnero/zecnero-wallet#how-it-works), key derivation (BIP-44 `m/44'/coin'/…` and ZIP-32 `m_Sapling/32'/coin'/0'`, coin type 1 on Testnet and 8733 on Mainnet), and where the Sapling parameters come from.
+Every key, address, fee and signing operation is a call into the zecnero-wallet library. The library's README covers the parts the two share: [how it reaches a node](https://gitlab.com/zecnero/zecnero-wallet#how-it-works), key derivation (BIP-44 `m/44'/coin'/…` and ZIP-32 `m_Sapling/32'/coin'/0'`, coin type 1 on Testnet and 8733 on Mainnet), and where the Sapling parameters come from.
 
-The screens are plain HTML, CSS and JavaScript under `ui/`, served from inside the exe under a strict Content Security Policy: no remote scripts, styles, fonts, images or connections. The Rust side is in `src-tauri/src/`: `commands.rs` holds the Tauri commands, `onboarding.rs` the backup check, `qr.rs` the QR codes and `settings.rs` the node settings.
+The screens are plain HTML, CSS and JavaScript under `ui/`, served from inside the exe under a strict Content Security Policy: no remote scripts, styles, fonts, images or connections. The Rust side is in `src-tauri/src/`: `commands.rs` holds the Tauri commands, `worker.rs` the background sync, `status.rs` the status line, `onboarding.rs` the backup check, `qr.rs` the QR codes and `settings.rs` the node settings. Every command runs off the window's thread, and none waits on the network or, for longer than a few seconds, on the wallet: the sync worker does all network work without holding the wallet, and pages read a snapshot it keeps up to date.
 
 Files on Windows:
 

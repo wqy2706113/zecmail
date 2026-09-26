@@ -3,7 +3,7 @@
 Tauri 2 desktop wallet, Windows first. Testnet beta: transparent and
 Sapling; Orchard is not supported yet. Every key, address, amount, fee,
 coin-selection, proving and signing operation is a call into
-`zecnero-wallet` (../zecnero-wallet, branch `phase2`, API.md v2.1). This
+`zecnero-wallet` (../zecnero-wallet, branch `main`, API.md v3.0). This
 crate holds no wallet logic.
 
 ## Layout
@@ -33,6 +33,61 @@ installer is not built yet: that needs `tauri-cli` and `makensis`.
 because Cargo ignores a dependency's patches. Check it with
 `cargo tree --target x86_64-pc-windows-gnu -i zcash_protocol`, which must
 show `zecnerod/vendor/zcash_protocol`.
+
+## 0.2.1, rebuilt (2026-09-26)
+
+The first 0.2.1 build was never uploaded; this rebuild replaces it. Library API v3.0.
+
+**Blank grey window after Settings -> Back (root cause).** The reported screens ("Node
+syncing", "Block 2,134, 100.0%") come from 0.2.0: that label and the percent were removed from
+the code before the first 0.2.1 build, and the 0.2.0 zip had been downloaded and extracted
+again that day. In 0.2.0, Back from Settings went to `index.html`, whose `app_state` was a plain
+(sync) Tauri command. Tauri runs those on the main thread, and `app_state` locked the wallet
+mutex, which `wallet_overview` held for a whole sync (minutes at 47 ms per RPC call). Reproduced
+on the 0.2.0 source with only the test-folder overrides added, Testnet wallet scanning from
+block 1: Back left `index.html` blank dark grey and Windows reported the process as not
+responding from 2 s after Back until the sync ended. The packaged first 0.2.1 build did not
+freeze in the same test (Back went straight to the wallet page), but every page still waited for
+the wallet: "Connecting…", an empty receive address and a white QR box, History on
+"Loading…", for 3.5 minutes.
+
+Fix at the root: every command is `async` (none runs on the main thread); the wallet mutex is
+only held for local work, and commands wait for it at most 20 s; a background worker does all
+network I/O without holding it (rounds of at most 3 s of scanning), and pages read a snapshot.
+Signing happens under the lock, broadcasting after it is released.
+
+**Status line.** "Synced · block N", "Scanning your wallet · block X of N" (with the live
+position), "Syncing · block X of N" when the public node's `/health` says it is behind (and its
+`peer_best_height` is known) or the wallet has already seen blocks the node has not, "Syncing ·
+block X" when an own node's tip races ahead (zecnerod reports no peer heights, so no target is
+invented), "Waiting for peers", "Node offline", "Public node unreachable", "Public node busy",
+"Wrong network". No percentages; `verificationprogress` is not used. Each state was produced on
+a test instance and checked on screen: synced, scanning,
+syncing of N, busy, unreachable, waiting for peers, node offline.
+
+**Node settings.** Public node (default for a fresh install), my own node, custom URL, and one
+paragraph on what a node you do not run can and cannot see. Old settings files keep their own
+node; with a wallet open the page shows the node saved in the wallet.
+
+**Tests.**
+- 36 unit tests (`cargo test --target x86_64-pc-windows-gnu`), clippy clean. New: status line
+  states, settings migration and defaults, reads never wait for a busy wallet, wallet waits are
+  bounded.
+- `tools/back_walk.mjs` on the release build, every path, `--pid` checking Windows
+  responsiveness after each Back: `welcome` (all create/restore/seed/verify Back paths),
+  `restore` (restores through a gateway and walks every tab -> Settings -> Back while the
+  scan runs: "Scanning your wallet · block 141..162 of 2,206"), `tabs idle` ("Synced · block
+  2,217"), `unlocked` on a funded Regtest wallet (send and shield previews, Cancel, Lock in 110
+  ms). Every page rendered in 1-130 ms, Receive showed both addresses and QRs in 6-118 ms,
+  History never showed "Loading", the window kept responding.
+- Funded Regtest flows through the GUI (own node): shield 6.25 -> 6.24985 (fee 0.00015,
+  preview 0.3 s, sign and broadcast 1.3 s), shielded send 0.5 to a transparent address (fee
+  0.00015), balance 5.7497 exact, history "Sent to nmFj…LMND".
+- Fresh-folder run of the packaged zip, no WSL, no local node, fresh data folders, public node
+  https://node.zecnero.org: welcome after 0.9 s, wallet created 0.8 s (asks the node for its
+  tip), "Synced · block 2,237 · Public node · 7 peers" 2.1 s after it opened, both addresses
+  shown, a send attempt reaches "Not enough spendable funds" (the send gate opened). The faucet
+  needs a Turnstile captcha per claim, so the receive-and-send-back part needs a person.
 
 ## 0.2.1 (2026-09-25)
 
