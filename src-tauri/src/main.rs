@@ -6,7 +6,9 @@ mod crashlog;
 mod onboarding;
 mod qr;
 mod settings;
+mod status;
 mod webview2;
+mod worker;
 
 use tauri::Manager;
 

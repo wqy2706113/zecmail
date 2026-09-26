@@ -1,51 +1,82 @@
 //! Tauri commands. Each one is a thin call into `zecnero_wallet`; nothing
 //! here derives keys, selects coins, computes fees or signs.
 //!
+//! Threads and locks. Every command is `async`, so none runs on the main
+//! (UI) thread: Tauri runs a plain `fn` command there, and one that waited
+//! for the wallet froze the window blank ("Not responding", 0.2.0). Wallet
+//! work runs on the blocking pool. The wallet itself sits behind one mutex
+//! that is only ever held for local work (at most seconds, while signing a
+//! shielded transaction), never across network I/O, and commands wait for it
+//! with a timeout. All network I/O happens in the sync worker (`worker.rs`)
+//! or, for a broadcast, after the lock is released. Pages read a snapshot
+//! (`View`) that the worker refreshes, so balance, history and the receive
+//! addresses show at once from local data, with or without a node.
+//!
 //! Secrets crossing IPC: the passphrase (typed by the user) and the
 //! recovery phrase (typed on restore, or shown once after create). They are
-//! wrapped in `Zeroizing` as soon as they arrive and never logged. Nothing
-//! in this crate logs at all.
+//! wrapped in `Zeroizing` as soon as they arrive and never logged.
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
+use std::time::{Duration, Instant};
 
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use zecnero_wallet::{
-    default_wallet_path, format_zmr, parse_zmr, Balance, HistoryEntry, NodeStatus, SendPreview,
-    Wallet, WalletError,
+    default_wallet_path, format_zmr, parse_zmr, Balance, HistoryEntry, Network, NodeMode, RpcConfig, SendPreview,
+    Wallet, WalletError, WalletSyncState,
 };
 use zeroize::Zeroizing;
 
 use crate::onboarding::{Answer, Onboarding, Question};
 use crate::qr;
 use crate::settings::{Settings, SettingsView};
+use crate::status::{group, sync_view, NodeState, SyncView};
+use crate::worker::Worker;
 
 /// Passphrases shorter than this are refused. The wallet file is only as
 /// safe as its passphrase once someone has a copy of it.
 const MIN_PASSPHRASE: usize = 10;
-const HISTORY_LIMIT: usize = 500;
+pub const HISTORY_LIMIT: usize = 500;
 const RECENT: usize = 5;
+/// Longest wait for the wallet lock (held for signing a shielded send).
+const WALLET_WAIT: Duration = Duration::from_secs(20);
+/// Longest wait for a fresh sync round before a preview.
+const ROUND_WAIT: Duration = Duration::from_secs(45);
+const BUSY: &str = "The wallet is busy signing or saving. Try again in a moment.";
+
+/// Everything the pages show, refreshed after each sync round and each local
+/// change. Its lock is only held to copy.
+#[derive(Clone, Default)]
+pub struct View {
+    pub network: Option<Network>,
+    pub rpc: Option<RpcConfig>,
+    pub balance: Option<Balance>,
+    pub history: Vec<HistoryEntry>,
+    pub t_address: String,
+    pub z_address: String,
+    pub sync: WalletSyncState,
+    pub node: NodeState,
+}
 
 pub struct App {
     config_dir: PathBuf,
     settings: Mutex<Settings>,
-    wallet: Mutex<Option<Wallet>>,
+    pub(crate) wallet: Mutex<Option<Wallet>>,
     onboarding: Mutex<Option<Onboarding>>,
     /// Previews shown on the confirm screen, by id. The page only ever sends
     /// an id back, so what gets signed is exactly what the library previewed.
     previews: Mutex<HashMap<String, SendPreview>>,
     /// The open wallet's scan progress handle, read without the wallet lock.
-    progress: Mutex<Option<Arc<zecnero_wallet::sapling::ScanProgress>>>,
-    /// Mirrors `wallet.is_some()`, so `app_state` never waits for the wallet
-    /// lock. A sync or scan can hold that lock for a long time; `app_state`
-    /// runs on the main thread, and blocking there froze the window blank
-    /// (the grey screen after "Back" from Settings).
+    pub(crate) progress: Mutex<Option<Arc<zecnero_wallet::sapling::ScanProgress>>>,
+    /// Mirrors `wallet.is_some()`, so `app_state` never waits for the wallet.
     unlocked: AtomicBool,
+    pub(crate) view: Mutex<View>,
+    pub(crate) worker: Worker,
 }
 
 pub type AppState = Arc<App>;
@@ -61,14 +92,35 @@ impl App {
             previews: Mutex::new(HashMap::new()),
             progress: Mutex::new(None),
             unlocked: AtomicBool::new(false),
+            view: Mutex::new(View::default()),
+            worker: Worker::default(),
         })
     }
 
-    /// Every change to the open wallet goes through here.
-    fn set_wallet(&self, w: Option<Wallet>) {
-        let mut guard = lock(&self.wallet);
+    /// Opens (`Some`) or closes (`None`) the wallet. Opening shows its local
+    /// state at once and starts the sync worker; closing stops the worker
+    /// and drops the wallet, which zeroizes its secrets.
+    fn set_wallet(self: &Arc<Self>, w: Option<Wallet>) -> Result<(), String> {
+        self.worker.stop();
+        let mut guard = lock_for(&self.wallet, Duration::from_secs(60))?;
         self.unlocked.store(w.is_some(), Ordering::SeqCst);
         *guard = w;
+        match guard.as_mut() {
+            Some(w) => {
+                w.set_auto_sync(false);
+                *lock(&self.progress) = Some(w.scan_progress());
+                let mut v = View { node: NodeState { pending: true, ..Default::default() }, ..Default::default() };
+                fill_view(&mut v, w);
+                *lock(&self.view) = v;
+                drop(guard);
+                self.worker.start(Arc::clone(self));
+            }
+            None => {
+                *lock(&self.progress) = None;
+                *lock(&self.view) = View::default();
+            }
+        }
+        Ok(())
     }
 
     fn wallet_path(&self) -> PathBuf {
@@ -81,17 +133,44 @@ impl App {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+/// Copies the wallet's local state into the view. Local and quick.
+pub(crate) fn fill_view(v: &mut View, w: &Wallet) {
+    v.network = Some(w.network());
+    v.rpc = Some(w.rpc_config().clone());
+    v.balance = Some(w.local_balance());
+    v.history = w.local_history(HISTORY_LIMIT);
+    if let Ok((t, z)) = w.current_addresses() {
+        v.t_address = t.address;
+        v.z_address = z.address;
+    }
+    v.sync = w.sync_state();
+}
+
+/// For locks that are only ever held for a moment.
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     // A panic while holding a lock must not wedge the app; the data behind
     // these locks stays consistent because every update is a single assignment.
     m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// For the wallet: waits at most `wait`, then gives up with a message.
+pub(crate) fn lock_for<T>(m: &Mutex<T>, wait: Duration) -> Result<MutexGuard<'_, T>, String> {
+    let t = Instant::now();
+    loop {
+        match m.try_lock() {
+            Ok(g) => return Ok(g),
+            Err(TryLockError::Poisoned(p)) => return Ok(p.into_inner()),
+            Err(TryLockError::WouldBlock) if t.elapsed() < wait => std::thread::sleep(Duration::from_millis(10)),
+            Err(TryLockError::WouldBlock) => return Err(BUSY.into()),
+        }
+    }
 }
 
 /// Runs blocking wallet work off the main thread, as API.md requires.
 async fn blocking<T, F>(app: &State<'_, AppState>, f: F) -> Result<T, String>
 where
     T: Send + 'static,
-    F: FnOnce(&App) -> Result<T, String> + Send + 'static,
+    F: FnOnce(&AppState) -> Result<T, String> + Send + 'static,
 {
     let app = Arc::clone(app);
     tauri::async_runtime::spawn_blocking(move || f(&app))
@@ -99,40 +178,35 @@ where
         .map_err(|_| "Internal error.".to_string())?
 }
 
-fn with_wallet<T>(
-    app: &App,
-    f: impl FnOnce(&mut Wallet) -> Result<T, WalletError>,
-) -> Result<T, String> {
-    let mut guard = lock(&app.wallet);
-    let w = guard
-        .as_mut()
-        .ok_or_else(|| "The wallet is locked.".to_string())?;
-    // Taken before any call that may scan, so the page can poll it meanwhile.
-    *lock(&app.progress) = Some(w.scan_progress());
-    f(w).map_err(msg)
+/// Runs `f` on the open wallet (local work only), then refreshes the view.
+fn with_wallet<T>(app: &App, f: impl FnOnce(&mut Wallet) -> Result<T, WalletError>) -> Result<T, String> {
+    let mut guard = lock_for(&app.wallet, WALLET_WAIT)?;
+    let w = guard.as_mut().ok_or_else(|| "The wallet is locked.".to_string())?;
+    let r = f(w).map_err(msg);
+    fill_view(&mut lock(&app.view), w);
+    r
 }
 
-/// Runs a send/shield/sweep stage and records it in gui.log: the stage, the
-/// outcome and, on failure, the error kind and message. Amounts and fees
-/// are logged; addresses only as their first 6 characters, and never in
-/// the same line as an amount. No memo, key or seed ever reaches here.
-fn with_wallet_act<T>(
-    app: &App,
-    action: &str,
-    f: impl FnOnce(&mut Wallet) -> Result<T, WalletError>,
-) -> Result<T, String> {
-    let mut guard = lock(&app.wallet);
+/// As `with_wallet`, for a send/shield/sweep stage, recorded in gui.log: the
+/// stage, the outcome and, on failure, the error kind and message. Amounts
+/// and fees are logged; addresses only as their first 6 characters, and
+/// never in the same line as an amount. No memo, key or seed ever reaches here.
+fn with_wallet_act<T>(app: &App, action: &str, f: impl FnOnce(&mut Wallet) -> Result<T, WalletError>) -> Result<T, String> {
+    let mut guard = lock_for(&app.wallet, WALLET_WAIT).inspect_err(|m| {
+        crate::crashlog::error(&format!("{action}: refused, {m}"));
+    })?;
     let w = guard.as_mut().ok_or_else(|| {
         crate::crashlog::error(&format!("{action}: refused, wallet locked"));
         "The wallet is locked.".to_string()
     })?;
-    *lock(&app.progress) = Some(w.scan_progress());
-    f(w).map_err(|e| {
+    let r = f(w).map_err(|e| {
         let kind = e.kind();
         let m = msg(e);
         crate::crashlog::error(&format!("{action}: failed, {kind}: {}", scrub(&m)));
         m
-    })
+    });
+    fill_view(&mut lock(&app.view), w);
+    r
 }
 
 fn log_preview(action: &str, pv: &SendPreview) {
@@ -165,34 +239,19 @@ fn scrub(s: &str) -> String {
 pub struct Progress {
     scanned: u32,
     target: u32,
-    percent: Option<u32>,
 }
 
-fn progress_view(scanned: u32, target: u32) -> Progress {
-    let percent = (target > 0).then(|| {
-        let p = u64::from(scanned.min(target)) * 100 / u64::from(target);
-        p as u32
-    });
-    Progress {
-        scanned,
-        target,
-        percent,
-    }
-}
-
-/// Polled by the page while a rescan or balance call scans.
+/// Polled by the page while a scan runs.
 #[tauri::command]
-pub fn scan_progress(app: State<'_, AppState>) -> Option<Progress> {
-    lock(&app.progress).as_ref().map(|p| {
-        progress_view(
-            p.scanned.load(Ordering::Relaxed),
-            p.target.load(Ordering::Relaxed),
-        )
-    })
+pub async fn scan_progress(app: State<'_, AppState>) -> Result<Option<Progress>, String> {
+    Ok(lock(&app.progress).as_ref().map(|p| Progress {
+        scanned: p.scanned.load(Ordering::Relaxed),
+        target: p.target.load(Ordering::Relaxed),
+    }))
 }
 
 /// User-facing text for a library error, with amounts in ZMR.
-fn msg(e: WalletError) -> String {
+pub(crate) fn msg(e: WalletError) -> String {
     let s = match &e {
         WalletError::InsufficientFunds { needed, spendable } => format!(
             "Not enough spendable funds: this needs {} ZMR including the fee, {} ZMR is spendable.",
@@ -200,10 +259,7 @@ fn msg(e: WalletError) -> String {
             format_zmr(*spendable)
         ),
         WalletError::AmountBelowDust { dust, .. } => {
-            format!(
-                "Amount is too small to send; the minimum is {} ZMR.",
-                format_zmr(*dust)
-            )
+            format!("Amount is too small to send; the minimum is {} ZMR.", format_zmr(*dust))
         }
         WalletError::FeeCapExceeded { fee, cap } => format!(
             "The fee would be {} ZMR, above the {} ZMR safety cap. Nothing was sent.",
@@ -214,17 +270,21 @@ fn msg(e: WalletError) -> String {
             // The library's detail may quote a word; keep it off screen and out of IPC.
             "That is not a valid recovery phrase. Check the words and their order.".into()
         }
-        WalletError::ParamsDownload(_) => {
-            "Could not download the Sapling parameters (about 50 MB, \
+        WalletError::ParamsDownload(_) => "Could not download the Sapling parameters (about 50 MB, \
              needed once to sign shielded transactions). Check the internet connection and try \
              again. Nothing was sent."
-                .into()
-        }
-        WalletError::WalletInUse(_) => {
-            "This wallet is open in another program (another Zecnero Wallet \
+            .into(),
+        WalletError::WalletInUse(_) => "This wallet is open in another program (another Zecnero Wallet \
              window or the zecnero-wallet command line). Close it there, then try again."
-                .into()
-        }
+            .into(),
+        WalletError::NotSynced(why) => format!(
+            "Not ready to send yet: {why}. Sending opens once the wallet has caught up with the node; \
+             the status at the bottom left shows how far it is."
+        ),
+        WalletError::NodeBusy(_) => "The public node is busy right now (it limits how often one computer may \
+             ask). The wallet retries by itself; try again in a minute."
+            .into(),
+        WalletError::NodeUnreachable(_) => format!("Could not reach the node. {e}"),
         _ => e.to_string(),
     };
     let mut c = s.chars();
@@ -250,9 +310,7 @@ fn zmr(z: u64) -> String {
 
 fn check_new_passphrase(p: &str, confirm: &str) -> Result<(), String> {
     if p.chars().count() < MIN_PASSPHRASE {
-        return Err(format!(
-            "Use a passphrase of at least {MIN_PASSPHRASE} characters."
-        ));
+        return Err(format!("Use a passphrase of at least {MIN_PASSPHRASE} characters."));
     }
     if p != confirm {
         return Err("The two passphrases don\u{2019}t match.".into());
@@ -272,8 +330,8 @@ pub struct AppStatus {
 }
 
 #[tauri::command]
-pub fn app_state(app: State<'_, AppState>) -> AppStatus {
-    status(&app)
+pub async fn app_state(app: State<'_, AppState>) -> Result<AppStatus, String> {
+    Ok(status(&app))
 }
 
 /// Never takes the wallet lock (see `App::unlocked`).
@@ -283,8 +341,7 @@ fn status(app: &App) -> AppStatus {
     AppStatus {
         has_wallet: path.exists(),
         unlocked: app.unlocked.load(Ordering::SeqCst),
-        needs_backup: lock(&app.onboarding).is_some()
-            || (path.exists() && !settings.is_verified(&path)),
+        needs_backup: lock(&app.onboarding).is_some() || (path.exists() && !settings.is_verified(&path)),
         network: settings.network,
     }
 }
@@ -303,7 +360,7 @@ pub async fn unlock(app: State<'_, AppState>, passphrase: String) -> Result<bool
             let seed = wallet.reveal_seed(&passphrase).map_err(msg)?;
             *lock(&app.onboarding) = Some(Onboarding::new(seed.words(), false));
         }
-        app.set_wallet(Some(wallet));
+        app.set_wallet(Some(wallet))?;
         Ok(needs_backup)
     })
     .await
@@ -311,14 +368,10 @@ pub async fn unlock(app: State<'_, AppState>, passphrase: String) -> Result<bool
 
 #[tauri::command]
 pub async fn lock_wallet(app: State<'_, AppState>) -> Result<(), String> {
-    // Off the main thread: it waits for any sync that holds the wallet.
     blocking(&app, |app| {
         lock(&app.previews).clear();
         *lock(&app.onboarding) = None;
-        *lock(&app.progress) = None;
-        // Dropping the wallet zeroizes its secrets.
-        app.set_wallet(None);
-        Ok(())
+        app.set_wallet(None)
     })
     .await
 }
@@ -326,11 +379,7 @@ pub async fn lock_wallet(app: State<'_, AppState>) -> Result<(), String> {
 // ---------------------------------------------------------------- onboarding
 
 #[tauri::command]
-pub async fn onboard_new(
-    app: State<'_, AppState>,
-    passphrase: String,
-    confirm: String,
-) -> Result<(), String> {
+pub async fn onboard_new(app: State<'_, AppState>, passphrase: String, confirm: String) -> Result<(), String> {
     let passphrase = Zeroizing::new(passphrase);
     let confirm = Zeroizing::new(confirm);
     check_new_passphrase(&passphrase, &confirm)?;
@@ -343,6 +392,7 @@ pub async fn onboard_new(
             let s = lock(&app.settings);
             (s.network, s.rpc_config())
         };
+        // Asks the node for its tip (the new wallet's first block to scan).
         let (mut wallet, seed) = Wallet::create(&path, &passphrase, network, rpc).map_err(msg)?;
         apply_network_flags(app, &mut wallet)?;
         let onboarding = Onboarding::new(seed.words(), true);
@@ -351,44 +401,34 @@ pub async fn onboard_new(
         if !onboarding.phrase_matches(|p| wallet.verify_seed(p)) {
             drop(wallet);
             let _ = fs::remove_file(&path);
-            return Err(
-                "Internal error: the new wallet did not match its phrase. Nothing was kept.".into(),
-            );
+            return Err("Internal error: the new wallet did not match its phrase. Nothing was kept.".into());
         }
         lock(&app.settings).set_verified(&path, false);
         *lock(&app.onboarding) = Some(onboarding);
-        app.set_wallet(Some(wallet));
-        Ok(())
+        app.set_wallet(Some(wallet))
     })
     .await
 }
 
 #[tauri::command]
-pub fn onboard_reveal(app: State<'_, AppState>) -> Result<Vec<String>, String> {
+pub async fn onboard_reveal(app: State<'_, AppState>) -> Result<Vec<String>, String> {
     let mut guard = lock(&app.onboarding);
-    let o = guard
-        .as_mut()
-        .ok_or("There is no wallet setup in progress.")?;
-    o.reveal().ok_or_else(|| {
-        "This recovery phrase was already shown once. Start over to create a new wallet.".into()
-    })
+    let o = guard.as_mut().ok_or("There is no wallet setup in progress.")?;
+    o.reveal()
+        .ok_or_else(|| "This recovery phrase was already shown once. Start over to create a new wallet.".into())
 }
 
 #[tauri::command]
-pub fn onboard_challenge(app: State<'_, AppState>) -> Result<Vec<Question>, String> {
+pub async fn onboard_challenge(app: State<'_, AppState>) -> Result<Vec<Question>, String> {
     let mut guard = lock(&app.onboarding);
-    let o = guard
-        .as_mut()
-        .ok_or("There is no wallet setup in progress.")?;
+    let o = guard.as_mut().ok_or("There is no wallet setup in progress.")?;
     o.challenge(&mut OsRng)
 }
 
 #[tauri::command]
-pub fn onboard_verify(app: State<'_, AppState>, answers: Vec<Answer>) -> Result<bool, String> {
+pub async fn onboard_verify(app: State<'_, AppState>, answers: Vec<Answer>) -> Result<bool, String> {
     let mut guard = lock(&app.onboarding);
-    let o = guard
-        .as_mut()
-        .ok_or("There is no wallet setup in progress.")?;
+    let o = guard.as_mut().ok_or("There is no wallet setup in progress.")?;
     if !o.check(&answers) {
         return Ok(false);
     }
@@ -410,12 +450,11 @@ pub async fn onboard_discard(app: State<'_, AppState>) -> Result<(), String> {
         let Some(o) = lock(&app.onboarding).take() else {
             return Ok(());
         };
-        app.set_wallet(None);
+        app.set_wallet(None)?;
         if o.created_here {
             let path = app.wallet_path();
             if !lock(&app.settings).is_verified(&path) {
-                fs::remove_file(&path)
-                    .map_err(|e| format!("Could not remove the unfinished wallet file: {e}"))?;
+                fs::remove_file(&path).map_err(|e| format!("Could not remove the unfinished wallet file: {e}"))?;
             }
         }
         Ok(())
@@ -423,6 +462,8 @@ pub async fn onboard_discard(app: State<'_, AppState>) -> Result<(), String> {
     .await
 }
 
+/// Creates the wallet from the phrase and opens it at once; the scan for its
+/// coins runs in the background with progress in the status.
 #[tauri::command]
 pub async fn restore_wallet(
     app: State<'_, AppState>,
@@ -446,19 +487,15 @@ pub async fn restore_wallet(
             let s = lock(&app.settings);
             (s.network, s.rpc_config())
         };
-        let mut wallet = match birthday {
-            Some(h) => Wallet::restore_with_birthday(&path, &passphrase, &phrase, network, rpc, h),
-            None => Wallet::restore(&path, &passphrase, &phrase, network, rpc),
-        }
-        .map_err(msg)?;
+        let mut wallet =
+            Wallet::restore_without_sync(&path, &passphrase, &phrase, network, rpc, birthday).map_err(msg)?;
         apply_network_flags(app, &mut wallet)?;
         {
             let mut s = lock(&app.settings);
             s.set_verified(&path, true);
             s.save(&app.config_dir)?;
         }
-        app.set_wallet(Some(wallet));
-        Ok(())
+        app.set_wallet(Some(wallet))
     })
     .await
 }
@@ -466,7 +503,7 @@ pub async fn restore_wallet(
 /// Checks the birthday field before the page gives up the phrase fields,
 /// so a bad height does not make the user retype the phrase.
 #[tauri::command]
-pub fn restore_check_birthday(birthday: Option<String>) -> Result<(), String> {
+pub async fn restore_check_birthday(birthday: Option<String>) -> Result<(), String> {
     parse_birthday(birthday.as_deref()).map(|_| ())
 }
 
@@ -489,9 +526,21 @@ fn parse_birthday(s: Option<&str>) -> Result<Option<u32>, String> {
 
 // ---------------------------------------------------------------- settings
 
+/// With a wallet open, the page shows that wallet's node (from its file);
+/// otherwise the settings for the next wallet.
 #[tauri::command]
-pub fn settings_get(app: State<'_, AppState>) -> SettingsView {
-    lock(&app.settings).view()
+pub async fn settings_get(app: State<'_, AppState>) -> Result<SettingsView, String> {
+    let (network, rpc) = {
+        let v = lock(&app.view);
+        (v.network, v.rpc.clone())
+    };
+    let s = lock(&app.settings);
+    Ok(match (network, rpc) {
+        (Some(n), Some(rpc)) if app.unlocked.load(Ordering::SeqCst) => {
+            crate::settings::view_of(n, &rpc, s.allow_unshielded_coinbase, s.custom_url.as_deref())
+        }
+        _ => s.view(),
+    })
 }
 
 #[tauri::command]
@@ -500,112 +549,68 @@ pub async fn settings_set(app: State<'_, AppState>, settings: SettingsView) -> R
         let (changed_network, rpc) = {
             let mut s = lock(&app.settings);
             let before = s.network;
-            s.apply(settings)?;
+            let rpc = s.apply(settings)?;
             s.save(&app.config_dir)?;
-            (before != s.network, s.rpc_config())
+            (before != s.network, rpc)
         };
         if changed_network {
             // A wallet belongs to one network; switching closes it.
             lock(&app.previews).clear();
             *lock(&app.onboarding) = None;
-            app.set_wallet(None);
-            return Ok(());
+            return app.set_wallet(None);
         }
-        let mut guard = lock(&app.wallet);
-        if let Some(w) = guard.as_mut() {
-            w.set_rpc_config(rpc).map_err(msg)?;
-            apply_network_flags(app, w)?;
+        if app.unlocked.load(Ordering::SeqCst) {
+            with_wallet(app, |w| {
+                w.set_rpc_config(rpc)?;
+                Ok(())
+            })?;
+            with_wallet(app, |w| apply_network_flags(app, w).map_err(WalletError::Internal))?;
+            lock(&app.view).node = NodeState { pending: true, ..Default::default() };
+            app.worker.wake();
         }
         Ok(())
     })
     .await
 }
 
+/// Asks the node chosen on the settings page (or the open wallet's) for its
+/// status. Network I/O without any wallet lock.
 #[tauri::command]
 pub async fn node_test(app: State<'_, AppState>) -> Result<String, String> {
     blocking(&app, |app| {
-        let guard = lock(&app.wallet);
-        let Some(w) = guard.as_ref() else {
-            return Ok("Saved. The connection is checked when a wallet is open.".into());
+        let (network, rpc) = {
+            let v = lock(&app.view);
+            match (v.network, v.rpc.clone()) {
+                (Some(n), Some(r)) => (n, r),
+                _ => {
+                    let s = lock(&app.settings);
+                    (s.network, s.rpc_config())
+                }
+            }
         };
-        let st = w.node_status();
-        let sync = sync_view(&st);
-        if sync.ok {
-            Ok(format!("Connected. {}.", sync.detail))
+        let st = zecnero_wallet::node_status(&rpc, network);
+        let node = NodeState {
+            reachable: st.reachable,
+            rate_limited: st.rate_limited,
+            wrong_network: (st.reachable && !st.network_matches).then(|| st.chain.clone().unwrap_or_default()),
+            tip: st.blocks,
+            peers: st.peers,
+            health: st.health.clone(),
+            ..Default::default()
+        };
+        let full = WalletSyncState { scanned_height: st.blocks, transparent_height: st.blocks.unwrap_or(0), ..Default::default() };
+        let s = sync_view(rpc.mode, network, &node, &full, None);
+        if st.reachable && st.network_matches && !st.rate_limited {
+            let label = s.label.replace("Synced \u{b7} ", "");
+            Ok(format!("Connected to {}. {}{}.", rpc.describe(), label, if s.detail.is_empty() { String::new() } else { format!(", {}", s.detail) }))
         } else {
-            Err(format!("{}: {}", sync.label, sync.detail))
+            Err(format!("{}: {}", s.label, st.error.unwrap_or(s.detail)))
         }
     })
     .await
 }
 
 // ---------------------------------------------------------------- overview
-
-#[derive(Serialize)]
-pub struct SyncView {
-    ok: bool,
-    label: String,
-    detail: String,
-}
-
-fn sync_view(st: &NodeStatus) -> SyncView {
-    let blocks = st
-        .blocks
-        .map(|b| format!("Block {}", group(b as u64)))
-        .unwrap_or_default();
-    if !st.reachable {
-        return SyncView {
-            ok: false,
-            label: "No node".into(),
-            detail: st
-                .error
-                .clone()
-                .unwrap_or_else(|| "zecnerod is not reachable".into()),
-        };
-    }
-    if !st.network_matches {
-        return SyncView {
-            ok: false,
-            label: "Wrong network".into(),
-            detail: format!(
-                "Node is on {}",
-                st.chain.as_deref().unwrap_or("an unknown chain")
-            ),
-        };
-    }
-    // Gate on the node's tip and peers, never on its time-based
-    // verificationprogress (it stays under 100% while blocks are slower
-    // than 75 s, which showed "syncing 99.9%" forever).
-    let peers = match st.peers {
-        Some(1) => ", 1 peer".to_string(),
-        Some(n) => format!(", {n} peers"),
-        None => String::new(),
-    };
-    if !st.synced {
-        return SyncView {
-            ok: false,
-            label: "Node has no peers".into(),
-            detail: format!("{blocks}{peers}"),
-        };
-    }
-    SyncView {
-        ok: true,
-        label: "Synced".into(),
-        detail: format!("{blocks}{peers}"),
-    }
-}
-
-fn group(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
 
 #[derive(Serialize)]
 pub struct SubBalance {
@@ -640,9 +645,12 @@ pub struct Overview {
     shielded_note: String,
     /// Transparent funds a Shield action would move.
     shieldable: bool,
-    network: zecnero_wallet::Network,
+    network: Option<zecnero_wallet::Network>,
     activity: Vec<Row>,
     sync: SyncView,
+    /// Set while the wallet has not caught up: what the figures cover.
+    scan_note: String,
+    mode: Option<NodeMode>,
 }
 
 fn short(s: &str) -> String {
@@ -650,29 +658,18 @@ fn short(s: &str) -> String {
     if c.len() <= 10 {
         return s.to_string();
     }
-    format!(
-        "{}\u{2026}{}",
-        c[..4].iter().collect::<String>(),
-        c[c.len() - 4..].iter().collect::<String>()
-    )
+    format!("{}\u{2026}{}", c[..4].iter().collect::<String>(), c[c.len() - 4..].iter().collect::<String>())
 }
 
 fn row(h: &HistoryEntry) -> Row {
     let abs = h.net.unsigned_abs();
     let (dir, label, tag) = if h.is_coinbase {
-        let at = h
-            .height
-            .map(|x| format!(", #{}", group(x as u64)))
-            .unwrap_or_default();
+        let at = h.height.map(|x| format!(", #{}", group(x as u64))).unwrap_or_default();
         ("coinbase", format!("Block reward{at}"), "Coinbase")
     } else if h.net > 0 {
         ("in", "Received".to_string(), "Transparent")
     } else if h.counterparties.is_empty() {
-        (
-            "self",
-            "Moved between your addresses".to_string(),
-            "Transparent",
-        )
+        ("self", "Moved between your addresses".to_string(), "Transparent")
     } else {
         let to: Vec<String> = h.counterparties.iter().map(|a| short(a)).collect();
         ("out", format!("Sent to {}", to.join(", ")), "Transparent")
@@ -702,83 +699,100 @@ fn row(h: &HistoryEntry) -> Row {
 }
 
 fn transparent_total(b: &Balance) -> u64 {
-    b.total
-        .saturating_sub(b.shielded_spendable)
-        .saturating_sub(b.shielded_pending)
+    b.total.saturating_sub(b.shielded_spendable).saturating_sub(b.shielded_pending)
 }
 
 fn sub_balances(b: &Balance) -> Vec<SubBalance> {
     vec![
-        SubBalance {
-            label: "Spendable".into(),
-            value: zmr(b.spendable),
-        },
-        SubBalance {
-            label: "Coinbase, immature (under 100 blocks)".into(),
-            value: zmr(b.immature),
-        },
-        SubBalance {
-            label: "Coinbase, mature (shield before spending)".into(),
-            value: zmr(b.coinbase_shield_only),
-        },
-        SubBalance {
-            label: "Pending".into(),
-            value: zmr(b.pending_incoming),
-        },
+        SubBalance { label: "Spendable".into(), value: zmr(b.spendable) },
+        SubBalance { label: "Coinbase, immature (under 100 blocks)".into(), value: zmr(b.immature) },
+        SubBalance { label: "Coinbase, mature (shield before spending)".into(), value: zmr(b.coinbase_shield_only) },
+        SubBalance { label: "Pending".into(), value: zmr(b.pending_incoming) },
     ]
 }
 
-#[tauri::command]
-pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, String> {
-    blocking(&app, |app| {
-        let mut guard = lock(&app.wallet);
-        let w = guard.as_mut().ok_or("The wallet is locked.")?;
-        *lock(&app.progress) = Some(w.scan_progress());
-        let st = w.node_status();
-        let sync = sync_view(&st);
-        let network = w.network();
-        if !st.reachable || !st.network_matches {
-            return Ok(Overview {
-                total: "\u{2014}".into(),
-                transparent: "\u{2014}".into(),
-                spendable: "\u{2014}".into(),
-                sub: Vec::new(),
-                shielded: "\u{2014}".into(),
-                shielded_note: String::new(),
-                shieldable: false,
-                network,
-                activity: Vec::new(),
-                sync,
-            });
-        }
-        let b = w.balance().map_err(msg)?;
-        let recent = w.history(RECENT).map_err(msg)?;
-        Ok(Overview {
-            total: zmr(b.total),
-            transparent: zmr(transparent_total(&b)),
-            spendable: zmr(b.spendable),
-            sub: sub_balances(&b),
-            shielded: zmr(b.shielded_spendable),
-            shielded_note: if b.shielded_pending > 0 {
-                format!("{} pending", zmr(b.shielded_pending))
-            } else {
-                String::new()
-            },
-            shieldable: b.spendable > 0 || b.coinbase_shield_only > 0,
-            network,
-            activity: recent.iter().map(row).collect(),
-            sync,
-        })
-    })
-    .await
+/// What the figures cover while the wallet is catching up, or "".
+fn scan_note(v: &View, live: Option<u32>) -> String {
+    let Some(tip) = v.node.tip else { return String::new() };
+    let scanned = v.sync.scanned_height.max(live.filter(|s| *s <= tip));
+    match scanned {
+        Some(s) if s >= tip && v.sync.transparent_height >= tip => String::new(),
+        Some(s) => format!(
+            "Still scanning: shown as of block {} of {}. Newer transactions appear as the scan reaches them.",
+            group(s.into()),
+            group(tip.into())
+        ),
+        None => format!("Still scanning (node at block {}). Shown: what the wallet knows so far.", group(tip.into())),
+    }
 }
 
+fn live_scanned(app: &App) -> Option<u32> {
+    lock(&app.progress).as_ref().map(|p| p.scanned.load(Ordering::Relaxed)).filter(|s| *s > 0)
+}
+
+pub(crate) fn current_sync_view(app: &App, v: &View) -> SyncView {
+    let mode = v.rpc.as_ref().map(|r| r.mode).unwrap_or(NodeMode::OwnNode);
+    let network = v.network.unwrap_or(Network::Testnet);
+    sync_view(mode, network, &v.node, &v.sync, live_scanned(app))
+}
+
+/// The overview, from the view. Never waits for the wallet or the node.
 #[tauri::command]
-pub async fn wallet_history(app: State<'_, AppState>) -> Result<Vec<Row>, String> {
-    blocking(&app, |app| {
-        with_wallet(app, |w| w.history(HISTORY_LIMIT)).map(|h| h.iter().map(row).collect())
+pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, String> {
+    if !app.unlocked.load(Ordering::SeqCst) {
+        return Err("The wallet is locked.".into());
+    }
+    let v = lock(&app.view).clone();
+    let sync = current_sync_view(&app, &v);
+    let dash = || "\u{2014}".to_string();
+    let known = v.sync.transparent_height > 0 || v.sync.scanned_height.is_some();
+    let note = scan_note(&v, live_scanned(&app));
+    Ok(match v.balance.as_ref().filter(|_| known) {
+        Some(b) => Overview {
+            total: zmr(b.total),
+            transparent: zmr(transparent_total(b)),
+            spendable: zmr(b.spendable),
+            sub: sub_balances(b),
+            shielded: zmr(b.shielded_spendable),
+            shielded_note: if b.shielded_pending > 0 { format!("{} pending", zmr(b.shielded_pending)) } else { String::new() },
+            shieldable: b.spendable > 0 || b.coinbase_shield_only > 0,
+            network: v.network,
+            activity: v.history.iter().take(RECENT).map(row).collect(),
+            sync,
+            scan_note: note,
+            mode: v.rpc.as_ref().map(|r| r.mode),
+        },
+        None => Overview {
+            total: dash(),
+            transparent: dash(),
+            spendable: dash(),
+            sub: Vec::new(),
+            shielded: dash(),
+            shielded_note: String::new(),
+            shieldable: false,
+            network: v.network,
+            activity: v.history.iter().take(RECENT).map(row).collect(),
+            sync,
+            scan_note: note,
+            mode: v.rpc.as_ref().map(|r| r.mode),
+        },
     })
-    .await
+}
+
+#[derive(Serialize)]
+pub struct History {
+    rows: Vec<Row>,
+    note: String,
+}
+
+/// History as far as the wallet has scanned, from the view.
+#[tauri::command]
+pub async fn wallet_history(app: State<'_, AppState>) -> Result<History, String> {
+    if !app.unlocked.load(Ordering::SeqCst) {
+        return Err("The wallet is locked.".into());
+    }
+    let v = lock(&app.view).clone();
+    Ok(History { rows: v.history.iter().map(row).collect(), note: scan_note(&v, live_scanned(&app)) })
 }
 
 // ---------------------------------------------------------------- receive
@@ -792,27 +806,29 @@ pub struct Receive {
 
 fn receive_view(addr: String) -> Result<Receive, String> {
     let q = qr::encode(&addr)?;
-    Ok(Receive {
-        addr,
-        size: q.size,
-        qr: q.modules,
-    })
+    Ok(Receive { addr, size: q.size, qr: q.modules })
 }
 
+/// The first unused transparent address, from local keys and data.
 #[tauri::command]
 pub async fn receive_address(app: State<'_, AppState>) -> Result<Receive, String> {
-    blocking(&app, |app| {
-        refuse_during_setup(app)?;
-        receive_view(with_wallet(app, |w| w.receive_address())?.address)
-    })
-    .await
+    refuse_during_setup(&app)?;
+    let a = lock(&app.view).t_address.clone();
+    if a.is_empty() {
+        return Err("The wallet is locked.".into());
+    }
+    receive_view(a)
 }
 
 #[tauri::command]
 pub async fn receive_new_address(app: State<'_, AppState>) -> Result<Receive, String> {
     blocking(&app, |app| {
         refuse_during_setup(app)?;
-        receive_view(with_wallet(app, |w| w.new_receive_address())?.address)
+        let a = with_wallet(app, |w| w.new_receive_address())?.address;
+        lock(&app.view).t_address = a.clone();
+        // The worker watches the new address from its next round.
+        app.worker.wake();
+        receive_view(a)
     })
     .await
 }
@@ -859,18 +875,13 @@ pub struct PreviewView {
 }
 
 #[tauri::command]
-pub async fn send_preview(
-    app: State<'_, AppState>,
-    req: SendRequest,
-) -> Result<PreviewView, String> {
+pub async fn send_preview(app: State<'_, AppState>, req: SendRequest) -> Result<PreviewView, String> {
     blocking(&app, move |app| {
         refuse_during_setup(app)?;
         let to = req.to.trim().to_string();
         let memo = req.memo.as_deref().filter(|m| !m.is_empty());
         if req.max && (memo.is_some() || req.from_shielded) {
-            return Err(
-                "MAX only sweeps the transparent balance without a memo. Enter an amount.".into(),
-            );
+            return Err("MAX only sweeps the transparent balance without a memo. Enter an amount.".into());
         }
         let action = if req.max {
             "sweep"
@@ -880,6 +891,9 @@ pub async fn send_preview(
             "send"
         };
         crate::crashlog::info(&format!("{action}: preview requested, to {}", scrub(&to)));
+        // A preview uses the latest state: wait for a sync round that
+        // started after this request (the gate then checks it is at the tip).
+        app.worker.fresh_round(ROUND_WAIT);
         let pv = with_wallet_act(app, action, |w| {
             if req.max {
                 return w.preview_sweep(&to);
@@ -894,38 +908,22 @@ pub async fn send_preview(
             }
         })?;
         log_preview(action, &pv);
-        let view = preview_view(&pv)?;
-        let mut previews = lock(&app.previews);
-        // Only the preview on screen can be confirmed.
-        previews.clear();
-        previews.insert(pv.id.clone(), pv);
-        Ok(view)
+        keep_preview(app, pv)
     })
     .await
 }
 
 fn preview_view(pv: &SendPreview) -> Result<PreviewView, String> {
-    let total = pv
-        .amount
-        .checked_add(pv.fee)
-        .ok_or("Internal error: amount plus fee overflows.")?;
+    let total = pv.amount.checked_add(pv.fee).ok_or("Internal error: amount plus fee overflows.")?;
     Ok(PreviewView {
         id: pv.id.clone(),
         to: pv.to.clone(),
         amount: zmr(pv.amount),
         fee: zmr(pv.fee),
         total: zmr(total),
-        change: if pv.change == 0 {
-            "None".into()
-        } else {
-            zmr(pv.change)
-        },
+        change: if pv.change == 0 { "None".into() } else { zmr(pv.change) },
         inputs: pv.inputs.to_string(),
-        dust: if pv.dust_added_to_fee == 0 {
-            String::new()
-        } else {
-            zmr(pv.dust_added_to_fee)
-        },
+        dust: if pv.dust_added_to_fee == 0 { String::new() } else { zmr(pv.dust_added_to_fee) },
         sweep: pv.is_sweep,
         kind: pv.kind.clone(),
         memo: pv.memo.clone().unwrap_or_default(),
@@ -934,10 +932,14 @@ fn preview_view(pv: &SendPreview) -> Result<PreviewView, String> {
 }
 
 #[tauri::command]
-pub fn send_cancel(app: State<'_, AppState>, id: String) {
+pub async fn send_cancel(app: State<'_, AppState>, id: String) -> Result<(), String> {
     lock(&app.previews).remove(&id);
+    Ok(())
 }
 
+/// Signs under the wallet lock (local work), broadcasts without it, then
+/// records the outcome. The transaction is on file as pending before it is
+/// broadcast, so a crash or a lost answer never leads to a double spend.
 #[tauri::command]
 pub async fn send_confirm(app: State<'_, AppState>, id: String) -> Result<String, String> {
     blocking(&app, move |app| {
@@ -954,9 +956,34 @@ pub async fn send_confirm(app: State<'_, AppState>, id: String) -> Result<String
             format_zmr(pv.amount),
             format_zmr(pv.fee)
         ));
-        let txid = with_wallet_act(app, &action, |w| w.confirm_send(&pv)).map(|sent| sent.txid)?;
-        crate::crashlog::info(&format!("{action}: broadcast ok, txid {txid}"));
-        Ok(txid)
+        let mut signed = with_wallet_act(app, &action, |w| Ok((w.sign_send(&pv), w.rpc_config().clone())));
+        // A block that arrived since the preview: let the worker catch up once.
+        if let Ok((Err(WalletError::NotSynced(_)), _)) = &signed {
+            app.worker.fresh_round(ROUND_WAIT);
+            signed = with_wallet_act(app, &action, |w| Ok((w.sign_send(&pv), w.rpc_config().clone())));
+        }
+        let (signed, rpc) = signed?;
+        let signed = signed.map_err(|e| {
+            let kind = e.kind();
+            let m = msg(e);
+            crate::crashlog::error(&format!("{action}: failed, {kind}: {}", scrub(&m)));
+            m
+        })?;
+        let result = signed.send(&rpc);
+        let _ = with_wallet(app, |w| w.record_broadcast(&signed, &result));
+        app.worker.wake();
+        match result {
+            Ok(txid) => {
+                crate::crashlog::info(&format!("{action}: broadcast ok, txid {txid}"));
+                Ok(txid)
+            }
+            Err(e) => {
+                let kind = e.kind();
+                let m = msg(e);
+                crate::crashlog::error(&format!("{action}: failed, {kind}: {}", scrub(&m)));
+                Err(m)
+            }
+        }
     })
     .await
 }
@@ -971,6 +998,7 @@ pub async fn import_key(app: State<'_, AppState>, wif: String) -> Result<String,
     blocking(&app, move |app| {
         refuse_during_setup(app)?;
         let info = with_wallet(app, |w| w.import_wif(&wif, Some("Imported key".into())))?;
+        app.worker.wake();
         Ok(info.address)
     })
     .await
@@ -979,6 +1007,7 @@ pub async fn import_key(app: State<'_, AppState>, wif: String) -> Result<String,
 fn keep_preview(app: &App, pv: SendPreview) -> Result<PreviewView, String> {
     let view = preview_view(&pv)?;
     let mut previews = lock(&app.previews);
+    // Only the preview on screen can be confirmed.
     previews.clear();
     previews.insert(pv.id.clone(), pv);
     Ok(view)
@@ -987,12 +1016,10 @@ fn keep_preview(app: &App, pv: SendPreview) -> Result<PreviewView, String> {
 /// Sweeps only `from`'s spendable coins to this wallet's own receive
 /// address, so the recovery phrase backs them up.
 #[tauri::command]
-pub async fn import_sweep_preview(
-    app: State<'_, AppState>,
-    from: String,
-) -> Result<PreviewView, String> {
+pub async fn import_sweep_preview(app: State<'_, AppState>, from: String) -> Result<PreviewView, String> {
     blocking(&app, move |app| {
         refuse_during_setup(app)?;
+        app.worker.fresh_round(ROUND_WAIT);
         let pv = with_wallet_act(app, "import sweep", |w| {
             let to = w.receive_address()?.address;
             w.preview_sweep_from(&from, &to)
@@ -1005,12 +1032,10 @@ pub async fn import_sweep_preview(
 
 /// Shields only `from`'s coins, mature coinbase included.
 #[tauri::command]
-pub async fn import_shield_preview(
-    app: State<'_, AppState>,
-    from: String,
-) -> Result<PreviewView, String> {
+pub async fn import_shield_preview(app: State<'_, AppState>, from: String) -> Result<PreviewView, String> {
     blocking(&app, move |app| {
         refuse_during_setup(app)?;
+        app.worker.fresh_round(ROUND_WAIT);
         let pv = with_wallet_act(app, "import shield", |w| w.preview_shield_from(&from))?;
         log_preview("import shield", &pv);
         keep_preview(app, pv)
@@ -1020,22 +1045,14 @@ pub async fn import_shield_preview(
 
 // ---------------------------------------------------------------- rescan
 
+/// Starts the shielded scan over from the wallet's birthday; the worker does
+/// the scanning, with progress in the status.
 #[tauri::command]
 pub async fn wallet_rescan(app: State<'_, AppState>) -> Result<String, String> {
     blocking(&app, |app| {
-        let r = with_wallet(app, |w| w.rescan(None))?;
-        Ok(format!(
-            "Rescanned to block {}: {} new {} found, {} unspent {}.",
-            group(r.tip_height as u64),
-            r.new_addresses,
-            if r.new_addresses == 1 {
-                "address"
-            } else {
-                "addresses"
-            },
-            r.utxos,
-            if r.utxos == 1 { "output" } else { "outputs" },
-        ))
+        let b = with_wallet(app, |w| w.reset_scan(None))?;
+        app.worker.wake();
+        Ok(format!("Rescanning from block {}. The status at the bottom left shows the progress.", group(b.into())))
     })
     .await
 }
@@ -1044,18 +1061,21 @@ pub async fn wallet_rescan(app: State<'_, AppState>) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn receive_shielded_address(app: State<'_, AppState>) -> Result<Receive, String> {
-    blocking(&app, |app| {
-        refuse_during_setup(app)?;
-        receive_view(with_wallet(app, |w| w.sapling_address())?.address)
-    })
-    .await
+    refuse_during_setup(&app)?;
+    let a = lock(&app.view).z_address.clone();
+    if a.is_empty() {
+        return Err("The wallet is locked.".into());
+    }
+    receive_view(a)
 }
 
 #[tauri::command]
 pub async fn receive_new_shielded_address(app: State<'_, AppState>) -> Result<Receive, String> {
     blocking(&app, |app| {
         refuse_during_setup(app)?;
-        receive_view(with_wallet(app, |w| w.new_sapling_address())?.address)
+        let a = with_wallet(app, |w| w.new_sapling_address())?.address;
+        lock(&app.view).z_address = a.clone();
+        receive_view(a)
     })
     .await
 }
@@ -1066,6 +1086,7 @@ pub async fn receive_new_shielded_address(app: State<'_, AppState>) -> Result<Re
 pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, String> {
     blocking(&app, |app| {
         refuse_during_setup(app)?;
+        app.worker.fresh_round(ROUND_WAIT);
         let pv = with_wallet_act(app, "shield", |w| w.preview_shield())?;
         log_preview("shield", &pv);
         keep_preview(app, pv)
@@ -1075,46 +1096,79 @@ pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, Str
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn log_scrub_cuts_addresses() {
-        assert_eq!(
-            super::scrub("Invalid address: nmUkT1TkuSptYqBceab4Ws9vnoSN5Q6Sddo."),
-            "Invalid address: nmUkT1….",
-        );
-        assert_eq!(super::scrub("fee 0.0001 ZMR"), "fee 0.0001 ZMR");
-    }
-
-    #[test]
-    fn app_state_does_not_wait_for_a_busy_wallet() {
-        let dir = std::env::temp_dir().join(format!("zmr-gui-status-{}", std::process::id()));
-        let app = super::App::new(dir);
-        // Stand-in for a long sync: hold the wallet lock on another thread.
-        let busy = std::sync::Arc::clone(&app);
-        let (held_tx, held_rx) = std::sync::mpsc::channel();
-        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
-        let holder = std::thread::spawn(move || {
-            let _g = super::lock(&busy.wallet);
-            held_tx.send(()).unwrap();
-            let _ = done_rx.recv_timeout(std::time::Duration::from_secs(10));
-        });
-        held_rx.recv().unwrap();
-        let (tx, rx) = std::sync::mpsc::channel();
-        let a = std::sync::Arc::clone(&app);
-        std::thread::spawn(move || tx.send(super::status(&a).unlocked).unwrap());
-        let got = rx.recv_timeout(std::time::Duration::from_secs(2));
-        done_tx.send(()).unwrap();
-        holder.join().unwrap();
-        assert_eq!(got, Ok(false), "app_state blocked on the wallet lock");
-    }
-
     use super::*;
 
     #[test]
-    fn groups_thousands() {
-        assert_eq!(group(0), "0");
-        assert_eq!(group(999), "999");
-        assert_eq!(group(4812), "4,812");
-        assert_eq!(group(1_234_567), "1,234,567");
+    fn log_scrub_cuts_addresses() {
+        assert_eq!(scrub("Invalid address: nmUkT1TkuSptYqBceab4Ws9vnoSN5Q6Sddo."), "Invalid address: nmUkT1….",);
+        assert_eq!(scrub("fee 0.0001 ZMR"), "fee 0.0001 ZMR");
+    }
+
+    /// Stand-in for signing a shielded send: another thread holds the wallet.
+    fn hold_wallet(app: &AppState, secs: u64) -> (std::thread::JoinHandle<()>, std::sync::mpsc::Sender<()>) {
+        let busy = Arc::clone(app);
+        let (held_tx, held_rx) = std::sync::mpsc::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        let h = std::thread::spawn(move || {
+            let _g = lock(&busy.wallet);
+            held_tx.send(()).unwrap();
+            let _ = done_rx.recv_timeout(Duration::from_secs(secs));
+        });
+        held_rx.recv().unwrap();
+        (h, done_tx)
+    }
+
+    #[test]
+    fn reads_never_wait_for_a_busy_wallet() {
+        let dir = std::env::temp_dir().join(format!("zmr-gui-status-{}", std::process::id()));
+        let app = App::new(dir);
+        app.unlocked.store(true, Ordering::SeqCst);
+        {
+            let mut v = lock(&app.view);
+            v.t_address = "nmFjRjhupgdgVhG9GW8USBQyWhoJ84tLMND".into();
+            v.network = Some(Network::Testnet);
+        }
+        let (h, done) = hold_wallet(&app, 10);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let a = Arc::clone(&app);
+        std::thread::spawn(move || {
+            let t = Instant::now();
+            let s = status(&a);
+            let v = lock(&a.view).clone();
+            let _ = current_sync_view(&a, &v);
+            let _ = receive_view(v.t_address.clone()).unwrap();
+            tx.send((s.unlocked, t.elapsed())).unwrap();
+        });
+        let got = rx.recv_timeout(Duration::from_secs(2));
+        done.send(()).unwrap();
+        h.join().unwrap();
+        let (unlocked, took) = got.expect("a read waited for the wallet lock");
+        assert!(unlocked);
+        assert!(took < Duration::from_millis(500), "{took:?}");
+    }
+
+    #[test]
+    fn wallet_waits_are_bounded() {
+        let dir = std::env::temp_dir().join(format!("zmr-gui-wait-{}", std::process::id()));
+        let app = App::new(dir);
+        let (h, done) = hold_wallet(&app, 10);
+        let t = Instant::now();
+        let r = lock_for(&app.wallet, Duration::from_millis(300));
+        assert_eq!(r.err().as_deref(), Some(BUSY));
+        assert!(t.elapsed() < Duration::from_secs(2));
+        done.send(()).unwrap();
+        h.join().unwrap();
+        assert!(lock_for(&app.wallet, Duration::from_millis(300)).is_ok());
+    }
+
+    #[test]
+    fn scan_note_only_while_behind() {
+        let mut v = View::default();
+        v.node.tip = Some(2134);
+        v.sync = WalletSyncState { birthday: 1, scanned_height: Some(2050), transparent_height: 2134, node_tip: Some(2134), caught_up: false };
+        assert!(scan_note(&v, None).contains("block 2,050 of 2,134"));
+        v.sync.scanned_height = Some(2134);
+        assert_eq!(scan_note(&v, None), "");
     }
 
     #[test]
@@ -1143,19 +1197,9 @@ mod tests {
     }
 
     #[test]
-    fn progress_percent() {
-        assert_eq!(progress_view(0, 0).percent, None);
-        assert_eq!(progress_view(50, 200).percent, Some(25));
-        assert_eq!(progress_view(300, 200).percent, Some(100));
-    }
-
-    #[test]
     fn params_download_is_not_a_node_error() {
         let m = msg(WalletError::ParamsDownload("tls".into()));
-        assert!(
-            m.contains("Sapling parameters") && !m.contains("node"),
-            "{m}"
-        );
+        assert!(m.contains("Sapling parameters") && !m.contains("node"), "{m}");
     }
 
     #[test]
@@ -1165,23 +1209,22 @@ mod tests {
     }
 
     #[test]
+    fn busy_and_not_synced_are_plain() {
+        let m = msg(WalletError::NodeBusy("public node is rate-limiting requests (HTTP 429)".into()));
+        assert!(m.starts_with("The public node is busy") && !m.contains("HTTP"), "{m}");
+        let m = msg(WalletError::NotSynced("the wallet has scanned to block 2050 of 2134".into()));
+        assert!(m.starts_with("Not ready to send yet: the wallet has scanned to block 2050 of 2134."), "{m}");
+    }
+
+    #[test]
     fn transparent_part_excludes_shielded() {
-        let b = Balance {
-            spendable: 5,
-            immature: 7,
-            shielded_spendable: 100,
-            shielded_pending: 10,
-            total: 122,
-            ..Default::default()
-        };
+        let b = Balance { spendable: 5, immature: 7, shielded_spendable: 100, shielded_pending: 10, total: 122, ..Default::default() };
         assert_eq!(transparent_total(&b), 12);
     }
 
     #[test]
     fn seed_error_detail_is_hidden() {
-        let m = msg(WalletError::InvalidSeedPhrase(
-            "word 'secretword' not in list".into(),
-        ));
+        let m = msg(WalletError::InvalidSeedPhrase("word 'secretword' not in list".into()));
         assert!(!m.contains("secretword"));
     }
 }

@@ -7,7 +7,7 @@
       var self = this;
       return {
         badge: BADGE, err: st.err || '', busy: !!st.busy, reset: st.busy ? 'true' : null,
-        btnLabel: st.busy ? 'RESTORING, SCANNING THE NODE\u2026' : 'RESTORE WALLET',
+        btnLabel: st.busy ? 'RESTORING\u2026' : 'RESTORE WALLET',
         btnBg: st.busy ? '#3A3A3A' : ACCENT, btnFg: st.busy ? '#8C8C8C' : '#1A1A1A',
         back: function () { wipeFields(); go('welcome.html'); },
         submit: function () {
@@ -19,8 +19,8 @@
           api('restore_check_birthday', { birthday: birthday || null }).then(function () {
             var phrase = takeField('phrase'), p = takeField('pass'), c = takeField('pass2');
             self.setState({ busy: true, err: '' });
-            // Word list and checksum are checked by the wallet library. Restoring
-            // scans the node for used addresses, which can take a while.
+            // Word list and checksum are checked by the wallet library. The scan
+            // for the wallet's coins then runs in the background with progress.
             api('restore_wallet', { phrase: phrase, passphrase: p, confirm: c, birthday: birthday || null }).then(
               function () { go('wallet.html'); },
               function (e) { self.submitting = false; self.setState({ busy: false, err: e.message }); });

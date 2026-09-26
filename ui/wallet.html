@@ -25,9 +25,9 @@
 <div css="flex-grow: 1;"></div>
 <button type="button" onClick="{{rescan}}" disabled="{{rescanBusy}}" css="height: 40px; background: transparent; border: 1px solid #3A3A3A; color: #D9D9D9; font-family: 'JetBrains Mono', monospace; font-size: 12px; cursor: pointer;">{{rescanLabel}}</button>
 <button type="button" onClick="{{lockNow}}" disabled="{{locking}}" css="height: 40px; background: transparent; border: 1px solid #3A3A3A; color: #D9D9D9; font-family: 'JetBrains Mono', monospace; font-size: 12px; cursor: pointer;">{{lockLabel}}</button>
-<div css="background: #1F1F1F; border: 1px solid #2E2E2E; padding: 14px; display: flex; flex-direction: column; gap: 8px;">
-<div css="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #D9D9D9;"><span css="width: 8px; height: 8px; background: {{syncColor}};"></span>{{syncLabel}}</div>
-<span css="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A6A6A6;">{{syncDetail}}</span>
+<div id="sync-status" role="status" css="background: #1F1F1F; border: 1px solid #2E2E2E; padding: 14px; display: flex; flex-direction: column; gap: 8px;">
+<div css="display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.4; color: #D9D9D9;"><span css="width: 8px; height: 8px; margin-top: 5px; flex-shrink: 0; background: {{syncColor}};"></span><span id="sync-label">{{syncLabel}}</span></div>
+<span id="sync-detail" css="font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.4; color: #A6A6A6;">{{syncDetail}}</span>
 </div>
 </aside>
 
@@ -47,6 +47,7 @@
 
 <sc-if value="{{isOverview}}">
 <div css="box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 28px;">
+<sc-if value="{{scanNote}}"><p id="scan-note" css="margin: 0 0 -12px; font-size: 13px; line-height: 1.5; color: #B8B8B8;">{{scanNote}}</p></sc-if>
 <div css="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;">
 <div css="grid-column: span 2; background: {{accent}}; color: #1A1A1A; padding: 28px 32px; display: flex; flex-direction: column; gap: 8px; clip-path: polygon(24px 0, 100% 0, 100% calc(100% - 24px), calc(100% - 24px) 100%, 0 100%, 0 24px);">
 <span css="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase;">Total balance</span>
@@ -151,7 +152,7 @@
 <sc-if value="{{isSendDone}}">
 <div css="box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 18px; max-width: 720px;">
 <h2 css="margin: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em; text-transform: uppercase;">Sent</h2>
-<p css="margin: 0; font-size: 15px; color: #D9D9D9;">The transaction was accepted by your node. Transaction id:</p>
+<p css="margin: 0; font-size: 15px; color: #D9D9D9;">The transaction was accepted by the node. Transaction id:</p>
 <div css="background: #111111; border: 1px solid #3A3A3A; padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #FFFFFF; word-break: break-all;">{{txid}}</div>
 <div><button type="button" onClick="{{goOverview}}" css="height: 56px; padding: 0 28px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Back to overview</button></div>
 </div>
@@ -199,6 +200,7 @@
 
 <sc-if value="{{isHistory}}">
 <div css="box-sizing: border-box; padding: 32px 40px;">
+<sc-if value="{{historyNote}}"><p id="history-note" css="margin: 0 0 16px; font-size: 13px; line-height: 1.5; color: #B8B8B8;">{{historyNote}}</p></sc-if>
 <div css="border: 1px solid #3A3A3A; background: #1F1F1F;">
 <sc-for list="{{history}}" as="a">
 <div css="display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 0 20px; border-bottom: 1px solid #2E2E2E;">

@@ -27,10 +27,14 @@ const MAX_MSG: usize = 2000;
 
 static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
 
-/// `<data dir>/zecnero-wallet/logs`, the same base the wallet file uses.
+/// `<data dir>/zecnero-wallet/logs`, the same base the wallet file uses. A
+/// test instance (ZECNERO_GUI_CONFIG_DIR set) logs into that folder instead.
 pub fn log_dir() -> Option<PathBuf> {
-    DIR.get_or_init(|| dirs::data_dir().map(|d| d.join("zecnero-wallet").join("logs")))
-        .clone()
+    DIR.get_or_init(|| match std::env::var_os("ZECNERO_GUI_CONFIG_DIR") {
+        Some(d) => Some(PathBuf::from(d).join("logs")),
+        None => dirs::data_dir().map(|d| d.join("zecnero-wallet").join("logs")),
+    })
+    .clone()
 }
 
 /// Install the panic hook. Call first thing in `main`.

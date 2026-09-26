@@ -3,47 +3,100 @@
   var BACK_FROM_SETTINGS = { wallet: 'wallet.html', unlock: 'unlock.html', welcome: 'welcome.html' };
   var ACCENT = '#F26822';
   var NETS = [['Testnet', 'Testnet'], ['Regtest', 'Regtest']];
+  // What a node you do not run learns, and what it cannot. Kept in one place
+  // so the settings page and the docs say the same thing.
+  var PRIVACY = 'What the public node (or any node you do not run) can see: your IP address; each transaction you ' +
+    'send, and when; and your transparent addresses with their balances and history, because the wallet looks ' +
+    'up their coins by address, so the node can tell they belong together. It also sees which blocks the wallet ' +
+    'downloads, which shows roughly when the wallet was created. What it cannot see: your keys or recovery ' +
+    'phrase, which shielded addresses and notes are yours, your shielded balance, or the amounts and memos of ' +
+    'shielded transactions, which stay encrypted. The scan for your coins and all signing happen on this ' +
+    'computer. The public node is run by the Zecnero project behind Cloudflare, so both can see the same. For ' +
+    'full privacy, run your own node.';
+  var OWN_PRIVACY = 'With your own node nothing leaves this computer except what your node shares with the ' +
+    'network: the transactions you send. Your keys, the scan for your coins and signing stay here.';
+
   class Component extends DCLogic {
     mounted() {
       var self = this;
       api('settings_get').then(function (s) {
-        self.setState({ net: s.network, port: String(s.rpcPort), cookie: s.cookiePath || '', cb: !!s.allowUnshieldedCoinbase });
+        self.setState({
+          net: s.network, mode: s.nodeMode, port: String(s.rpcPort), cookie: s.cookiePath || '',
+          url: s.customUrl || '', publicUrl: s.publicUrl || '', cb: !!s.allowUnshieldedCoinbase, loaded: true
+        });
       }, function (e) { self.setState({ msg: e.message, bad: true }); });
+    }
+    // Keeps what was typed in fields that the next render may hide.
+    keep() {
+      var st = {};
+      var p = document.getElementById('port'), c = document.getElementById('cookie'), u = document.getElementById('nodeurl');
+      if (p) st.port = p.value;
+      if (c) st.cookie = c.value;
+      if (u) st.url = u.value;
+      var cb = document.getElementById('cbspend');
+      if (cb) st.cb = !!cb.checked;
+      return st;
     }
     renderVals() {
       var st = this.state;
       var self = this;
       var net = st.net || 'Testnet';
+      var hasPublic = net === 'Testnet';
+      var mode = st.mode || (hasPublic ? 'Public' : 'OwnNode');
+      if (mode === 'Public' && !hasPublic) mode = 'OwnNode';
+      var modes = [
+        ['Public', 'Public node (easiest)', hasPublic
+          ? 'Nothing to install. The wallet talks to ' + (st.publicUrl || 'node.zecnero.org').replace(/^https?:\/\//, '') +
+            (/^http:/.test(st.publicUrl || '') ? '.' : ' over an encrypted connection.')
+          : 'There is no public node for ' + net + '.'],
+        ['OwnNode', 'My own node', 'zecnerod on this computer (127.0.0.1), with its cookie file. The most private.'],
+        ['Custom', 'Custom node URL', 'A node you trust elsewhere: https:// only (http:// only for 127.0.0.1).']
+      ].map(function (m) {
+        var on = mode === m[0];
+        var off = m[0] === 'Public' && !hasPublic;
+        return {
+          id: 'mode-' + m[0].toLowerCase(), label: m[1], note: m[2], on: on ? 'true' : 'false', off: off,
+          bg: on ? '#2A2A2A' : 'transparent', border: on ? ACCENT : '#4D4D4D', dot: on ? ACCENT : 'transparent',
+          pick: function () { var k = self.keep(); k.mode = m[0]; k.msg = ''; self.setState(k); }
+        };
+      });
       return {
-        accent: ACCENT, badge: BADGE, busy: !!st.busy,
-        port: st.port || '', cookie: st.cookie || '',
+        accent: ACCENT, badge: BADGE, busy: !!st.busy || !st.loaded,
+        lead: 'Choose how the wallet reaches the Zecnero network. In every case your keys, the scan for your coins and signing stay on this computer.',
+        port: st.port || '', cookie: st.cookie || '', customUrl: st.url || '',
         nets: NETS.map(function (n) {
           var on = net === n[0];
           return {
             label: n[1], on: on ? 'true' : 'false',
             bg: on ? ACCENT : 'transparent', fg: on ? '#1A1A1A' : '#D9D9D9',
-            pick: function () {
-              // Keep what was typed; the port and cookie defaults differ per
-              // network, so a switch only changes them if they were untouched.
-              self.setState({ net: n[0], port: document.getElementById('port').value, cookie: document.getElementById('cookie').value });
-            }
+            pick: function () { var k = self.keep(); k.net = n[0]; self.setState(k); }
           };
         }),
         netNote: net === 'Regtest' ? 'Regtest is for local testing against your own node only.' : 'The public Zecnero test network. Test coins have no value.',
+        modes: modes,
+        isOwn: mode === 'OwnNode', isCustom: mode === 'Custom',
+        privacy: mode === 'OwnNode' ? OWN_PRIVACY : PRIVACY,
         cbChecked: !!st.cb,
         msg: st.msg || '', msgColor: st.bad ? '#E8A090' : ACCENT,
         // Explicit routes: back returns to the screen that opened Settings.
         back: function () { go(BACK_FROM_SETTINGS[new URLSearchParams(location.search).get('from')] || 'index.html'); },
         save: function () {
-          var port = document.getElementById('port').value.trim();
-          var cookie = document.getElementById('cookie').value.trim();
-          var cbEl = document.getElementById('cbspend');
-          var cb = !!(cbEl && cbEl.checked);
-          if (!/^[0-9]{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
-            self.setState({ msg: 'Port must be a number from 1 to 65535.', bad: true }); return;
+          var k = self.keep();
+          var port = (k.port !== undefined ? k.port : (st.port || '')).trim();
+          var cookie = (k.cookie !== undefined ? k.cookie : (st.cookie || '')).trim();
+          var url = (k.url !== undefined ? k.url : (st.url || '')).trim();
+          var cb = k.cb !== undefined ? k.cb : !!st.cb;
+          if (mode === 'OwnNode' && (!/^[0-9]{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535)) {
+            self.setState({ msg: 'Port must be a number from 1 to 65535.', bad: true, port: port, cookie: cookie }); return;
           }
-          self.setState({ busy: true, msg: 'Connecting\u2026', bad: false, port: port, cookie: cookie, cb: cb });
-          api('settings_set', { settings: { network: net, rpcPort: Number(port), cookiePath: cookie, allowUnshieldedCoinbase: cb } })
+          if (mode === 'Custom' && !url) {
+            self.setState({ msg: 'Enter the node’s address, starting with https://.', bad: true }); return;
+          }
+          self.setState({ busy: true, msg: 'Connecting…', bad: false, port: port, cookie: cookie, url: url, cb: cb, mode: mode });
+          api('settings_set', { settings: {
+            network: net, nodeMode: mode, rpcPort: Number(port) || 0, cookiePath: cookie, customUrl: url,
+            allowUnshieldedCoinbase: cb, publicUrl: ''
+          } })
             .then(function () { return api('node_test'); })
             .then(function (r) { self.setState({ busy: false, bad: false, msg: r }); },
               function (e) { self.setState({ busy: false, bad: true, msg: e.message }); });

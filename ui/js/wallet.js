@@ -1,7 +1,9 @@
 (function () {
   'use strict';
   var ACCENT = '#F26822';
-  var POLL_MS = 15000;
+  // The overview is read from a snapshot the sync worker keeps, so polling
+  // is cheap and never waits for the node or the wallet.
+  var POLL_MS = 2000;
 
   function when(r) {
     if (r.height == null) return 'Unconfirmed';
@@ -46,30 +48,18 @@
 
     loadHistory() {
       var self = this;
-      api('wallet_history').then(function (h) { self.setState({ history: h }); },
+      api('wallet_history').then(function (h) { self.setState({ history: h.rows, historyNote: h.note }); },
         function (e) { self.setState({ actErr: e.message }); });
     }
 
     rescan() {
       var self = this;
-      // The library reports no progress while it syncs; show that it is working.
-      self.setState({ rescanning: true, notice: 'Rescanning\u2026', actErr: '' });
-      // The rescan holds the wallet; progress is read from a separate handle.
-      // The handle still holds the last scan's 100% until the rescan resets it.
-      var started = false;
-      var timer = setInterval(function () {
-        api('scan_progress').then(function (p) {
-          if (p && p.percent != null && p.percent < 100) started = true;
-          if (started && p && p.percent != null && self.state.rescanning) {
-            self.setState({ notice: 'Rescanning: block ' + p.scanned + ' of ' + p.target + ' (' + p.percent + '%)' });
-          }
-        }, function () {});
-      }, 500);
+      // The rescan runs in the background; the status line shows its progress.
+      self.setState({ rescanning: true, actErr: '' });
       api('wallet_rescan').then(function (m) {
-        clearInterval(timer);
         self.setState({ rescanning: false, notice: m });
         self.refresh();
-      }, function (e) { clearInterval(timer); self.setState({ rescanning: false, notice: '', actErr: e.message }); });
+      }, function (e) { self.setState({ rescanning: false, notice: '', actErr: e.message }); });
     }
 
     importKey() {
@@ -176,9 +166,10 @@
         rescan: function () { self.rescan(); },
         rescanBusy: !!st.rescanning,
         rescanLabel: st.rescanning ? 'Rescanning\u2026' : 'Rescan',
-        syncColor: sync && sync.ok ? ACCENT : '#8C8C8C',
-        syncLabel: sync ? sync.label : 'Connecting…',
+        syncColor: !sync ? '#8C8C8C' : (sync.ok ? ACCENT : (/offline|unreachable|busy|Wrong|problem/.test(sync.label) ? '#E8543A' : '#8C8C8C')),
+        syncLabel: sync ? sync.label : 'Connecting\u2026',
         syncDetail: sync ? sync.detail : '',
+        scanNote: ov ? ov.scanNote : '',
 
         isOverview: s === 'overview',
         total: ov ? ov.total : '—',
@@ -190,7 +181,7 @@
         shieldIt: function () { self.shield(); },
         subBalances: ov ? ov.sub : [],
         activity: ov ? ov.activity.map(styleRow) : [],
-        activityEmpty: !ov ? 'Loading\u2026' : (ov.activity.length === 0 ? 'No transactions yet.' : ''),
+        activityEmpty: !ov ? 'Loading\u2026' : (ov.activity.length === 0 ? (ov.scanNote ? 'No transactions found yet.' : 'No transactions yet.') : ''),
         goSend: function () { self.show('send'); },
         goReceive: function () { self.show('receive'); },
         goOverview: function () { self.show('overview'); self.refresh(); },
@@ -282,7 +273,8 @@
 
         isHistory: s === 'history',
         history: history,
-        historyEmpty: !st.history ? 'Loading\u2026' : (st.history.length === 0 ? 'No transactions yet.' : '')
+        historyNote: st.historyNote || '',
+        historyEmpty: !st.history ? 'Loading\u2026' : (st.history.length === 0 ? (st.historyNote ? 'No transactions found yet.' : 'No transactions yet.') : '')
       };
     }
   }
