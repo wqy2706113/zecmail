@@ -61,7 +61,7 @@
 <div css="display: flex; flex-direction: column; gap: 16px;">
 <div id="shielded-tile" css="background: #262626; border: 1px solid #3A3A3A; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px;"><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: {{accent}}; text-transform: uppercase;">Shielded (Sapling)</span><span id="shielded-value" css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 22px; color: #FFFFFF;">{{shieldedValue}}</span><sc-if value="{{shieldedNote}}"><span css="font-size: 12px; line-height: 1.5; color: #A6A6A6;">{{shieldedNote}}</span></sc-if><span css="font-size: 12px; line-height: 1.5; color: #A6A6A6;">Orchard is not supported yet.</span></div>
 <div id="transparent-tile" css="background: #262626; border: 1px solid #3A3A3A; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px;">
-<div css="display: flex; align-items: center; justify-content: space-between;"><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #A6A6A6; text-transform: uppercase;">Transparent</span><button type="button" id="shield-btn" onClick="{{shieldIt}}" disabled="{{noShield}}" css="height: 28px; padding: 0 10px; background: transparent; border: 1px solid {{accent}}; color: {{accent}}; font-size: 12px; cursor: pointer;">Shield it</button></div>
+<div css="display: flex; align-items: center; justify-content: space-between;"><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #A6A6A6; text-transform: uppercase;">{{transparentTitle}}</span><button type="button" id="shield-btn" onClick="{{shieldIt}}" disabled="{{noShield}}" css="height: 28px; padding: 0 10px; background: transparent; border: 1px solid {{accent}}; color: {{accent}}; font-size: 12px; cursor: pointer;">Shield it</button></div>
 <span id="transparent-value" css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 22px; color: #FFFFFF;">{{transparentValue}}</span>
 <sc-for list="{{subBalances}}" as="b"><div css="display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #B8B8B8;"><span>{{b.label}}</span><span css="font-family: 'JetBrains Mono', monospace; white-space: nowrap;">{{b.value}}</span></div></sc-for>
 </div>
@@ -167,7 +167,7 @@
 <sc-if value="{{importedKey}}"><div id="imported-panel" css="background: #262626; border: 1px solid #3A3A3A; padding: 20px; display: flex; flex-direction: column; gap: 12px;">
 <span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #A6A6A6; text-transform: uppercase;">Imported key address</span>
 <span css="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #FFFFFF; word-break: break-all;">{{importedKey}}</span>
-<span css="font-size: 13px; line-height: 1.6; color: #B8B8B8;">Sweep moves this key's spendable coins to your transparent address. Mined coins must be shielded instead: Shield moves this key's coins, mined ones included, to your shielded address.</span>
+<span css="font-size: 13px; line-height: 1.6; color: #B8B8B8;">Sweep moves this key's spendable coins to your own address (your shielded address where payments are shielded-only). Mined coins must be shielded instead: Shield moves this key's coins, mined ones included, to your shielded address.</span>
 <div css="display: flex; gap: 12px;"><button type="button" id="isweep-btn" onClick="{{importSweep}}" disabled="{{busy}}" css="height: 44px; padding: 0 20px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Sweep to my wallet</button><button type="button" id="ishield-btn" onClick="{{importShield}}" disabled="{{busy}}" css="height: 44px; padding: 0 20px; background: transparent; border: 1px solid {{accent}}; color: {{accent}}; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Shield this key's coins</button></div>
 </div></sc-if>
 <div><button type="button" id="import-btn" onClick="{{importKey}}" disabled="{{busy}}" css="height: 56px; padding: 0 28px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);">{{importLabel}}</button></div>
@@ -177,22 +177,30 @@
 <sc-if value="{{isReceive}}">
 <div css="box-sizing: border-box; padding: 32px 40px; display: flex; gap: 40px; align-items: flex-start;">
 <div css="background: #FFFFFF; flex-shrink: 0;">
-<svg role="img" aria-label="QR code for your address" width="300" height="300" viewBox="0 0 {{qrSize}} {{qrSize}}" shape-rendering="crispEdges" css="display: block;"><rect x="0" y="0" width="{{qrSize}}" height="{{qrSize}}" fill="#FFFFFF"></rect><sc-for list="{{qr}}" as="q"><rect x="{{q.x}}" y="{{q.y}}" width="1" height="1" fill="#111111"></rect></sc-for></svg>
+<svg id="sapling-qr" role="img" aria-label="QR code for your shielded address" width="300" height="300" viewBox="0 0 {{zqrSize}} {{zqrSize}}" shape-rendering="crispEdges" css="display: block;"><rect x="0" y="0" width="{{zqrSize}}" height="{{zqrSize}}" fill="#FFFFFF"></rect><sc-for list="{{zqr}}" as="q"><rect x="{{q.x}}" y="{{q.y}}" width="1" height="1" fill="#111111"></rect></sc-for></svg>
 </div>
 <div css="flex-grow: 1; display: flex; flex-direction: column; gap: 18px;">
-<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #A6A6A6; text-transform: uppercase;">Your transparent address</span>
-<div css="background: #111111; border: 1px solid #3A3A3A; padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 15px; line-height: 1.7; color: #FFFFFF; word-break: break-all;">{{addr}}</div>
-<div css="display: flex; gap: 12px;">
-<button type="button" onClick="{{copyAddr}}" disabled="{{noAddr}}" css="height: 48px; padding: 0 22px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">{{copyLabel}}</button>
-<button type="button" onClick="{{newAddr}}" disabled="{{busy}}" css="height: 48px; padding: 0 22px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">New address</button>
-</div>
-<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">Everything sent to a transparent address is public on chain: amount, sender and this address.</p>
-<p css="margin: 0; min-height: 20px; font-size: 14px; color: #E8A090;">{{recvErr}}</p>
-<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: {{accent}}; text-transform: uppercase;">Your shielded address (Sapling)</span>
-<sc-if value="{{saplingAddr}}"><div css="background: #FFFFFF; align-self: flex-start;"><svg id="sapling-qr" role="img" aria-label="QR code for your shielded address" width="220" height="220" viewBox="0 0 {{zqrSize}} {{zqrSize}}" shape-rendering="crispEdges" css="display: block;"><rect x="0" y="0" width="{{zqrSize}}" height="{{zqrSize}}" fill="#FFFFFF"></rect><sc-for list="{{zqr}}" as="q"><rect x="{{q.x}}" y="{{q.y}}" width="1" height="1" fill="#111111"></rect></sc-for></svg></div></sc-if>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: {{accent}};">Your shielded address (Sapling)</span>
 <sc-if value="{{saplingAddr}}"><div id="sapling-addr" css="background: #111111; border: 1px solid #3A3A3A; padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 15px; line-height: 1.7; color: #FFFFFF; word-break: break-all;">{{saplingAddr}}</div></sc-if>
-<sc-if value="{{saplingAddr}}"><div><button type="button" id="new-zaddr" onClick="{{newZAddr}}" disabled="{{busy}}" css="height: 44px; padding: 0 20px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">New shielded address</button></div></sc-if>
+<div css="display: flex; gap: 12px;">
+<button type="button" onClick="{{copyZAddr}}" disabled="{{noZAddr}}" css="height: 48px; padding: 0 22px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">{{copyZLabel}}</button>
+<button type="button" id="new-zaddr" onClick="{{newZAddr}}" disabled="{{busy}}" css="height: 44px; padding: 0 20px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">New shielded address</button>
+</div>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">Payments to your shielded address hide the sender, the receiver and the amount.</p>
 <sc-if value="{{saplingErr}}"><p id="sapling-note" css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">{{saplingErr}}</p></sc-if>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #A6A6A6; padding-top: 10px;">{{tLabel}}</span>
+<div css="display: flex; gap: 18px; align-items: flex-start;">
+<div css="background: #FFFFFF; flex-shrink: 0;"><svg role="img" aria-label="QR code for your transparent address" width="140" height="140" viewBox="0 0 {{qrSize}} {{qrSize}}" shape-rendering="crispEdges" css="display: block;"><rect x="0" y="0" width="{{qrSize}}" height="{{qrSize}}" fill="#FFFFFF"></rect><sc-for list="{{qr}}" as="q"><rect x="{{q.x}}" y="{{q.y}}" width="1" height="1" fill="#111111"></rect></sc-for></svg></div>
+<div css="flex-grow: 1; display: flex; flex-direction: column; gap: 12px;">
+<div css="background: #111111; border: 1px solid #3A3A3A; padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 15px; line-height: 1.7; color: #FFFFFF; word-break: break-all; font-size: 14px; padding: 14px;">{{addr}}</div>
+<div css="display: flex; gap: 12px;">
+<button type="button" onClick="{{copyAddr}}" disabled="{{noAddr}}" css="height: 44px; padding: 0 20px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">{{copyLabel}}</button>
+<button type="button" onClick="{{newAddr}}" disabled="{{busy}}" css="height: 44px; padding: 0 20px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">New address</button>
+</div>
+</div>
+</div>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">{{tNote}}</p>
+<p css="margin: 0; min-height: 20px; font-size: 14px; color: #E8A090;">{{recvErr}}</p>
 <p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">Orchard (unified) addresses are not supported yet.</p>
 </div>
 </div>

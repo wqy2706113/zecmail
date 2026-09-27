@@ -35,7 +35,9 @@ rqrr = "0.8"
 # repeated here. Without it the GUI would link upstream Zcash constants.
 # Keep in sync with ../../zecnero-wallet/Cargo.toml.
 [patch.crates-io]
-zcash_protocol = { path = "../../zecnerod/vendor/zcash_protocol" }
+# TEMPORARY: workstream A's copy (NU1, branch 0x02524D5A), as in zecnero-wallet's
+# ws-b/shielded-only. Repoint to ../../zecnerod/vendor/zcash_protocol after A merges.
+zcash_protocol = { path = "../../zecnerod-ws-a/vendor/zcash_protocol" }
 
 [profile.dev]
 debug = 0

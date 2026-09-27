@@ -124,7 +124,7 @@ async function webviewBack(name, page, marker) {
   responding(name);
 }
 
-const TAB_MARK = { Overview: 'Total balance', Send: 'Review send', Receive: 'Your transparent address', History: 'History', 'Import key': 'WIF' };
+const TAB_MARK = { Overview: 'Total balance', Send: 'Review send', Receive: 'Your shielded address', History: 'History', 'Import key': 'WIF' };
 
 // Receive shows both addresses (and QRs) at once, from local keys.
 async function checkReceive(when) {

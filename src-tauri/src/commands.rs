@@ -59,6 +59,9 @@ pub struct View {
     pub history: Vec<HistoryEntry>,
     pub t_address: String,
     pub z_address: String,
+    /// Payments are shielded-only now (library API v3.2): transparent addresses only
+    /// receive mined coins.
+    pub shielded_only: bool,
     pub sync: WalletSyncState,
     pub node: NodeState,
 }
@@ -144,6 +147,7 @@ pub(crate) fn fill_view(v: &mut View, w: &Wallet) {
         v.z_address = z.address;
     }
     v.sync = w.sync_state();
+    v.shielded_only = w.shielded_only();
 }
 
 /// For locks that are only ever held for a moment.
@@ -645,6 +649,9 @@ pub struct Overview {
     shielded_note: String,
     /// Transparent funds a Shield action would move.
     shieldable: bool,
+    /// Payments are shielded-only: the transparent balance is shown as "to shield", the
+    /// receive screen leads with the Sapling address and the send form takes Sapling only.
+    shielded_only: bool,
     network: Option<zecnero_wallet::Network>,
     activity: Vec<Row>,
     sync: SyncView,
@@ -756,6 +763,7 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             shielded: zmr(b.shielded_spendable),
             shielded_note: if b.shielded_pending > 0 { format!("{} pending", zmr(b.shielded_pending)) } else { String::new() },
             shieldable: b.spendable > 0 || b.coinbase_shield_only > 0,
+            shielded_only: v.shielded_only,
             network: v.network,
             activity: v.history.iter().take(RECENT).map(row).collect(),
             sync,
@@ -770,6 +778,7 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             shielded: dash(),
             shielded_note: String::new(),
             shieldable: false,
+            shielded_only: v.shielded_only,
             network: v.network,
             activity: v.history.iter().take(RECENT).map(row).collect(),
             sync,
@@ -1021,7 +1030,9 @@ pub async fn import_sweep_preview(app: State<'_, AppState>, from: String) -> Res
         refuse_during_setup(app)?;
         app.worker.fresh_round(ROUND_WAIT);
         let pv = with_wallet_act(app, "import sweep", |w| {
-            let to = w.receive_address()?.address;
+            // Shielded-only payments: a sweep may not pay a transparent address, so it goes
+            // to this wallet's Sapling address instead (library API v3.2).
+            let to = if w.shielded_only() { w.sapling_address()?.address } else { w.receive_address()?.address };
             w.preview_sweep_from(&from, &to)
         })?;
         log_preview("import sweep", &pv);

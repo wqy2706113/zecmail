@@ -4,6 +4,9 @@
   // The overview is read from a snapshot the sync worker keeps, so polling
   // is cheap and never waits for the node or the wallet.
   var POLL_MS = 2000;
+  // Transparent addresses (Testnet/Regtest nm/n2, Mainnet N1/N3).
+  var T_ADDR = /^(nm|n2|N1|N3)[1-9A-HJ-NP-Za-km-z]{30,}$/;
+  var T_REFUSED = 'Payments are shielded: pay a Sapling address. Transparent addresses only receive mined coins.';
 
   function when(r) {
     if (r.height == null) return 'Unconfirmed';
@@ -96,7 +99,7 @@
       var self = this;
       if (fresh === 'z') {
         self.setState({ busy: true });
-        api('receive_new_shielded_address').then(function (r) { self.setState({ busy: false, sapling: r, saplingErr: '' }); },
+        api('receive_new_shielded_address').then(function (r) { self.setState({ busy: false, sapling: r, saplingErr: '', zcopied: false }); },
           function (e) { self.setState({ busy: false, saplingErr: e.message }); });
         return;
       }
@@ -123,6 +126,8 @@
       var memo = document.getElementById('memo').value;
       var fromShielded = this.state.source === 'shielded';
       if (!to) { self.setState({ sendErr: 'Enter an address to send to.' }); return; }
+      // The wallet library refuses these too; saying so here spares a round trip.
+      if (this.state.ov && this.state.ov.shieldedOnly && T_ADDR.test(to)) { self.setState({ sendErr: T_REFUSED }); return; }
       if (!max && !amt) { self.setState({ sendErr: 'Enter an amount.' }); return; }
       self.setState({ busy: true, sendErr: '', formTo: to, formAmt: max ? '' : amt });
       // Memo and pool rules are checked by the wallet library.
@@ -177,6 +182,7 @@
         shieldedValue: ov ? ov.shielded : '—',
         shieldedNote: ov ? ov.shieldedNote : '',
         transparentValue: ov ? ov.transparent : '—',
+        transparentTitle: ov && ov.shieldedOnly ? 'Transparent, to shield' : 'Transparent',
         noShield: !ov || !ov.shieldable || !!st.busy,
         shieldIt: function () { self.shield(); },
         subBalances: ov ? ov.sub : [],
@@ -188,7 +194,7 @@
 
         isSendForm: s === 'send',
         formTo: st.formTo || '', formAmt: st.formAmt || '',
-        toPlaceholder: 'Transparent or Sapling address',
+        toPlaceholder: ov && ov.shieldedOnly ? 'Sapling address' : 'Transparent or Sapling address',
         sources: [['transparent', 'Transparent'], ['shielded', 'Shielded']].map(function (o) {
           var on = (st.source || 'transparent') === o[0];
           return { id: 'src-' + o[0], label: o[1], on: on ? 'true' : 'false', bg: on ? ACCENT : 'transparent', fg: on ? '#1A1A1A' : '#D9D9D9',
@@ -200,7 +206,9 @@
         privFill: st.source === 'shielded' ? ACCENT : 'transparent',
         privText: st.source === 'shielded'
           ? 'Paying from your Sapling balance hides the sender and amount. To a Sapling address the receiver is hidden too; to a transparent address the receiver and amount are public. Signing builds a proof and can take a while the first time.'
-          : 'Paying from your transparent balance: the sender and amount are public on chain. Sending to a Sapling address hides the receiver.',
+          : (ov && ov.shieldedOnly
+            ? 'Paying from your transparent balance into a Sapling address: the sender and amount are public on chain, the receiver is hidden. The change goes to your shielded balance.'
+            : 'Paying from your transparent balance: the sender and amount are public on chain. Sending to a Sapling address hides the receiver.'),
         sendErr: st.sendErr || '', busy: !!st.busy,
         review: function () { self.preview(false); },
         sendMax: function () { self.preview(true); },
@@ -260,6 +268,16 @@
         zqrSize: st.sapling ? st.sapling.size : 1,
         zqr: zqr,
         newZAddr: function () { self.loadAddress('z'); },
+        noZAddr: !st.sapling,
+        copyZLabel: st.zcopied ? 'Copied' : 'Copy address',
+        copyZAddr: function () {
+          navigator.clipboard.writeText(st.sapling.addr).then(function () { self.setState({ zcopied: true }); },
+            function () { self.setState({ saplingErr: 'Could not reach the clipboard. Select the address and copy it.' }); });
+        },
+        tLabel: ov && ov.shieldedOnly ? 'Your mining address (transparent)' : 'Your transparent address',
+        tNote: ov && ov.shieldedOnly
+          ? 'Only for mined coins: payments to transparent addresses are not allowed on this network. Shield mined coins (Overview, Shield it) before spending them.'
+          : 'Everything sent to a transparent address is public on chain: amount, sender and this address.',
         saplingErr: st.saplingErr || '',
 
         lockLabel: st.locking ? 'Locking\u2026' : 'Lock wallet',
