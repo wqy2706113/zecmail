@@ -124,14 +124,14 @@ async function webviewBack(name, page, marker) {
   responding(name);
 }
 
-const TAB_MARK = { Overview: 'Total balance', Send: 'Review send', Receive: 'Your shielded address', History: 'History', 'Import key': 'WIF' };
+const TAB_MARK = { Overview: 'Total balance', Send: 'Review send', Receive: 'Your unified address', History: 'History', 'Import key': 'WIF' };
 
 // Receive shows both addresses (and QRs) at once, from local keys.
 async function checkReceive(when) {
   const t0 = Date.now();
   while (Date.now() - t0 < 2000) {
-    const r = await js(`const t=[...document.querySelectorAll('div')].find(d=>/^n[m2][1-9A-HJ-NP-Za-km-z]{30,}$/.test(d.textContent.trim())); const z=document.getElementById('sapling-addr'); const q=document.querySelectorAll('svg rect').length; return {t: t?t.textContent.trim():'', z: z?z.textContent.trim():'', rects: q}`);
-    if (r && r.t && r.z && r.rects > 100) { console.log(`ok   receive ${when}: ${r.t.slice(0, 8)}… and ${r.z.slice(0, 16)}…, QR drawn (${Date.now() - t0} ms)`); return; }
+    const r = await js(`const t=[...document.querySelectorAll('div')].find(d=>/^n[m2][1-9A-HJ-NP-Za-km-z]{30,}$/.test(d.textContent.trim())); const z=document.getElementById('sapling-addr'); const u=document.getElementById('unified-addr'); const q=document.querySelectorAll('svg rect').length; return {t: t?t.textContent.trim():'', z: z?z.textContent.trim():'', u: u?u.textContent.trim():'', rects: q}`);
+    if (r && r.t && r.z && /^nu(test|regtest)?1/.test(r.u) && r.rects > 100) { console.log(`ok   receive ${when}: ${r.u.slice(0, 14)}…, ${r.t.slice(0, 8)}… and ${r.z.slice(0, 16)}…, QR drawn (${Date.now() - t0} ms)`); return; }
     await sleep(100);
   }
   problems.push(`receive ${when}: addresses or QR missing after 2 s`);

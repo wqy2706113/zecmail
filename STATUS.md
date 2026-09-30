@@ -1,9 +1,9 @@
 # zecnero-wallet-gui status
 
-Tauri 2 desktop wallet, Windows first. Testnet beta: transparent and
-Sapling; Orchard is not supported yet. Every key, address, amount, fee,
+Tauri 2 desktop wallet, Windows first. Testnet beta: transparent, Sapling
+and Orchard (unified addresses). Every key, address, amount, fee,
 coin-selection, proving and signing operation is a call into
-`zecnero-wallet` (../zecnero-wallet, branch `main`, API.md v3.0). This
+`zecnero-wallet` (../zecnero-wallet, API.md v4.0). This
 crate holds no wallet logic.
 
 ## 0.2.2 (NU1 release, not yet built or uploaded)

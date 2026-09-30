@@ -14,8 +14,8 @@ The overview at the default 1280x800 window size, captured from the 0.2.1 releas
 
 | | |
 |---|---|
-| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, transparent and Sapling receive addresses with QR codes, sends with memos, shielding mined coins, importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. New wallets use the public node at node.zecnero.org, so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
-| **Not yet** | Orchard and unified addresses. Mainnet: not launched. No installer and no code signing yet, so Windows SmartScreen warns on first start. |
+| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, a unified (Orchard) receive address plus Sapling and transparent ones with QR codes, sends to unified and Sapling addresses with memos, shielding mined coins into Orchard, importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. New wallets use the public node at node.zecnero.org, so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
+| **Not yet** | Mainnet: not launched. No installer and no code signing yet, so Windows SmartScreen warns on first start. |
 | **Network** | Testnet only (Regtest for local testing). Testnet coins have no value. |
 
 All wallet logic (keys, addresses, fees, coin selection, proving, signing) lives in the library. This repository holds the screens and a thin command layer.
@@ -47,7 +47,7 @@ Extract the whole zip into one folder and run `zecnero-wallet-gui.exe` from ther
 
 1. **Start the wallet.** It uses the public node unless you choose otherwise under **Node settings**.
 2. **Create a new wallet.** Choose a passphrase of at least 10 characters. Write down the 24 words; the next screen asks for three of them before the wallet opens.
-3. **Receive.** Open Receive and copy your shielded (`ntestsapling1…`) address, or show its QR code. The addresses show at once; the status at the bottom left says whether the wallet is still scanning.
+3. **Receive.** Open Receive and copy your unified (`nutest1…`) address, or show its QR code. Your Sapling (`ntestsapling1…`) address is below it, for senders whose wallet does not support unified addresses. The addresses show at once; the status at the bottom left says whether the wallet is still scanning.
 4. **Get coins.** Paste the address into the faucet at [faucet.zecnero.org](https://faucet.zecnero.org) (it asks you to pass a captcha first), mine some coins with the [mining guide](https://zecnero.org/mine) and import the key, or ask someone on Testnet to send you some. After one confirmation the payment shows in the overview under shielded, with its memo in the history.
 
 ### Node settings
@@ -91,7 +91,7 @@ Check that the vendored `zcash_protocol` is the one linked: `cargo tree --target
 
 ## How it works
 
-Every key, address, fee and signing operation is a call into the zecnero-wallet library. The library's README covers the parts the two share: [how it reaches a node](https://gitlab.com/zecnero/zecnero-wallet#how-it-works), key derivation (BIP-44 `m/44'/coin'/…` and ZIP-32 `m_Sapling/32'/coin'/0'`, coin type 1 on Testnet and 8733 on Mainnet), and where the Sapling parameters come from.
+Every key, address, fee and signing operation is a call into the zecnero-wallet library. The library's README covers the parts the two share: [how it reaches a node](https://gitlab.com/zecnero/zecnero-wallet#how-it-works), key derivation (BIP-44 `m/44'/coin'/…` and ZIP-32 `m_Sapling/32'/coin'/0'` and `m_Orchard/32'/coin'/0'`, coin type 1 on Testnet and 8733 on Mainnet), and where the Sapling parameters come from.
 
 The screens are plain HTML, CSS and JavaScript under `ui/`, served from inside the exe under a strict Content Security Policy: no remote scripts, styles, fonts, images or connections. The Rust side is in `src-tauri/src/`: `commands.rs` holds the Tauri commands, `worker.rs` the background sync, `status.rs` the status line, `onboarding.rs` the backup check, `qr.rs` the QR codes and `settings.rs` the node settings. Every command runs off the window's thread, and none waits on the network or, for longer than a few seconds, on the wallet: the sync worker does all network work without holding the wallet, and pages read a snapshot it keeps up to date.
 

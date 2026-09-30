@@ -59,6 +59,9 @@ pub struct View {
     pub history: Vec<HistoryEntry>,
     pub t_address: String,
     pub z_address: String,
+    /// The unified address (Orchard + Sapling + transparent receivers), the default
+    /// receive address (library API v4).
+    pub u_address: String,
     /// Payments are shielded-only now (library API v3.2): transparent addresses only
     /// receive mined coins.
     pub shielded_only: bool,
@@ -145,6 +148,9 @@ pub(crate) fn fill_view(v: &mut View, w: &Wallet) {
     if let Ok((t, z)) = w.current_addresses() {
         v.t_address = t.address;
         v.z_address = z.address;
+    }
+    if let Ok(u) = w.unified_address() {
+        v.u_address = u.address;
     }
     v.sync = w.sync_state();
     v.shielded_only = w.shielded_only();
@@ -647,6 +653,11 @@ pub struct Overview {
     shielded: String,
     /// Shielded change of our own unconfirmed sends, if any.
     shielded_note: String,
+    /// Orchard spendable, and its pending change (library API v4).
+    orchard: String,
+    orchard_note: String,
+    /// Sapling plus Orchard spendable: what "Pay from: Shielded" can spend.
+    shielded_total: String,
     /// Transparent funds a Shield action would move.
     shieldable: bool,
     /// Payments are shielded-only: the transparent balance is shown as "to shield", the
@@ -691,6 +702,8 @@ fn row(h: &HistoryEntry) -> Row {
         label,
         tag: if h.height.is_none() {
             "Pending".into()
+        } else if h.orchard && !h.is_coinbase {
+            "Orchard".into()
         } else if h.shielded && !h.is_coinbase {
             // Partly shielded reads as shielded (IMPLEMENTATION.md).
             "Shielded".into()
@@ -706,7 +719,11 @@ fn row(h: &HistoryEntry) -> Row {
 }
 
 fn transparent_total(b: &Balance) -> u64 {
-    b.total.saturating_sub(b.shielded_spendable).saturating_sub(b.shielded_pending)
+    b.total
+        .saturating_sub(b.shielded_spendable)
+        .saturating_sub(b.shielded_pending)
+        .saturating_sub(b.orchard_spendable)
+        .saturating_sub(b.orchard_pending)
 }
 
 fn sub_balances(b: &Balance) -> Vec<SubBalance> {
@@ -762,6 +779,9 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             sub: sub_balances(b),
             shielded: zmr(b.shielded_spendable),
             shielded_note: if b.shielded_pending > 0 { format!("{} pending", zmr(b.shielded_pending)) } else { String::new() },
+            orchard: zmr(b.orchard_spendable),
+            orchard_note: if b.orchard_pending > 0 { format!("{} pending", zmr(b.orchard_pending)) } else { String::new() },
+            shielded_total: zmr(b.shielded_spendable + b.orchard_spendable),
             shieldable: b.spendable > 0 || b.coinbase_shield_only > 0,
             shielded_only: v.shielded_only,
             network: v.network,
@@ -777,6 +797,9 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             sub: Vec::new(),
             shielded: dash(),
             shielded_note: String::new(),
+            orchard: dash(),
+            orchard_note: String::new(),
+            shielded_total: dash(),
             shieldable: false,
             shielded_only: v.shielded_only,
             network: v.network,
@@ -881,6 +904,10 @@ pub struct PreviewView {
     kind: String,
     memo: String,
     notes: String,
+    /// Of `notes`, Orchard notes; and where the shielded amount or change goes ("sapling" |
+    /// "orchard" | "").
+    orchard_notes: String,
+    own_pool: String,
 }
 
 #[tauri::command]
@@ -937,6 +964,8 @@ fn preview_view(pv: &SendPreview) -> Result<PreviewView, String> {
         kind: pv.kind.clone(),
         memo: pv.memo.clone().unwrap_or_default(),
         notes: pv.notes.to_string(),
+        orchard_notes: pv.orchard_notes.to_string(),
+        own_pool: pv.own_pool.clone(),
     })
 }
 
@@ -1091,14 +1120,44 @@ pub async fn receive_new_shielded_address(app: State<'_, AppState>) -> Result<Re
     .await
 }
 
+/// The unified address (the default receive address), from local keys.
+#[tauri::command]
+pub async fn receive_unified_address(app: State<'_, AppState>) -> Result<Receive, String> {
+    refuse_during_setup(&app)?;
+    let a = lock(&app.view).u_address.clone();
+    if a.is_empty() {
+        return Err("The wallet is locked.".into());
+    }
+    receive_view(a)
+}
+
+/// Fresh shielded receivers: a new unified address and, with it, a new Sapling address.
+#[tauri::command]
+pub async fn receive_new_unified_address(app: State<'_, AppState>) -> Result<Receive, String> {
+    blocking(&app, |app| {
+        refuse_during_setup(app)?;
+        let (u, z) = with_wallet(app, |w| {
+            let u = w.new_unified_address()?.address;
+            Ok((u, w.sapling_address()?.address))
+        })?;
+        let mut v = lock(&app.view);
+        v.u_address = u.clone();
+        v.z_address = z;
+        drop(v);
+        receive_view(u)
+    })
+    .await
+}
+
 /// Previews shielding mature coinbase and spendable transparent coins into
-/// this wallet's Sapling address. Confirmed through `send_confirm`.
+/// this wallet's Orchard address (the pool of its unified address).
+/// Confirmed through `send_confirm`.
 #[tauri::command]
 pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, String> {
     blocking(&app, |app| {
         refuse_during_setup(app)?;
         app.worker.fresh_round(ROUND_WAIT);
-        let pv = with_wallet_act(app, "shield", |w| w.preview_shield())?;
+        let pv = with_wallet_act(app, "shield", |w| w.preview_shield_to(zecnero_wallet::Pool::Orchard))?;
         log_preview("shield", &pv);
         keep_preview(app, pv)
     })
@@ -1231,6 +1290,12 @@ mod tests {
     fn transparent_part_excludes_shielded() {
         let b = Balance { spendable: 5, immature: 7, shielded_spendable: 100, shielded_pending: 10, total: 122, ..Default::default() };
         assert_eq!(transparent_total(&b), 12);
+    }
+
+    #[test]
+    fn transparent_part_excludes_orchard() {
+        let b = Balance { spendable: 5, orchard_spendable: 300, orchard_pending: 20, shielded_spendable: 1, total: 326, ..Default::default() };
+        assert_eq!(transparent_total(&b), 5);
     }
 
     #[test]

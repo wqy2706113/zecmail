@@ -106,6 +106,8 @@ fn run() -> tauri::Result<()> {
             commands::receive_new_shielded_address,
             commands::wallet_rescan,
             commands::receive_shielded_address,
+            commands::receive_unified_address,
+            commands::receive_new_unified_address,
             commands::shield_preview,
         ])
         .run(tauri::generate_context!())
