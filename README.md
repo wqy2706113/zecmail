@@ -14,7 +14,7 @@ The overview at the default 1280x800 window size, captured from the 0.2.1 releas
 
 | | |
 |---|---|
-| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, a unified (Orchard) receive address plus Sapling and transparent ones with QR codes, sends to unified and Sapling addresses with memos, shielding mined coins into Orchard, importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. New wallets use the public node at node.zecnero.org, so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
+| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, a unified (Orchard) receive address plus Sapling and transparent ones with QR codes, sends to unified and Sapling addresses with memos, shielding mined coins into Orchard (into Sapling until the network upgrade NU1, where Orchard starts; before it a unified address is paid through its Sapling receiver), importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. New wallets use the public node at node.zecnero.org, so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
 | **Not yet** | Mainnet: not launched. No installer and no code signing yet, so Windows SmartScreen warns on first start. |
 | **Network** | Testnet only (Regtest for local testing). Testnet coins have no value. |
 

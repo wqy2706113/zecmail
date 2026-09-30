@@ -227,7 +227,11 @@
         confirmLead: kind === 'sweep'
           ? 'This moves only the imported key\u2019s spendable coins to your own address below, which your recovery phrase backs up. Mined coins that must be shielded first are not included; use Shield for those.'
           : kind === 'ishield' ? 'This moves only the imported key\u2019s coins, mined ones included, into your own shielded (Sapling) address below. Signing builds a zero-knowledge proof; the first time, the wallet may download and check the Sapling parameters (about 50 MB).'
-          : (kind === 'shield' ? 'This moves your mature mined coins and spendable transparent coins into your own shielded (Orchard) address below. Signing builds a zero-knowledge proof, which can take a while.' : ''),
+          : (kind === 'shield'
+            ? (st.preview && st.preview.own_pool === 'sapling'
+              ? 'This moves your mature mined coins and spendable transparent coins into your own shielded (Sapling) address below: Orchard starts at the network upgrade NU1, and until then the wallet shields into Sapling. Signing builds a zero-knowledge proof, which can take a while.'
+              : 'This moves your mature mined coins and spendable transparent coins into your own shielded (Orchard) address below. Signing builds a zero-knowledge proof, which can take a while.')
+            : ''),
         importedAddr: fromImport ? (st.imported || '') : '',
         toLabel: kind === 'send' ? 'TO' : 'TO YOUR ADDRESS',
         confirmBtn: kind === 'send' ? 'Confirm and send' : (kind === 'sweep' ? 'Confirm and sweep' : 'Confirm and shield'),
