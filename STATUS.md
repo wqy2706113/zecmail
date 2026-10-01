@@ -6,7 +6,7 @@ coin-selection, proving and signing operation is a call into
 `zecnero-wallet` (../zecnero-wallet, branch `main`, API.md v3.0). This
 crate holds no wallet logic.
 
-## 0.2.2 (NU1 release, October 3, 2026)
+## 0.2.2 (NU1 release, October 6, 2026)
 
 The shielded-only / NU1 GUI is 0.2.2, built on zecnero-wallet 0.2.2 (0.2.1 fails at NU1). The
 Orchard GUI (ws-b/orchard-gui) is 0.3.0. Files: https://downloads.zecnero.org/wallet-v0.2.2/
