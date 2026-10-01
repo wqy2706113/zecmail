@@ -6,12 +6,12 @@ coin-selection, proving and signing operation is a call into
 `zecnero-wallet` (../zecnero-wallet, API.md v4.0). This
 crate holds no wallet logic.
 
-## 0.3.0 (Orchard, released after NU1; not yet built or uploaded)
+## 0.3.0 (Orchard, released after NU1)
 
 Needs zecnero-wallet 0.3.0 (nu1/orchard-lib, API.md v4.0). Before NU1 the library shields to
 Sapling even when asked for Orchard; the shield confirmation says which pool from the preview's
-`own_pool`. Release after the Testnet NU1 activation; download links stay at 0.2.2
-until the 0.3.0 files are uploaded.
+`own_pool`. Released after the Testnet NU1 activation. Files: https://downloads.zecnero.org/wallet-v0.3.0/
+(the README badge and download links name 0.3.0).
 
 ## 0.2.2 (NU1 release, October 3, 2026)
 

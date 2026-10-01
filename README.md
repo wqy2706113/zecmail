@@ -5,7 +5,7 @@ Windows desktop wallet for Zecnero (ZMR). A Tauri app on top of the [zecnero-wal
 Every Zecnero payment is shielded. Transparent outputs exist only in mining rewards, which must be shielded before they can be spent. Mainnet enforces this from block 1. The testnet enforces it from its network upgrade (NU1).
 
 [![License: MIT OR Apache-2.0](docs/badges/license.svg)](#license)
-[![Release 0.2.2](docs/badges/release.svg)](https://zecnero.org/wallets)
+[![Release 0.3.0](docs/badges/release.svg)](https://zecnero.org/wallets)
 [![Status: testnet beta](docs/badges/testnet-beta.svg)](#status)
 
 ![The overview screen: total balance, transparent and shielded amounts, recent activity](docs/screenshot-overview.png)
@@ -24,19 +24,19 @@ All wallet logic (keys, addresses, fees, coin selection, proving, signing) lives
 
 ## Download
 
-Get `zecnero-wallet-gui-0.2.2-win64.zip` with `SHA256SUMS` and `SHA256SUMS.asc` from <https://downloads.zecnero.org/wallet-v0.2.2/>, or from [zecnero.org/wallets](https://zecnero.org/wallets). Verify before you unzip. The release key fingerprint is `FFFC 8AC0 2BF7 B4B4 50B4 3B1F 6532 09A3 44E7 5767`.
+Get `zecnero-wallet-gui-0.3.0-win64.zip` with `SHA256SUMS` and `SHA256SUMS.asc` from <https://downloads.zecnero.org/wallet-v0.3.0/>, or from [zecnero.org/wallets](https://zecnero.org/wallets). Verify before you unzip. The release key fingerprint is `FFFC 8AC0 2BF7 B4B4 50B4 3B1F 6532 09A3 44E7 5767`.
 
 Windows (PowerShell, with [Gpg4win](https://www.gpg4win.org/) installed):
 
 ```powershell
-$base = "https://downloads.zecnero.org/wallet-v0.2.2"
-foreach ($f in "zecnero-wallet-gui-0.2.2-win64.zip", "SHA256SUMS", "SHA256SUMS.asc") { curl.exe -fLO "$base/$f" }
+$base = "https://downloads.zecnero.org/wallet-v0.3.0"
+foreach ($f in "zecnero-wallet-gui-0.3.0-win64.zip", "SHA256SUMS", "SHA256SUMS.asc") { curl.exe -fLO "$base/$f" }
 curl.exe -fLO https://zecnero.org/zecnero.asc
 $gpg = "C:\Program Files\GnuPG\bin\gpg.exe"
 & $gpg --import zecnero.asc
 & $gpg --fingerprint 653209A344E75767
 & $gpg --verify SHA256SUMS.asc SHA256SUMS
-$f = "zecnero-wallet-gui-0.2.2-win64.zip"
+$f = "zecnero-wallet-gui-0.3.0-win64.zip"
 $expected = (Select-String -Path SHA256SUMS -Pattern " $f$").Line.Split(" ")[0]
 if ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -eq $expected) { "OK  $f" } else { "MISMATCH  $f" }
 ```
