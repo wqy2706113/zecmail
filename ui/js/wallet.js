@@ -205,7 +205,9 @@
         privColor: st.source === 'shielded' ? ACCENT : '#A6A6A6',
         privFill: st.source === 'shielded' ? ACCENT : 'transparent',
         privText: st.source === 'shielded'
-          ? 'Paying from your Sapling balance hides the sender and amount. To a Sapling address the receiver is hidden too; to a transparent address the receiver and amount are public. Signing builds a proof and can take a while the first time.'
+          ? (ov && ov.shieldedOnly
+            ? 'Paying from your Sapling balance to a Sapling address hides the sender, the receiver and the amount. Signing builds a proof and can take a while the first time.'
+            : 'Paying from your Sapling balance hides the sender and amount. To a Sapling address the receiver is hidden too; to a transparent address the receiver and amount are public. Signing builds a proof and can take a while the first time.')
           : (ov && ov.shieldedOnly
             ? 'Paying from your transparent balance into a Sapling address: the sender and amount are public on chain, the receiver is hidden. The change goes to your shielded balance.'
             : 'Paying from your transparent balance: the sender and amount are public on chain. Sending to a Sapling address hides the receiver.'),
