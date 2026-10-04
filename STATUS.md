@@ -13,7 +13,7 @@ Sapling even when asked for Orchard; the shield confirmation says which pool fro
 `own_pool`. Released after the Testnet NU1 activation. Files: https://downloads.zecnero.org/wallet-v0.3.0/
 (the README badge and download links name 0.3.0).
 
-## 0.2.2 (NU1 release, October 6, 2026)
+## 0.2.2 (NU1 release, October 5, 2026)
 
 The shielded-only / NU1 GUI is 0.2.2, built on zecnero-wallet 0.2.2 (0.2.1 fails at NU1). The
 Orchard GUI (ws-b/orchard-gui) is 0.3.0. Files: https://downloads.zecnero.org/wallet-v0.2.2/
