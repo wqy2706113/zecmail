@@ -6158,7 +6158,7 @@ dependencies = [
 
 [[package]]
 name = "zecnero-wallet"
-version = "0.3.0"
+version = "0.3.0-beta"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -6199,7 +6199,7 @@ dependencies = [
 
 [[package]]
 name = "zecnero-wallet-gui"
-version = "0.3.0"
+version = "0.3.0-beta"
 dependencies = [
  "dirs 5.0.1",
  "qrcode",
