@@ -2,8 +2,10 @@
 
 Windows desktop wallet for Zecnero (ZMR). A Tauri app on top of the [zecnero-wallet](https://gitlab.com/zecnero/zecnero-wallet) library. It reaches the network through the public node, your own zecnerod, or a node URL you choose; keys, the scan for your coins and signing stay on your computer.
 
+Every Zecnero payment is shielded. Transparent outputs exist only in mining rewards, which must be shielded before they can be spent. Mainnet enforces this from block 1. The testnet enforces it from its network upgrade (NU1).
+
 [![License: MIT OR Apache-2.0](docs/badges/license.svg)](#license)
-[![Release 0.2.1](docs/badges/release.svg)](https://zecnero.org/wallets)
+[![Release 0.2.2](docs/badges/release.svg)](https://zecnero.org/wallets)
 [![Status: testnet beta](docs/badges/testnet-beta.svg)](#status)
 
 ![The overview screen: total balance, transparent and shielded amounts, recent activity](docs/screenshot-overview.png)
@@ -14,32 +16,36 @@ The overview at the default 1280x800 window size, captured from the 0.2.1 releas
 
 | | |
 |---|---|
-| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, transparent and Sapling receive addresses with QR codes, sends with memos, shielding mined coins, importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. New wallets use the public node at node.zecnero.org, so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
-| **Not yet** | Orchard and unified addresses. Mainnet: not launched. No installer and no code signing yet, so Windows SmartScreen warns on first start. |
+| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, a unified (Orchard) receive address plus Sapling and transparent ones with QR codes, sends to unified and Sapling addresses with memos, shielding mined coins into Orchard (into Sapling until the network upgrade NU1, where Orchard starts; before it a unified address is paid through its Sapling receiver), importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. New wallets use the public node at node.zecnero.org, so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
+| **Not yet** | Mainnet: not launched. No installer and no code signing yet, so Windows SmartScreen warns on first start. |
 | **Network** | Testnet only (Regtest for local testing). Testnet coins have no value. |
 
 All wallet logic (keys, addresses, fees, coin selection, proving, signing) lives in the library. This repository holds the screens and a thin command layer.
 
 ## Download
 
-Get `zecnero-wallet-gui-0.2.1-win64.zip` with `SHA256SUMS` and `SHA256SUMS.asc` from <https://downloads.zecnero.org/wallet-v0.2.1/>, or from [zecnero.org/wallets](https://zecnero.org/wallets). Verify before you unzip. The release key fingerprint is `FFFC 8AC0 2BF7 B4B4 50B4 3B1F 6532 09A3 44E7 5767`.
+Get `zecnero-wallet-gui-0.2.2-win64.zip` (0.2.2, the recommended release) with `SHA256SUMS` and `SHA256SUMS.asc` from <https://downloads.zecnero.org/wallet-v0.2.2/>, or from [zecnero.org/wallets](https://zecnero.org/wallets). Verify before you unzip. The release key fingerprint is `FFFC 8AC0 2BF7 B4B4 50B4 3B1F 6532 09A3 44E7 5767`.
 
 Windows (PowerShell, with [Gpg4win](https://www.gpg4win.org/) installed):
 
 ```powershell
-$base = "https://downloads.zecnero.org/wallet-v0.2.1"
-foreach ($f in "zecnero-wallet-gui-0.2.1-win64.zip", "SHA256SUMS", "SHA256SUMS.asc") { curl.exe -fLO "$base/$f" }
+$base = "https://downloads.zecnero.org/wallet-v0.2.2"
+foreach ($f in "zecnero-wallet-gui-0.2.2-win64.zip", "SHA256SUMS", "SHA256SUMS.asc") { curl.exe -fLO "$base/$f" }
 curl.exe -fLO https://zecnero.org/zecnero.asc
 $gpg = "C:\Program Files\GnuPG\bin\gpg.exe"
 & $gpg --import zecnero.asc
 & $gpg --fingerprint 653209A344E75767
 & $gpg --verify SHA256SUMS.asc SHA256SUMS
-$f = "zecnero-wallet-gui-0.2.1-win64.zip"
+$f = "zecnero-wallet-gui-0.2.2-win64.zip"
 $expected = (Select-String -Path SHA256SUMS -Pattern " $f$").Line.Split(" ")[0]
 if ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -eq $expected) { "OK  $f" } else { "MISMATCH  $f" }
 ```
 
 Compare the fingerprint by eye; gpg says "Good signature" for any key you have imported. The Linux and WSL commands are in the [zecnero-wallet README](https://gitlab.com/zecnero/zecnero-wallet#download).
+
+**0.3.0-beta (Orchard).** A beta of 0.3.0, `zecnero-wallet-gui-0.3.0-beta-win64.zip`, is at <https://downloads.zecnero.org/wallet-v0.3.0-beta/>; verify it the same way, with `wallet-v0.3.0-beta` and that file name in the commands above. It adds the unified (Orchard) receive address and Orchard balances. Orchard starts at NU1 (Testnet block 16,529); before that the beta shields to Sapling. 0.2.2 stays the recommended release.
+
+The beta changes the wallet file to format 2, which 0.2.2 cannot open. The first time it opens your wallet, it copies `%APPDATA%\zecnero-wallet\testnet.wallet` unchanged to `testnet.wallet.v1.bak` in the same folder (unless that file already exists), rewrites `testnet.wallet` in format 2 and scans the shielded pools again from the wallet's birthday. To keep a 0.2.2 copy of your own, close the wallet and copy `testnet.wallet` somewhere else before you start the beta. To go back to 0.2.2, close the wallet and copy `testnet.wallet.v1.bak` (or your copy) over `testnet.wallet`.
 
 Extract the whole zip into one folder and run `zecnero-wallet-gui.exe` from there. It needs `WebView2Loader.dll` beside it. The two `.params` files are the Sapling parameters; keep them there too, or the wallet downloads them the first time you shield or send from shielded funds. The app uses the Microsoft Edge WebView2 Runtime, which Windows 11 and current Windows 10 already have. If it is missing, the app says so and how to install it. If the app fails to start, the reason is in the log file listed under [How it works](#how-it-works).
 
@@ -47,7 +53,7 @@ Extract the whole zip into one folder and run `zecnero-wallet-gui.exe` from ther
 
 1. **Start the wallet.** It uses the public node unless you choose otherwise under **Node settings**.
 2. **Create a new wallet.** Choose a passphrase of at least 10 characters. Write down the 24 words; the next screen asks for three of them before the wallet opens.
-3. **Receive.** Open Receive and copy your shielded (`ntestsapling1…`) address, or show its QR code. The addresses show at once; the status at the bottom left says whether the wallet is still scanning.
+3. **Receive.** Open Receive and copy your unified (`nutest1…`) address, or show its QR code. Your Sapling (`ntestsapling1…`) address is below it, for senders whose wallet does not support unified addresses. The addresses show at once; the status at the bottom left says whether the wallet is still scanning.
 4. **Get coins.** Paste the address into the faucet at [faucet.zecnero.org](https://faucet.zecnero.org) (it asks you to pass a captcha first), mine some coins with the [mining guide](https://zecnero.org/mine) and import the key, or ask someone on Testnet to send you some. After one confirmation the payment shows in the overview under shielded, with its memo in the history.
 
 ### Node settings
@@ -91,7 +97,7 @@ Check that the vendored `zcash_protocol` is the one linked: `cargo tree --target
 
 ## How it works
 
-Every key, address, fee and signing operation is a call into the zecnero-wallet library. The library's README covers the parts the two share: [how it reaches a node](https://gitlab.com/zecnero/zecnero-wallet#how-it-works), key derivation (BIP-44 `m/44'/coin'/…` and ZIP-32 `m_Sapling/32'/coin'/0'`, coin type 1 on Testnet and 8733 on Mainnet), and where the Sapling parameters come from.
+Every key, address, fee and signing operation is a call into the zecnero-wallet library. The library's README covers the parts the two share: [how it reaches a node](https://gitlab.com/zecnero/zecnero-wallet#how-it-works), key derivation (BIP-44 `m/44'/coin'/…` and ZIP-32 `m_Sapling/32'/coin'/0'` and `m_Orchard/32'/coin'/0'`, coin type 1 on Testnet and 8733 on Mainnet), and where the Sapling parameters come from.
 
 The screens are plain HTML, CSS and JavaScript under `ui/`, served from inside the exe under a strict Content Security Policy: no remote scripts, styles, fonts, images or connections. The Rust side is in `src-tauri/src/`: `commands.rs` holds the Tauri commands, `worker.rs` the background sync, `status.rs` the status line, `onboarding.rs` the backup check, `qr.rs` the QR codes and `settings.rs` the node settings. Every command runs off the window's thread, and none waits on the network or, for longer than a few seconds, on the wallet: the sync worker does all network work without holding the wallet, and pages read a snapshot it keeps up to date.
 

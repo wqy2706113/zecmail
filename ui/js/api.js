@@ -36,5 +36,5 @@
       if (e.button === 3 || e.button === 4) e.preventDefault();
     }, true);
   });
-  window.BADGE = 'Testnet beta · Sapling, no Orchard yet';
+  window.BADGE = 'Testnet beta · Sapling and Orchard';
 })();

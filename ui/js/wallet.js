@@ -6,7 +6,7 @@
   var POLL_MS = 2000;
   // Transparent addresses (Testnet/Regtest nm/n2, Mainnet N1/N3).
   var T_ADDR = /^(nm|n2|N1|N3)[1-9A-HJ-NP-Za-km-z]{30,}$/;
-  var T_REFUSED = 'Payments are shielded: pay a Sapling address. Transparent addresses only receive mined coins.';
+  var T_REFUSED = 'Payments are shielded: pay a unified (nu…) or Sapling address. Transparent addresses only receive mined coins.';
 
   function when(r) {
     if (r.height == null) return 'Unconfirmed';
@@ -97,12 +97,17 @@
 
     loadAddress(fresh) {
       var self = this;
-      if (fresh === 'z') {
+      if (fresh === 'u') {
         self.setState({ busy: true });
-        api('receive_new_shielded_address').then(function (r) { self.setState({ busy: false, sapling: r, saplingErr: '', zcopied: false }); },
-          function (e) { self.setState({ busy: false, saplingErr: e.message }); });
+        api('receive_new_unified_address').then(function (r) {
+          self.setState({ busy: false, unified: r, unifiedErr: '', ucopied: false, zcopied: false });
+          api('receive_shielded_address').then(function (z) { self.setState({ sapling: z, saplingErr: '' }); },
+            function (e) { self.setState({ saplingErr: e.message }); });
+        }, function (e) { self.setState({ busy: false, unifiedErr: e.message }); });
         return;
       }
+      api('receive_unified_address').then(function (r) { self.setState({ unified: r, unifiedErr: '' }); },
+        function (e) { self.setState({ unified: null, unifiedErr: e.message }); });
       api('receive_shielded_address').then(function (r) { self.setState({ sapling: r, saplingErr: '' }); },
         function (e) { self.setState({ sapling: null, saplingErr: e.message }); });
       self.setState({ busy: true, recvErr: '', copied: false });
@@ -160,14 +165,15 @@
       var recv = st.recv;
       var qr = [];
       if (recv) for (var i = 0; i < recv.qr.length; i++) if (recv.qr.charCodeAt(i) === 49) qr.push({ x: i % recv.size, y: Math.floor(i / recv.size) });
+      var us = st.unified, uqr = [];
+      if (us) for (var k = 0; k < us.qr.length; k++) if (us.qr.charCodeAt(k) === 49) uqr.push({ x: k % us.size, y: Math.floor(k / us.size) });
       var zs = st.sapling, zqr = [];
       if (zs) for (var j = 0; j < zs.qr.length; j++) if (zs.qr.charCodeAt(j) === 49) zqr.push({ x: j % zs.size, y: Math.floor(j / zs.size) });
       var history = (st.history || []).map(styleRow);
       var sync = ov ? ov.sync : null;
       return {
         accent: ACCENT, tabs: tabs, title: titles[s], banner: st.actErr || st.ovErr || '', notice: st.notice || '',
-        // Accurate for the open wallet: Sapling works, Orchard is not supported yet.
-        badge: net === 'Regtest' ? 'Regtest · Sapling, no Orchard yet' : BADGE,
+        badge: net === 'Regtest' ? 'Regtest · Sapling and Orchard' : BADGE,
         rescan: function () { self.rescan(); },
         rescanBusy: !!st.rescanning,
         rescanLabel: st.rescanning ? 'Rescanning\u2026' : 'Rescan',
@@ -181,6 +187,9 @@
         spendableLine: ov ? ov.spendable + ' spendable now' : '',
         shieldedValue: ov ? ov.shielded : '—',
         shieldedNote: ov ? ov.shieldedNote : '',
+        shieldedTotal: ov ? ov.shieldedTotal : '—',
+        orchardValue: ov ? ov.orchard : '—',
+        orchardNote: ov ? ov.orchardNote : '',
         transparentValue: ov ? ov.transparent : '—',
         transparentTitle: ov && ov.shieldedOnly ? 'Transparent, to shield' : 'Transparent',
         noShield: !ov || !ov.shieldable || !!st.busy,
@@ -194,23 +203,21 @@
 
         isSendForm: s === 'send',
         formTo: st.formTo || '', formAmt: st.formAmt || '',
-        toPlaceholder: ov && ov.shieldedOnly ? 'Sapling address' : 'Transparent or Sapling address',
+        toPlaceholder: ov && ov.shieldedOnly ? 'Unified (nu…) or Sapling address' : 'Unified, Sapling or transparent address',
         sources: [['transparent', 'Transparent'], ['shielded', 'Shielded']].map(function (o) {
           var on = (st.source || 'transparent') === o[0];
           return { id: 'src-' + o[0], label: o[1], on: on ? 'true' : 'false', bg: on ? ACCENT : 'transparent', fg: on ? '#1A1A1A' : '#D9D9D9',
             pick: function () { self.setState({ source: o[0], sendErr: '' }); } };
         }),
-        available: !ov ? '' : (st.source === 'shielded' ? ov.shielded + ' shielded spendable' : ov.spendable + ' transparent spendable'),
+        available: !ov ? '' : (st.source === 'shielded' ? ov.shieldedTotal + ' shielded spendable (Sapling and Orchard)' : ov.spendable + ' transparent spendable'),
         privTitle: st.source === 'shielded' ? 'Shielded' : 'Transparent',
         privColor: st.source === 'shielded' ? ACCENT : '#A6A6A6',
         privFill: st.source === 'shielded' ? ACCENT : 'transparent',
         privText: st.source === 'shielded'
-          ? (ov && ov.shieldedOnly
-            ? 'Paying from your Sapling balance to a Sapling address hides the sender, the receiver and the amount. Signing builds a proof and can take a while the first time.'
-            : 'Paying from your Sapling balance hides the sender and amount. To a Sapling address the receiver is hidden too; to a transparent address the receiver and amount are public. Signing builds a proof and can take a while the first time.')
+          ? 'Paying from your shielded balance (Sapling and Orchard) hides the sender and amount. To a unified or Sapling address the receiver is hidden too. Signing builds a proof and can take a while the first time.'
           : (ov && ov.shieldedOnly
-            ? 'Paying from your transparent balance into a Sapling address: the sender and amount are public on chain, the receiver is hidden. The change goes to your shielded balance.'
-            : 'Paying from your transparent balance: the sender and amount are public on chain. Sending to a Sapling address hides the receiver.'),
+            ? 'Paying from your transparent balance into a unified or Sapling address: the sender and amount are public on chain, the receiver is hidden. The change goes to your shielded balance.'
+            : 'Paying from your transparent balance: the sender and amount are public on chain. Sending to a unified or Sapling address hides the receiver.'),
         sendErr: st.sendErr || '', busy: !!st.busy,
         review: function () { self.preview(false); },
         sendMax: function () { self.preview(true); },
@@ -220,7 +227,11 @@
         confirmLead: kind === 'sweep'
           ? 'This moves only the imported key\u2019s spendable coins to your own address below, which your recovery phrase backs up. Mined coins that must be shielded first are not included; use Shield for those.'
           : kind === 'ishield' ? 'This moves only the imported key\u2019s coins, mined ones included, into your own shielded (Sapling) address below. Signing builds a zero-knowledge proof; the first time, the wallet may download and check the Sapling parameters (about 50 MB).'
-          : (kind === 'shield' ? 'This moves your mature mined coins and spendable transparent coins into your own shielded (Sapling) address below. Signing builds a zero-knowledge proof; the first time, the wallet may first download and check the Sapling parameters, which can take a while.' : ''),
+          : (kind === 'shield'
+            ? (st.preview && st.preview.own_pool === 'sapling'
+              ? 'This moves your mature mined coins and spendable transparent coins into your own shielded (Sapling) address below: Orchard starts at the network upgrade NU1, and until then the wallet shields into Sapling. Signing builds a zero-knowledge proof, which can take a while.'
+              : 'This moves your mature mined coins and spendable transparent coins into your own shielded (Orchard) address below. Signing builds a zero-knowledge proof, which can take a while.')
+            : ''),
         importedAddr: fromImport ? (st.imported || '') : '',
         toLabel: kind === 'send' ? 'TO' : 'TO YOUR ADDRESS',
         confirmBtn: kind === 'send' ? 'Confirm and send' : (kind === 'sweep' ? 'Confirm and sweep' : 'Confirm and shield'),
@@ -269,7 +280,17 @@
         saplingAddr: st.sapling ? st.sapling.addr : '',
         zqrSize: st.sapling ? st.sapling.size : 1,
         zqr: zqr,
-        newZAddr: function () { self.loadAddress('z'); },
+        unifiedAddr: us ? us.addr : '',
+        uqrSize: us ? us.size : 1,
+        uqr: uqr,
+        noUAddr: !us,
+        copyULabel: st.ucopied ? 'Copied' : 'Copy address',
+        copyUAddr: function () {
+          navigator.clipboard.writeText(us.addr).then(function () { self.setState({ ucopied: true }); },
+            function () { self.setState({ unifiedErr: 'Could not reach the clipboard. Select the address and copy it.' }); });
+        },
+        newUAddr: function () { self.loadAddress('u'); },
+        unifiedErr: st.unifiedErr || '',
         noZAddr: !st.sapling,
         copyZLabel: st.zcopied ? 'Copied' : 'Copy address',
         copyZAddr: function () {

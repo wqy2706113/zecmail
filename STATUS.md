@@ -1,16 +1,25 @@
 # zecnero-wallet-gui status
 
-Tauri 2 desktop wallet, Windows first. Testnet beta: transparent and
-Sapling; Orchard is not supported yet. Every key, address, amount, fee,
+Tauri 2 desktop wallet, Windows first. Testnet beta: transparent, Sapling
+and Orchard (unified addresses). Every key, address, amount, fee,
 coin-selection, proving and signing operation is a call into
-`zecnero-wallet` (../zecnero-wallet, branch `main`, API.md v3.0). This
+`zecnero-wallet` (../zecnero-wallet, API.md v4.0). This
 crate holds no wallet logic.
 
-## 0.2.2 (NU1 release, not yet built or uploaded)
+## 0.3.0-beta (Orchard, testnet beta; 0.2.2 stays the recommended release)
+
+Needs zecnero-wallet 0.3.0-beta (API.md v4.0). Before NU1 (Testnet block 16,529) the library
+shields to Sapling even when asked for Orchard; the shield confirmation says which pool from the
+preview's `own_pool`. Released as 0.3.0-beta before the activation, beside 0.2.2: files at
+https://downloads.zecnero.org/wallet-v0.3.0-beta/. The README badge and download links still
+name 0.2.2. The library rewrites a 0.2.x wallet file as format 2 on first open (0.2.x cannot
+open it) after copying it to `testnet.wallet.v1.bak`; the README's Download section says so.
+
+## 0.2.2 (NU1 release, October 5, 2026)
 
 The shielded-only / NU1 GUI is 0.2.2, built on zecnero-wallet 0.2.2 (0.2.1 fails at NU1). The
-Orchard GUI (ws-b/orchard-gui) is 0.3.0. The README badge and download links keep 0.2.1 until
-the 0.2.2 zip is built, signed and uploaded.
+Orchard GUI (ws-b/orchard-gui) is 0.3.0. Files: https://downloads.zecnero.org/wallet-v0.2.2/
+(the README badge and download links name 0.2.2).
 
 ## Layout
 
