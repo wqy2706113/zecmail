@@ -7,6 +7,8 @@
   // Transparent addresses (Testnet/Regtest nm/n2, Mainnet N1/N3).
   var T_ADDR = /^(nm|n2|N1|N3)[1-9A-HJ-NP-Za-km-z]{30,}$/;
   var T_REFUSED = 'Payments are shielded: pay a unified (nu…) or Sapling address. Transparent addresses only receive mined coins.';
+  // From NU2 Sapling addresses cannot be paid either (library API v4.4).
+  var T_REFUSED_NU2 = 'Payments are shielded: pay a unified (nu…) address. Transparent addresses only receive mined coins.';
 
   function when(r) {
     if (r.height == null) return 'Unconfirmed';
@@ -95,6 +97,15 @@
       }, function (e) { self.setState({ busy: false, actErr: e.message }); });
     }
 
+    // Every Sapling note into Orchard, before NU2 freezes them.
+    moveToOrchard() {
+      var self = this;
+      self.setState({ busy: true, actErr: '' });
+      api('move_to_orchard_preview').then(function (pv) {
+        self.setState({ busy: false, preview: pv, confirmKind: 'move', screen: 'confirm' });
+      }, function (e) { self.setState({ busy: false, actErr: e.message }); });
+    }
+
     loadAddress(fresh) {
       var self = this;
       if (fresh === 'u') {
@@ -132,7 +143,7 @@
       var fromShielded = this.state.source === 'shielded';
       if (!to) { self.setState({ sendErr: 'Enter an address to send to.' }); return; }
       // The wallet library refuses these too; saying so here spares a round trip.
-      if (this.state.ov && this.state.ov.shieldedOnly && T_ADDR.test(to)) { self.setState({ sendErr: T_REFUSED }); return; }
+      if (this.state.ov && this.state.ov.shieldedOnly && T_ADDR.test(to)) { self.setState({ sendErr: this.state.ov.saplingAllowed ? T_REFUSED : T_REFUSED_NU2 }); return; }
       if (!max && !amt) { self.setState({ sendErr: 'Enter an amount.' }); return; }
       self.setState({ busy: true, sendErr: '', formTo: to, formAmt: max ? '' : amt });
       // Memo and pool rules are checked by the wallet library.
@@ -150,7 +161,8 @@
       var ov = st.ov;
       var kind = st.confirmKind || 'send';
       var fromImport = kind === 'sweep' || kind === 'ishield';
-      var tabOf = s === 'confirm' || s === 'sent' ? (fromImport ? 'import' : (kind === 'shield' ? 'overview' : 'send')) : s;
+      var toOverview = kind === 'shield' || kind === 'move';
+      var tabOf = s === 'confirm' || s === 'sent' ? (fromImport ? 'import' : (toOverview ? 'overview' : 'send')) : s;
       var tabs = [['overview', 'Overview'], ['send', 'Send'], ['receive', 'Receive'], ['history', 'History'], ['import', 'Import key'], ['settings', 'Settings']]
         .map(function (t) {
           return {
@@ -159,9 +171,11 @@
             go: t[0] === 'settings' ? function () { go('settings.html?from=wallet'); } : function () { self.show(t[0]); }
           };
         });
-      var kindTitle = { send: 'Send ZMR', sweep: 'Import key', ishield: 'Import key', shield: 'Shield funds' }[kind];
+      var kindTitle = { send: 'Send ZMR', sweep: 'Import key', ishield: 'Import key', shield: 'Shield funds', move: 'Move to Orchard' }[kind];
       var titles = { overview: 'Overview', send: 'Send ZMR', confirm: kindTitle, sent: kindTitle, receive: 'Receive ZMR', history: 'History', import: 'Import key' };
       var net = ov ? ov.network : null;
+      // From NU2 the Testnet is Orchard only (library API v4.4).
+      var sapling = !ov || ov.saplingAllowed;
       var recv = st.recv;
       var qr = [];
       if (recv) for (var i = 0; i < recv.qr.length; i++) if (recv.qr.charCodeAt(i) === 49) qr.push({ x: i % recv.size, y: Math.floor(i / recv.size) });
@@ -173,7 +187,7 @@
       var sync = ov ? ov.sync : null;
       return {
         accent: ACCENT, tabs: tabs, title: titles[s], banner: st.actErr || st.ovErr || '', notice: st.notice || '',
-        badge: net === 'Regtest' ? 'Regtest · Sapling and Orchard' : BADGE,
+        badge: net === 'Regtest' ? 'Regtest · ' + (sapling ? 'Sapling and Orchard' : 'Orchard') : (sapling ? BADGE : 'Testnet beta · Orchard'),
         rescan: function () { self.rescan(); },
         rescanBusy: !!st.rescanning,
         rescanLabel: st.rescanning ? 'Rescanning\u2026' : 'Rescan',
@@ -190,6 +204,11 @@
         shieldedTotal: ov ? ov.shieldedTotal : '—',
         orchardValue: ov ? ov.orchard : '—',
         orchardNote: ov ? ov.orchardNote : '',
+        saplingShown: sapling,
+        saplingNote: ov ? ov.saplingNote : '',
+        moveSapling: !!(ov && ov.moveSapling),
+        noMove: !ov || !ov.moveSapling || !!st.busy,
+        moveIt: function () { self.moveToOrchard(); },
         transparentValue: ov ? ov.transparent : '—',
         transparentTitle: ov && ov.shieldedOnly ? 'Transparent, to shield' : 'Transparent',
         noShield: !ov || !ov.shieldable || !!st.busy,
@@ -203,30 +222,33 @@
 
         isSendForm: s === 'send',
         formTo: st.formTo || '', formAmt: st.formAmt || '',
-        toPlaceholder: ov && ov.shieldedOnly ? 'Unified (nu…) or Sapling address' : 'Unified, Sapling or transparent address',
+        toPlaceholder: !sapling ? 'Unified (nu…) address' : (ov && ov.shieldedOnly ? 'Unified (nu…) or Sapling address' : 'Unified, Sapling or transparent address'),
         sources: [['transparent', 'Transparent'], ['shielded', 'Shielded']].map(function (o) {
           var on = (st.source || 'transparent') === o[0];
           return { id: 'src-' + o[0], label: o[1], on: on ? 'true' : 'false', bg: on ? ACCENT : 'transparent', fg: on ? '#1A1A1A' : '#D9D9D9',
             pick: function () { self.setState({ source: o[0], sendErr: '' }); } };
         }),
-        available: !ov ? '' : (st.source === 'shielded' ? ov.shieldedTotal + ' shielded spendable (Sapling and Orchard)' : ov.spendable + ' transparent spendable'),
+        available: !ov ? '' : (st.source === 'shielded' ? ov.shieldedTotal + ' shielded spendable (' + (sapling ? 'Sapling and Orchard' : 'Orchard') + ')' : ov.spendable + ' transparent spendable'),
         privTitle: st.source === 'shielded' ? 'Shielded' : 'Transparent',
         privColor: st.source === 'shielded' ? ACCENT : '#A6A6A6',
         privFill: st.source === 'shielded' ? ACCENT : 'transparent',
         privText: st.source === 'shielded'
-          ? 'Paying from your shielded balance (Sapling and Orchard) hides the sender and amount. To a unified or Sapling address the receiver is hidden too. Signing builds a proof and can take a while the first time.'
+          ? (sapling
+            ? 'Paying from your shielded balance (Sapling and Orchard) hides the sender and amount. To a unified or Sapling address the receiver is hidden too. Signing builds a proof and can take a while the first time.'
+            : 'Paying from your shielded balance (Orchard) hides the sender, the receiver and the amount. Signing builds a proof and can take a while the first time.')
           : (ov && ov.shieldedOnly
-            ? 'Paying from your transparent balance into a unified or Sapling address: the sender and amount are public on chain, the receiver is hidden. The change goes to your shielded balance.'
+            ? 'Paying from your transparent balance into a unified' + (sapling ? ' or Sapling' : '') + ' address: the sender and amount are public on chain, the receiver is hidden. The change goes to your shielded balance.'
             : 'Paying from your transparent balance: the sender and amount are public on chain. Sending to a unified or Sapling address hides the receiver.'),
         sendErr: st.sendErr || '', busy: !!st.busy,
         review: function () { self.preview(false); },
         sendMax: function () { self.preview(true); },
 
         isSendConfirm: s === 'confirm' && !!st.preview,
-        confirmTitle: { send: 'Confirm send', sweep: 'Confirm sweep of imported key', ishield: 'Confirm shielding of imported key', shield: 'Confirm shielding' }[kind],
+        confirmTitle: { send: 'Confirm send', sweep: 'Confirm sweep of imported key', ishield: 'Confirm shielding of imported key', shield: 'Confirm shielding', move: 'Confirm move to Orchard' }[kind],
         confirmLead: kind === 'sweep'
           ? 'This moves only the imported key\u2019s spendable coins to your own address below, which your recovery phrase backs up. Mined coins that must be shielded first are not included; use Shield for those.'
-          : kind === 'ishield' ? 'This moves only the imported key\u2019s coins, mined ones included, into your own shielded (Sapling) address below. Signing builds a zero-knowledge proof; the first time, the wallet may download and check the Sapling parameters (about 50 MB).'
+          : kind === 'ishield' ? 'This moves only the imported key\u2019s coins, mined ones included, into your own shielded (' + (st.preview && st.preview.own_pool === 'orchard' ? 'Orchard' : 'Sapling') + ') address below. Signing builds a zero-knowledge proof; the first time, the wallet may download and check the Sapling parameters (about 50 MB).'
+          : kind === 'move' ? 'This moves your Sapling funds, up to 150 notes per transaction, into your own Orchard address below; if more are left, Move Sapling to Orchard stays on the overview for the rest. From NU2 the testnet is Orchard only and Sapling funds can no longer be spent. Signing builds a zero-knowledge proof, which can take a while.'
           : (kind === 'shield'
             ? (st.preview && st.preview.own_pool === 'sapling'
               ? 'This moves your mature mined coins and spendable transparent coins into your own shielded (Sapling) address below: Orchard starts at the network upgrade NU1, and until then the wallet shields into Sapling. Signing builds a zero-knowledge proof, which can take a while.'
@@ -234,7 +256,7 @@
             : ''),
         importedAddr: fromImport ? (st.imported || '') : '',
         toLabel: kind === 'send' ? 'TO' : 'TO YOUR ADDRESS',
-        confirmBtn: kind === 'send' ? 'Confirm and send' : (kind === 'sweep' ? 'Confirm and sweep' : 'Confirm and shield'),
+        confirmBtn: kind === 'send' ? 'Confirm and send' : (kind === 'sweep' ? 'Confirm and sweep' : (kind === 'move' ? 'Confirm and move' : 'Confirm and shield')),
         importedKey: st.importedKey || '',
         importSweep: function () { self.importMove(false); },
         importShield: function () { self.importMove(true); },
@@ -252,11 +274,11 @@
             // A failed broadcast may still have reached the network; the
             // preview is spent either way, so go back to the form.
             if (fromImport) self.setState({ busy: false, preview: null, screen: 'import', importErr: e.message });
-            else if (kind === 'shield') self.setState({ busy: false, preview: null, screen: 'overview', actErr: e.message });
+            else if (toOverview) self.setState({ busy: false, preview: null, screen: 'overview', actErr: e.message });
             else self.setState({ busy: false, preview: null, screen: 'send', sendErr: e.message });
           });
         },
-        cancelSend: function () { self.show(fromImport ? 'import' : (kind === 'shield' ? 'overview' : 'send')); },
+        cancelSend: function () { self.show(fromImport ? 'import' : (toOverview ? 'overview' : 'send')); },
 
         isImport: s === 'import',
         importErr: st.importErr || '',
@@ -302,6 +324,7 @@
           ? 'Only for mined coins: payments to transparent addresses are not allowed on this network. Shield mined coins (Overview, Shield it) before spending them.'
           : 'Everything sent to a transparent address is public on chain: amount, sender and this address.',
         saplingErr: st.saplingErr || '',
+        saplingRecv: sapling,
 
         lockLabel: st.locking ? 'Locking\u2026' : 'Lock wallet',
         locking: !!st.locking,

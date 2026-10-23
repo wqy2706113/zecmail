@@ -4,6 +4,8 @@ Windows desktop wallet for Zecnero (ZMR). A Tauri app on top of the [zecnero-wal
 
 Every Zecnero payment is shielded. Transparent outputs exist only in mining rewards, which must be shielded before they can be spent. Mainnet enforces this from block 1. The testnet enforces it from its network upgrade (NU1).
 
+From the testnet's NU2 upgrade the testnet is Orchard only, as Mainnet is from block 1: no transaction can pay a Sapling address or spend a Sapling note. Before NU2 the overview offers **Move Sapling to Orchard**, which moves every Sapling note into your Orchard address in one shielded transaction, and counts down the blocks left. Sapling funds not moved before NU2 cannot be spent after it. From NU2 the receive screen shows your unified address only, and the send form takes unified addresses only.
+
 [![License: MIT OR Apache-2.0](docs/badges/license.svg)](#license)
 [![Release 0.2.2](docs/badges/release.svg)](https://zecnero.org/wallets)
 [![Status: testnet beta](docs/badges/testnet-beta.svg)](#status)
@@ -16,7 +18,7 @@ The overview at the default 1280x800 window size, captured from the 0.2.1 releas
 
 | | |
 |---|---|
-| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, a unified (Orchard) receive address plus Sapling and transparent ones with QR codes, sends to unified and Sapling addresses with memos, shielding mined coins into Orchard (into Sapling until the network upgrade NU1, where Orchard starts; before it a unified address is paid through its Sapling receiver), importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. New wallets use the public node at node.zecnero.org, so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
+| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, a unified (Orchard) receive address plus Sapling (until NU2) and transparent ones with QR codes, sends to unified and Sapling (until NU2) addresses with memos, shielding mined coins into Orchard (into Sapling until the network upgrade NU1, where Orchard starts; before it a unified address is paid through its Sapling receiver), moving Sapling funds to Orchard before NU2, importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. New wallets use the public node at node.zecnero.org, so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
 | **Not yet** | Mainnet: not launched. No installer and no code signing yet, so Windows SmartScreen warns on first start. |
 | **Network** | Testnet only (Regtest for local testing). Testnet coins have no value. |
 
@@ -53,7 +55,7 @@ Extract the whole zip into one folder and run `zecnero-wallet-gui.exe` from ther
 
 1. **Start the wallet.** It uses the public node unless you choose otherwise under **Node settings**.
 2. **Create a new wallet.** Choose a passphrase of at least 10 characters. Write down the 24 words; the next screen asks for three of them before the wallet opens.
-3. **Receive.** Open Receive and copy your unified (`nutest1…`) address, or show its QR code. Your Sapling (`ntestsapling1…`) address is below it, for senders whose wallet does not support unified addresses. The addresses show at once; the status at the bottom left says whether the wallet is still scanning.
+3. **Receive.** Open Receive and copy your unified (`nutest1…`) address, or show its QR code. Until NU2 your Sapling (`ntestsapling1…`) address is below it, for senders whose wallet does not support unified addresses; from NU2 Sapling addresses cannot be paid and it is not shown. The addresses show at once; the status at the bottom left says whether the wallet is still scanning.
 4. **Get coins.** Paste the address into the faucet at [faucet.zecnero.org](https://faucet.zecnero.org) (it asks you to pass a captcha first), mine some coins with the [mining guide](https://zecnero.org/mine) and import the key, or ask someone on Testnet to send you some. After one confirmation the payment shows in the overview under shielded, with its memo in the history.
 
 ### Node settings
