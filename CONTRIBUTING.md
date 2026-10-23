@@ -42,4 +42,4 @@ Do not open a public issue or merge request for a vulnerability. Email **securit
 
 ## License
 
-Licensed under either the Apache License 2.0 or the MIT license, at your option (`license = "MIT OR Apache-2.0"` in `Cargo.toml` of `src-tauri/`; there is no separate LICENSE file in this repository yet), matching zecnerod. Contributions are accepted under the same terms.
+Licensed under either the Apache License 2.0 or the MIT license, at your option (`license = "MIT OR Apache-2.0"` in `Cargo.toml` of `src-tauri/`; the texts are in `LICENSE-APACHE` and `LICENSE-MIT`), matching zecnerod. Contributions are accepted under the same terms.
