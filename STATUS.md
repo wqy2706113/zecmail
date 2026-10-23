@@ -3,8 +3,23 @@
 Tauri 2 desktop wallet, Windows first. Testnet beta: transparent, Sapling
 and Orchard (unified addresses). Every key, address, amount, fee,
 coin-selection, proving and signing operation is a call into
-`zecnero-wallet` (../zecnero-wallet, API.md v4.0). This
+`zecnero-wallet` (../zecnero-wallet, API.md v4.4). This
 crate holds no wallet logic.
+
+## 0.4.0 (Testnet NU2: Orchard only from NU2; not yet built or uploaded)
+
+Built on zecnero-wallet 0.4.0 (API.md v4.4) with zecnerod's v2 vendored zcash_protocol at
+`../../zecnerod`. From the Testnet NU2 no transaction may have Sapling spends or outputs, so
+Sapling notes not moved before it are frozen for good (the library reports them as
+`sapling_frozen`, outside the balance). Before NU2 the overview offers **Move Sapling to
+Orchard** (the library's `preview_move_to_orchard`, confirmed like any send, at most 150 notes
+per transaction) with the blocks left to NU2. From NU2 the receive screen shows the unified
+address only, with a note where the Sapling address was; the send form takes unified addresses
+only; an imported key is swept to the unified address. 0.3.x and 0.2.2 stop sending at NU2
+("update the wallet or the node"). The wallet file stays format 2. The README badge and
+download links keep the previous release until the 0.4.0 zip is built, signed and uploaded.
+`TESTNET_NU2_HEIGHT` is a placeholder until the freeze, below the live Testnet tip, so a build
+before the freeze treats the Testnet as past NU2: test it on Regtest until then.
 
 ## 0.3.0-beta (Orchard, testnet beta; 0.2.2 stays the recommended release)
 
