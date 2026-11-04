@@ -109,6 +109,7 @@ fn run() -> tauri::Result<()> {
             commands::receive_unified_address,
             commands::receive_new_unified_address,
             commands::shield_preview,
+            commands::move_to_orchard_preview,
         ])
         .run(tauri::generate_context!())
 }

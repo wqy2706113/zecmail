@@ -58,13 +58,19 @@ pub struct View {
     pub balance: Option<Balance>,
     pub history: Vec<HistoryEntry>,
     pub t_address: String,
+    /// The Sapling address; empty where the network is Orchard only.
     pub z_address: String,
-    /// The unified address (Orchard + Sapling + transparent receivers), the default
-    /// receive address (library API v4).
+    /// The unified address, the default receive address (library API v4): Orchard and,
+    /// before NU2, Sapling receivers (library API v4.4).
     pub u_address: String,
     /// Payments are shielded-only now (library API v3.2): transparent addresses only
     /// receive mined coins.
     pub shielded_only: bool,
+    /// A payment built now may use Sapling (library API v4.4): on the Testnet, before NU2.
+    /// From NU2 nobody can pay a Sapling address and Sapling notes cannot be spent.
+    pub sapling_allowed: bool,
+    /// The first block with no Sapling (NU2 on the Testnet), where known.
+    pub orchard_only_height: Option<u32>,
     pub sync: WalletSyncState,
     pub node: NodeState,
 }
@@ -145,9 +151,12 @@ pub(crate) fn fill_view(v: &mut View, w: &Wallet) {
     v.rpc = Some(w.rpc_config().clone());
     v.balance = Some(w.local_balance());
     v.history = w.local_history(HISTORY_LIMIT);
+    v.sapling_allowed = w.sapling_allowed();
+    v.orchard_only_height = w.network().orchard_only_height();
     if let Ok((t, z)) = w.current_addresses() {
         v.t_address = t.address;
-        v.z_address = z.address;
+        // Where Sapling is not allowed the second address is the unified one (library API v4.3).
+        v.z_address = if v.sapling_allowed { z.address } else { String::new() };
     }
     if let Ok(u) = w.unified_address() {
         v.u_address = u.address;
@@ -295,6 +304,8 @@ pub(crate) fn msg(e: WalletError) -> String {
              ask). The wallet retries by itself; try again in a minute."
             .into(),
         WalletError::NodeUnreachable(_) => format!("Could not reach the node. {e}"),
+        // The library's reason says what to do instead.
+        WalletError::Refused(why) => why.clone(),
         _ => e.to_string(),
     };
     let mut c = s.chars();
@@ -663,6 +674,16 @@ pub struct Overview {
     /// Payments are shielded-only: the transparent balance is shown as "to shield", the
     /// receive screen leads with the Sapling address and the send form takes Sapling only.
     shielded_only: bool,
+    /// Sapling can still be paid and spent (on the Testnet, before NU2). From NU2 the receive
+    /// screen shows no Sapling address, the send form takes unified addresses only, and the
+    /// Sapling line is hidden: Sapling notes are frozen and left out of the balance (library
+    /// API v4.4), and `sapling_note` says how much.
+    sapling_allowed: bool,
+    /// "Move Sapling to Orchard" is offered (before NU2, with spendable Sapling funds).
+    move_sapling: bool,
+    /// Before NU2 the blocks left to move Sapling funds; from NU2, that Sapling funds left
+    /// behind cannot be spent.
+    sapling_note: String,
     network: Option<zecnero_wallet::Network>,
     activity: Vec<Row>,
     sync: SyncView,
@@ -715,6 +736,50 @@ fn row(h: &HistoryEntry) -> Row {
         height: h.height,
         confirmations: h.confirmations,
         txid: h.txid.clone(),
+    }
+}
+
+/// About how long `blocks` Testnet blocks take, at 75 s each.
+fn about(blocks: u32) -> String {
+    let mins = u64::from(blocks) * 75 / 60;
+    match mins {
+        0..=1 => "about a minute".into(),
+        2..=89 => format!("about {mins} minutes"),
+        90..=2879 => format!("about {} hours", (mins + 30) / 60),
+        _ => format!("about {} days", (mins + 720) / 1440),
+    }
+}
+
+/// Whether "Move Sapling to Orchard" is offered, and the note under the Sapling balance: before
+/// NU2, while Sapling funds are left, the blocks left to move them; from NU2, that the Sapling
+/// funds left behind (`sapling_frozen`) can no longer be spent (library API v4.4).
+fn sapling_move(v: &View, b: &Balance) -> (bool, String) {
+    let sapling = b.shielded_spendable + b.shielded_pending;
+    match v.orchard_only_height {
+        Some(h) if !v.sapling_allowed && b.sapling_frozen > 0 => (
+            false,
+            format!(
+                "{} of Sapling funds cannot be spent: from NU2 (block {}) the network is Orchard only.",
+                zmr(b.sapling_frozen),
+                group(h.into())
+            ),
+        ),
+        _ if sapling == 0 || !v.sapling_allowed => (false, String::new()),
+        Some(h) => {
+            let left = h.saturating_sub(b.tip_height.saturating_add(1));
+            (
+                b.shielded_spendable > 0,
+                format!(
+                    "Move your Sapling funds to Orchard before NU2 (block {}): from then on Sapling funds \
+                     cannot be spent. {} {} left, {}.",
+                    group(h.into()),
+                    group(left.into()),
+                    if left == 1 { "block" } else { "blocks" },
+                    about(left)
+                ),
+            )
+        }
+        None => (b.shielded_spendable > 0, String::new()),
     }
 }
 
@@ -771,6 +836,8 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
     let dash = || "\u{2014}".to_string();
     let known = v.sync.transparent_height > 0 || v.sync.scanned_height.is_some();
     let note = scan_note(&v, live_scanned(&app));
+    let (move_sapling, sapling_note) =
+        v.balance.as_ref().filter(|_| known).map(|b| sapling_move(&v, b)).unwrap_or_default();
     Ok(match v.balance.as_ref().filter(|_| known) {
         Some(b) => Overview {
             total: zmr(b.total),
@@ -784,6 +851,9 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             shielded_total: zmr(b.shielded_spendable + b.orchard_spendable),
             shieldable: b.spendable > 0 || b.coinbase_shield_only > 0,
             shielded_only: v.shielded_only,
+            sapling_allowed: v.sapling_allowed,
+            move_sapling,
+            sapling_note,
             network: v.network,
             activity: v.history.iter().take(RECENT).map(row).collect(),
             sync,
@@ -802,6 +872,9 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             shielded_total: dash(),
             shieldable: false,
             shielded_only: v.shielded_only,
+            sapling_allowed: v.sapling_allowed,
+            move_sapling: false,
+            sapling_note: String::new(),
             network: v.network,
             activity: v.history.iter().take(RECENT).map(row).collect(),
             sync,
@@ -1060,8 +1133,9 @@ pub async fn import_sweep_preview(app: State<'_, AppState>, from: String) -> Res
         app.worker.fresh_round(ROUND_WAIT);
         let pv = with_wallet_act(app, "import sweep", |w| {
             // Shielded-only payments: a sweep may not pay a transparent address, so it goes
-            // to this wallet's Sapling address instead (library API v3.2).
-            let to = if w.shielded_only() { w.sapling_address()?.address } else { w.receive_address()?.address };
+            // to this wallet's unified address instead, through its Orchard receiver: Sapling
+            // funds would have to be moved again before NU2 (library API v4.4).
+            let to = if w.shielded_only() { w.unified_address()?.address } else { w.receive_address()?.address };
             w.preview_sweep_from(&from, &to)
         })?;
         log_preview("import sweep", &pv);
@@ -1099,13 +1173,33 @@ pub async fn wallet_rescan(app: State<'_, AppState>) -> Result<String, String> {
 
 // ---------------------------------------------------------------- shielded
 
+/// Shown in place of the Sapling address from NU2 (library API v4.4).
+fn orchard_only_receive(v: &View) -> String {
+    let at = v.orchard_only_height.map(|h| format!(" (block {})", group(h.into()))).unwrap_or_default();
+    format!(
+        "Sapling addresses can no longer be paid: from NU2{at} every payment goes to Orchard. Give payers \
+         your unified (nu\u{2026}) address above."
+    )
+}
+
+/// The Sapling receive address, or why there is none.
+fn sapling_receive(v: &View) -> Result<String, String> {
+    if v.u_address.is_empty() {
+        return Err("The wallet is locked.".into());
+    }
+    if !v.sapling_allowed {
+        return Err(orchard_only_receive(v));
+    }
+    if v.z_address.is_empty() {
+        return Err("The wallet is locked.".into());
+    }
+    Ok(v.z_address.clone())
+}
+
 #[tauri::command]
 pub async fn receive_shielded_address(app: State<'_, AppState>) -> Result<Receive, String> {
     refuse_during_setup(&app)?;
-    let a = lock(&app.view).z_address.clone();
-    if a.is_empty() {
-        return Err("The wallet is locked.".into());
-    }
+    let a = sapling_receive(&lock(&app.view))?;
     receive_view(a)
 }
 
@@ -1113,6 +1207,12 @@ pub async fn receive_shielded_address(app: State<'_, AppState>) -> Result<Receiv
 pub async fn receive_new_shielded_address(app: State<'_, AppState>) -> Result<Receive, String> {
     blocking(&app, |app| {
         refuse_during_setup(app)?;
+        {
+            let v = lock(&app.view);
+            if !v.sapling_allowed {
+                return Err(orchard_only_receive(&v));
+            }
+        }
         let a = with_wallet(app, |w| w.new_sapling_address())?.address;
         lock(&app.view).z_address = a.clone();
         receive_view(a)
@@ -1131,20 +1231,52 @@ pub async fn receive_unified_address(app: State<'_, AppState>) -> Result<Receive
     receive_view(a)
 }
 
-/// Fresh shielded receivers: a new unified address and, with it, a new Sapling address.
+/// Fresh shielded receivers: a new unified address and, with it before NU2, a new Sapling
+/// address.
 #[tauri::command]
 pub async fn receive_new_unified_address(app: State<'_, AppState>) -> Result<Receive, String> {
     blocking(&app, |app| {
         refuse_during_setup(app)?;
         let (u, z) = with_wallet(app, |w| {
             let u = w.new_unified_address()?.address;
-            Ok((u, w.sapling_address()?.address))
+            // From NU2 the wallet has no Sapling address (library API v4.4).
+            let z = if w.sapling_allowed() { w.sapling_address()?.address } else { String::new() };
+            Ok((u, z))
         })?;
         let mut v = lock(&app.view);
         v.u_address = u.clone();
         v.z_address = z;
         drop(v);
         receive_view(u)
+    })
+    .await
+}
+
+/// The move's own cases in plain words: nothing left to move, or Sapling notes worth less than
+/// the fee (library API v4.4). A `Refused` (before NU1) is shown as its reason.
+fn move_error(e: WalletError) -> WalletError {
+    match e {
+        WalletError::InsufficientFunds { spendable: 0, .. } => {
+            WalletError::Refused("There are no spendable Sapling funds to move.".into())
+        }
+        WalletError::InsufficientFunds { spendable, .. } => WalletError::Refused(format!(
+            "The Sapling funds left ({}) are worth less than the fee to move them, and stay in Sapling.",
+            zmr(spendable)
+        )),
+        e => e,
+    }
+}
+
+/// Previews moving every Sapling note to this wallet's Orchard address, before NU2 freezes
+/// them (library API v4.4, the `move-to-orchard` command). Confirmed through `send_confirm`.
+#[tauri::command]
+pub async fn move_to_orchard_preview(app: State<'_, AppState>) -> Result<PreviewView, String> {
+    blocking(&app, |app| {
+        refuse_during_setup(app)?;
+        app.worker.fresh_round(ROUND_WAIT);
+        let pv = with_wallet_act(app, "move to Orchard", |w| w.preview_move_to_orchard().map_err(move_error))?;
+        log_preview("move to Orchard", &pv);
+        keep_preview(app, pv)
     })
     .await
 }
@@ -1284,6 +1416,68 @@ mod tests {
         assert!(m.starts_with("The public node is busy") && !m.contains("HTTP"), "{m}");
         let m = msg(WalletError::NotSynced("the wallet has scanned to block 2050 of 2134".into()));
         assert!(m.starts_with("Not ready to send yet: the wallet has scanned to block 2050 of 2134."), "{m}");
+    }
+
+    #[test]
+    fn receive_is_unified_only_from_nu2() {
+        let mut v = View {
+            u_address: "nutest1example".into(),
+            z_address: "ntestsapling1example".into(),
+            sapling_allowed: true,
+            orchard_only_height: Some(44_842),
+            ..Default::default()
+        };
+        assert_eq!(sapling_receive(&v).as_deref(), Ok("ntestsapling1example"));
+        v.sapling_allowed = false;
+        v.z_address.clear();
+        let e = sapling_receive(&v).unwrap_err();
+        assert!(e.contains("from NU2 (block 44,842)") && e.contains("unified (nu\u{2026}) address"), "{e}");
+        assert_eq!(receive_view(v.u_address.clone()).unwrap().addr, "nutest1example");
+        v.u_address.clear();
+        assert_eq!(sapling_receive(&v).unwrap_err(), "The wallet is locked.");
+    }
+
+    #[test]
+    fn move_to_orchard_is_offered_before_nu2_only() {
+        let before = View { sapling_allowed: true, orchard_only_height: Some(1_100), ..Default::default() };
+        let after = View { sapling_allowed: false, ..before.clone() };
+        let b = Balance { tip_height: 1_000, shielded_spendable: 5, orchard_spendable: 7, ..Default::default() };
+        let (offered, note) = sapling_move(&before, &b);
+        assert!(offered, "{note}");
+        assert!(note.contains("before NU2 (block 1,100)") && note.ends_with("99 blocks left, about 2 hours."), "{note}");
+        // From NU2 the library reports Sapling notes as frozen, never spendable.
+        let frozen = Balance { tip_height: 1_100, shielded_spendable: 0, sapling_frozen: 500_000_000, ..b };
+        let (offered, note) = sapling_move(&after, &frozen);
+        assert!(!offered, "{note}");
+        assert_eq!(note, "5.00000000 ZMR of Sapling funds cannot be spent: from NU2 (block 1,100) the network is Orchard only.");
+        // Only unconfirmed Sapling change: the countdown, but nothing to move yet.
+        let pending = Balance { shielded_spendable: 0, shielded_pending: 3, ..b };
+        let (offered, note) = sapling_move(&before, &pending);
+        assert!(!offered && note.contains("99 blocks left"), "{note}");
+        let none = Balance { shielded_spendable: 0, ..b };
+        assert_eq!(sapling_move(&before, &none), (false, String::new()));
+        assert_eq!(sapling_move(&after, &none), (false, String::new()));
+        // A Regtest node without NU2: the move without a countdown.
+        let no_nu2 = View { orchard_only_height: None, ..before.clone() };
+        assert_eq!(sapling_move(&no_nu2, &b), (true, String::new()));
+        let last = Balance { tip_height: 1_098, ..b };
+        assert!(sapling_move(&before, &last).1.ends_with("1 block left, about a minute."));
+        assert_eq!((about(60), about(2_000), about(5_000)), ("about 75 minutes".into(), "about 42 hours".into(), "about 4 days".into()));
+    }
+
+    #[test]
+    fn move_errors_are_plain() {
+        let m = |e| msg(move_error(e));
+        assert_eq!(m(WalletError::InsufficientFunds { needed: 10_000, spendable: 0 }), "There are no spendable Sapling funds to move.");
+        assert_eq!(
+            m(WalletError::InsufficientFunds { needed: 10_000, spendable: 4_000 }),
+            "The Sapling funds left (0.00004000 ZMR) are worth less than the fee to move them, and stay in Sapling."
+        );
+        // Too late, and too early: the library's reason, without a "refused:" prefix.
+        let late = "Zecnero Testnet is Orchard only from block 1100 (NU2): Sapling notes can no longer be spent";
+        assert_eq!(m(WalletError::OrchardOnly(late.into())), late);
+        assert_eq!(m(WalletError::Refused("orchard starts at NU1.".into())), "Orchard starts at NU1.");
+        assert!(m(WalletError::NotSynced("the wallet has scanned to block 5 of 9".into())).starts_with("Not ready to send yet"));
     }
 
     #[test]
