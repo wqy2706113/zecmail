@@ -8,6 +8,12 @@ license = "MIT OR Apache-2.0"
 repository = "https://gitlab.com/zecnero/zecnero-wallet-gui"
 publish = false
 
+# The Android and iOS builds load the app as a library (`mobile_main`). On
+# desktop the library is empty and the binary builds the app (see lib.rs).
+[lib]
+name = "zecnero_wallet_gui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

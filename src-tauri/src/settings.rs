@@ -48,15 +48,21 @@ fn legacy_mode() -> NodeMode {
     NodeMode::OwnNode
 }
 
+/// Build-time option for mobile test builds: the node a fresh install uses
+/// instead of the public one, for example `http://127.0.0.1:<port>` reached
+/// through `adb reverse`.
+const MOBILE_NODE_URL: Option<&str> = if cfg!(mobile) { option_env!("ZECNERO_MOBILE_NODE_URL") } else { None };
+
 impl Default for Settings {
-    /// A fresh install: Testnet through the public node.
+    /// A fresh install: Testnet through the public node, or through
+    /// [`MOBILE_NODE_URL`] in a mobile test build that sets it.
     fn default() -> Self {
         Settings {
             network: Network::Testnet,
-            node_mode: NodeMode::Public,
+            node_mode: if MOBILE_NODE_URL.is_some() { NodeMode::Custom } else { NodeMode::Public },
             rpc_port: None,
             cookie_path: None,
-            custom_url: None,
+            custom_url: MOBILE_NODE_URL.map(str::to_string),
             allow_unshielded_coinbase: false,
             verified: Vec::new(),
         }
@@ -104,7 +110,8 @@ impl Settings {
     pub fn load(dir: &Path) -> Settings {
         fs::read(dir.join(FILE))
             .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
+            .and_then(|b| serde_json::from_slice::<Settings>(&b).ok())
+            .filter(|s| network_allowed(s.network))
             .unwrap_or_default()
     }
 
@@ -182,8 +189,17 @@ pub fn view_of(network: Network, cfg: &RpcConfig, allow_unshielded_coinbase: boo
     }
 }
 
+/// The mobile builds are Testnet and Regtest only until Mainnet has a public
+/// node for phones; the desktop page offers no Mainnet either.
+fn network_allowed(network: Network) -> bool {
+    !(cfg!(mobile) && network == Network::Mainnet)
+}
+
 /// Checks what the page sent and turns it into a node configuration.
 pub fn config_from_view(v: &SettingsView) -> Result<RpcConfig, String> {
+    if !network_allowed(v.network) {
+        return Err("This build of the wallet is for Testnet and Regtest only.".into());
+    }
     match v.node_mode {
         NodeMode::Public => public_config(v.network)
             .ok_or_else(|| format!("There is no public node for {}. Choose your own node.", v.network)),
@@ -244,6 +260,14 @@ mod tests {
         let mut v = own_view(Network::Regtest, 18732, "");
         v.node_mode = NodeMode::Public;
         assert!(config_from_view(&v).unwrap_err().contains("no public node"));
+    }
+
+    #[test]
+    fn mobile_builds_refuse_mainnet() {
+        let v = own_view(Network::Mainnet, 8732, "");
+        assert_eq!(config_from_view(&v).is_ok(), !cfg!(mobile));
+        assert!(network_allowed(Network::Testnet) && network_allowed(Network::Regtest));
+        assert_eq!(MOBILE_NODE_URL.is_some(), cfg!(mobile) && option_env!("ZECNERO_MOBILE_NODE_URL").is_some());
     }
 
     #[test]
