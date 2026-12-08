@@ -48,11 +48,9 @@ fn legacy_mode() -> NodeMode {
     NodeMode::OwnNode
 }
 
-/// The public Mainnet node of the phone builds: a JSON-RPC gateway that
-/// answers like zecnero-gateway (the wallet's methods and `GET /health`).
-// TODO(zecnero): decide the name; tools/build-android.sh refuses a release
-// build while this is a `.invalid` placeholder.
-const MOBILE_MAINNET_NODE_URL: &str = "https://mainnet-node.zecnero.invalid";
+/// The public Mainnet node of the phone builds: zecnero-gateway, which serves
+/// the wallet's methods and `GET /health`.
+const MOBILE_MAINNET_NODE_URL: &str = "https://rpc.zecnero.org";
 
 /// The networks the settings page offers, each with its public node (empty
 /// if it has none). The desktop page keeps Testnet and Regtest.
