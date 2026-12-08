@@ -1,6 +1,6 @@
 [package]
 name = "zecnero-wallet-gui"
-version = "0.4.0"
+version = "0.4.2"
 edition = "2021"
 rust-version = "1.85"
 description = "Zecnero desktop wallet (Tauri), testnet beta: transparent, Sapling and Orchard"
