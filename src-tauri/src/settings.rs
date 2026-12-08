@@ -325,6 +325,8 @@ mod tests {
     fn coinbase_option_is_off_by_default_and_after_a_network_switch() {
         let mut s = Settings::default();
         assert!(!s.allow_unshielded_coinbase);
+        // Phones start on Mainnet; from there, Testnet would be a switch.
+        s.network = Network::Testnet;
         let v = |network, on| SettingsView { allow_unshielded_coinbase: on, ..own_view(network, 18732, "") };
         s.apply(v(Network::Testnet, true)).unwrap();
         assert!(s.allow_unshielded_coinbase);
