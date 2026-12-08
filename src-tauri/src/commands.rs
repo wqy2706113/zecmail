@@ -1090,13 +1090,30 @@ pub async fn send_confirm(app: State<'_, AppState>, id: String) -> Result<String
             }
             Err(e) => {
                 let kind = e.kind();
-                let m = msg(e);
+                let m = broadcast_msg(e, signed.expiry_height);
                 crate::crashlog::error(&format!("{action}: failed, {kind}: {}", scrub(&m)));
                 Err(m)
             }
         }
     })
     .await
+}
+
+/// User-facing text for a failed broadcast. Only a refusal by the node, or a transaction too
+/// large to send, drops it (`Wallet::record_broadcast`). After any other failure it stays
+/// pending and a later sync broadcasts it again, so sending it again could pay twice.
+fn broadcast_msg(e: WalletError, expiry_height: u32) -> String {
+    let why = match &e {
+        WalletError::Rpc { .. } | WalletError::TooLarge(_) => return msg(e),
+        // `msg` tells a busy node's user to try again; here that could pay twice.
+        WalletError::NodeBusy(_) => "The node is busy and did not confirm the payment.".to_string(),
+        _ => format!("The node did not confirm the payment. {}", msg(e)),
+    };
+    format!(
+        "{why} It is saved as pending, and the wallet sends it again by itself, so it may still be paid. Don't \
+         send it again. If it isn't mined by block {}, it expires and its funds can be spent again.",
+        group(expiry_height.into())
+    )
 }
 
 // ---------------------------------------------------------------- import key
@@ -1408,6 +1425,27 @@ mod tests {
     fn wallet_in_use_is_explained() {
         let m = msg(WalletError::WalletInUse(PathBuf::from("w.dat")));
         assert!(m.contains("open in another program"), "{m}");
+    }
+
+    #[test]
+    fn a_kept_send_is_not_sent_again() {
+        let kept = [
+            WalletError::NodeBusy("public node is rate-limiting requests (HTTP 429)".into()),
+            WalletError::NodeUnreachable("node at http://127.0.0.1:28212/: Connection refused".into()),
+        ];
+        for e in kept {
+            let m = broadcast_msg(e, 85_620);
+            assert!(m.contains("Don't send it again") && m.contains("block 85,620"), "{m}");
+            assert!(!m.to_lowercase().contains("try again"), "{m}");
+        }
+        let dropped = [
+            WalletError::Rpc { code: -26, message: "bad-txns-orchard-duplicate-nullifier".into() },
+            WalletError::TooLarge("HTTP 413".into()),
+        ];
+        for e in dropped {
+            let m = broadcast_msg(e, 85_620);
+            assert!(!m.contains("pending") && !m.contains("send it again"), "{m}");
+        }
     }
 
     #[test]
