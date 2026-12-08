@@ -20,6 +20,7 @@
     mounted() {
       var self = this;
       api('settings_get').then(function (s) {
+        setNetwork(s.network);
         self.setState({
           net: s.network, mode: s.nodeMode, port: String(s.rpcPort), cookie: s.cookiePath || '',
           url: s.customUrl || '', nets: s.networks, cb: !!s.allowUnshieldedCoinbase, loaded: true
@@ -80,7 +81,7 @@
         modes: modes,
         isOwn: mode === 'OwnNode', isCustom: mode === 'Custom',
         privacy: mode === 'OwnNode' ? OWN_PRIVACY : PRIVACY,
-        cbChecked: !!st.cb,
+        cbChecked: !!st.cb, debugOption: net !== 'Mainnet',
         msg: st.msg || '', msgColor: st.bad ? '#E8A090' : ACCENT,
         // Explicit routes: back returns to the screen that opened Settings.
         back: function () { go(BACK_FROM_SETTINGS[new URLSearchParams(location.search).get('from')] || 'index.html'); },
@@ -99,7 +100,7 @@
           self.setState({ busy: true, msg: 'Connecting…', bad: false, port: port, cookie: cookie, url: url, cb: cb, mode: mode });
           api('settings_set', { settings: {
             network: net, nodeMode: mode, rpcPort: Number(port) || 0, cookiePath: cookie, customUrl: url,
-            allowUnshieldedCoinbase: cb, publicUrl: ''
+            allowUnshieldedCoinbase: cb && net !== 'Mainnet', publicUrl: ''
           } })
             .then(function () { setNetwork(net); return api('node_test'); })
             .then(function (r) { self.setState({ busy: false, bad: false, msg: r }); },
