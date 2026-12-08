@@ -187,7 +187,7 @@
       var sync = ov ? ov.sync : null;
       return {
         accent: ACCENT, tabs: tabs, title: titles[s], banner: st.actErr || st.ovErr || '', notice: st.notice || '',
-        badge: net === 'Regtest' ? 'Regtest · ' + (sapling ? 'Sapling and Orchard' : 'Orchard') : (sapling ? BADGE : 'Testnet beta · Orchard'),
+        badge: net === 'Regtest' ? 'Regtest · ' + (sapling ? 'Sapling and Orchard' : 'Orchard') : net === 'Mainnet' ? badgeFor(net) : (sapling ? badgeFor(net) : 'Testnet beta · Orchard'),
         rescan: function () { self.rescan(); },
         rescanBusy: !!st.rescanning,
         rescanLabel: st.rescanning ? 'Rescanning\u2026' : 'Rescan',

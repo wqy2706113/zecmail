@@ -36,5 +36,14 @@
       if (e.button === 3 || e.button === 4) e.preventDefault();
     }, true);
   });
-  window.BADGE = 'Testnet beta · Sapling and Orchard';
+  // The pages before the wallet show the network that index.js or the
+  // settings page last saw.
+  window.badgeFor = function (net) {
+    return net === 'Mainnet' ? 'Mainnet beta · Orchard' : 'Testnet beta · Sapling and Orchard';
+  };
+  window.setNetwork = function (net) {
+    sessionStorage.setItem('network', net);
+    window.BADGE = badgeFor(net);
+  };
+  window.BADGE = badgeFor(sessionStorage.getItem('network'));
 })();
