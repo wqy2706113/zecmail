@@ -1820,4 +1820,244 @@ mod tests {
         let m = msg(WalletError::InvalidSeedPhrase("word 'secretword' not in list".into()));
         assert!(!m.contains("secretword"));
     }
+
+    /// The pages' flows end to end on a Regtest zecnerod (`ZECNEROD_BIN`) with NU1 and NU2 from
+    /// block 1, so Orchard only like Mainnet: create with the phrase check, restore, receive,
+    /// shield mined coins, send, and a send whose broadcast fails but is kept, which goes out
+    /// once with a later sync and is never sent twice. Ports 28630 to 28632 on loopback. Run:
+    /// `ZECNEROD_BIN=<zecnerod> cargo test regtest -- --ignored --nocapture`, best inside
+    /// `unshare -rn` so the node binds nothing outside.
+    mod regtest {
+        use super::*;
+
+        use serde_json::json;
+        use zecnero_wallet::rpc::Rpc;
+
+        /// Not this app's: blocks mined to it only move the chain on.
+        const ELSEWHERE: &str = "nmFjRjhupgdgVhG9GW8USBQyWhoJ84tLMND";
+        const RPC_PORT: u16 = 28631;
+        const PROXY_PORT: u16 = 28632;
+
+        struct Node(std::process::Child);
+
+        impl Drop for Node {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+
+        fn start_node(dir: &Path) -> (Node, RpcConfig) {
+            let bin = std::env::var_os("ZECNEROD_BIN").expect("ZECNEROD_BIN: a zecnerod binary");
+            let d = dir.display();
+            let cfg = format!(
+                "[network]\nnetwork = \"Regtest\"\nlisten_addr = \"127.0.0.1:28630\"\ninitial_mainnet_peers = []\n\
+                 initial_testnet_peers = []\ncache_dir = false\n\n[network.testnet_parameters]\n\
+                 should_allow_unshielded_coinbase_spends = false\n\n\
+                 [network.testnet_parameters.activation_heights]\nNU6 = 1\n\"NU6.2\" = 1\n\"NU6.3\" = 1\n\n\
+                 [rpc]\nlisten_addr = \"127.0.0.1:{RPC_PORT}\"\nenable_cookie_auth = true\ncookie_dir = \"{d}\"\n\n\
+                 [state]\ncache_dir = \"{d}/state\"\n\n[mining]\ninternal_miner = false\n\n\
+                 [tracing]\nfilter = \"warn\"\n"
+            );
+            fs::write(dir.join("zecnerod.toml"), cfg).unwrap();
+            let log = fs::File::create(dir.join("node.log")).unwrap();
+            let child = std::process::Command::new(bin)
+                .arg("-c")
+                .arg(dir.join("zecnerod.toml"))
+                .arg("start")
+                .stdout(log.try_clone().unwrap())
+                .stderr(log)
+                .spawn()
+                .unwrap();
+            let node = Node(child);
+            let rpc = RpcConfig {
+                url: format!("http://127.0.0.1:{RPC_PORT}"),
+                cookie_path: Some(dir.join(".cookie")),
+                timeout_secs: 300,
+                mode: NodeMode::OwnNode,
+            };
+            let start = Instant::now();
+            while Rpc::new(rpc.clone()).unwrap().block_count().is_err() {
+                assert!(start.elapsed() < Duration::from_secs(90), "zecnerod did not answer; see node.log");
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            (node, rpc)
+        }
+
+        fn mine(rpc: &Rpc, n: u32, to: &str) {
+            rpc.call("generatetoaddress", json!([n, to])).unwrap();
+        }
+
+        fn node_view(network: Network, port: u16, cookie: &Path) -> SettingsView {
+            SettingsView { cookie_path: cookie.display().to_string(), ..own_node(network, port, Path::new("")) }
+        }
+
+        /// Waits until the app's wallet has caught up with the node's tip.
+        fn synced(t: &tauri::App<MockRuntime>, rpc: &Rpc) {
+            let tip = rpc.block_count().unwrap();
+            let start = Instant::now();
+            loop {
+                t.state::<AppState>().worker.fresh_round(Duration::from_secs(60));
+                let s = view(t).sync;
+                if s.scanned_height == Some(tip) && s.transparent_height == tip {
+                    return;
+                }
+                assert!(start.elapsed() < Duration::from_secs(300), "not synced to {tip}: {s:?}");
+            }
+        }
+
+        fn orchard(t: &tauri::App<MockRuntime>) -> String {
+            block_on(wallet_overview(t.state())).unwrap().orchard
+        }
+
+        fn send(t: &tauri::App<MockRuntime>, to: &str, amount: &str) -> Result<String, String> {
+            let req =
+                SendRequest { to: to.into(), amount: Some(amount.into()), max: false, memo: None, from_shielded: true };
+            let pv = block_on(send_preview(t.state(), req))?;
+            block_on(send_confirm(t.state(), pv.id))
+        }
+
+        /// Forwards each request to the node, except sendrawtransaction, which gets the 429 of
+        /// a rate-limiting public node: the transaction never reaches the node.
+        fn refusing_proxy(node: &str) {
+            let listener = std::net::TcpListener::bind(("127.0.0.1", PROXY_PORT)).unwrap();
+            let node = node.to_string();
+            std::thread::spawn(move || {
+                for mut s in listener.incoming().flatten() {
+                    let mut r = BufReader::new(s.try_clone().unwrap());
+                    let (mut len, mut auth) = (0, String::new());
+                    loop {
+                        let mut line = String::new();
+                        if r.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                            break;
+                        }
+                        let (k, v) = line.split_once(':').unwrap_or((&line, ""));
+                        match k.to_ascii_lowercase().as_str() {
+                            "content-length" => len = v.trim().parse().unwrap_or(0),
+                            "authorization" => auth = v.trim().to_string(),
+                            _ => {}
+                        }
+                    }
+                    let mut body = vec![0u8; len];
+                    let _ = r.read_exact(&mut body);
+                    let (code, reply) = if body.windows(20).any(|w| w == b"\"sendrawtransaction\"") {
+                        let busy = r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32005,"message":"rate limited"}}"#;
+                        (429, busy.to_string())
+                    } else {
+                        forward(&node, &auth, &body)
+                    };
+                    let _ = write!(
+                        s,
+                        "HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\
+                         connection: close\r\n\r\n{reply}",
+                        reply.len()
+                    );
+                }
+            });
+        }
+
+        fn forward(node: &str, auth: &str, body: &[u8]) -> (u16, String) {
+            let addr = node.trim_start_matches("http://");
+            let mut c = std::net::TcpStream::connect(addr).unwrap();
+            let _ = write!(
+                c,
+                "POST / HTTP/1.0\r\nhost: {addr}\r\nauthorization: {auth}\r\ncontent-type: application/json\r\n\
+                 content-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            c.write_all(body).unwrap();
+            let mut answer = String::new();
+            c.read_to_string(&mut answer).unwrap();
+            let (head, reply) = answer.split_once("\r\n\r\n").unwrap_or((&answer, ""));
+            let code = head.split(' ').nth(1).and_then(|c| c.parse().ok()).unwrap_or(500);
+            (code, reply.to_string())
+        }
+
+        #[test]
+        #[ignore = "needs a zecnerod binary (ZECNEROD_BIN)"]
+        fn create_restore_receive_send_and_a_kept_send() {
+            let dir = std::env::temp_dir().join(format!("zmr-gui-regtest-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            let (node, cfg) = start_node(&dir);
+            let rpc = Rpc::new(cfg.clone()).unwrap();
+            let cookie = dir.join(".cookie");
+            let direct = node_view(Network::Regtest, RPC_PORT, &cookie);
+
+            // A: created through the pages' commands, with the phrase check.
+            let (a, adir) = test_app("rt-a");
+            block_on(settings_set(a.state(), direct.clone())).unwrap();
+            block_on(onboard_new(a.state(), PASS.into(), PASS.into())).unwrap();
+            let words = Zeroizing::new(block_on(onboard_reveal(a.state())).unwrap());
+            assert_eq!(words.len(), 24);
+            assert!(block_on(receive_unified_address(a.state())).is_err(), "an address before the phrase check");
+            let qs = block_on(onboard_challenge(a.state())).unwrap();
+            let answers = qs.iter().map(|q| Answer { n: q.n, w: words[q.n - 1].clone() }).collect();
+            assert!(block_on(onboard_verify(a.state(), answers)).unwrap());
+
+            // Receive: the mining address takes a block reward; once mature, Shield moves it to Orchard.
+            let a_t = block_on(receive_address(a.state())).unwrap().addr;
+            let a_u = block_on(receive_unified_address(a.state())).unwrap().addr;
+            assert!(a_t.starts_with("nm") && a_u.starts_with("nuregtest1"), "{a_t} {a_u}");
+            mine(&rpc, 1, &a_t);
+            mine(&rpc, 100, ELSEWHERE);
+            synced(&a, &rpc);
+            let pv = block_on(shield_preview(a.state())).unwrap();
+            block_on(send_confirm(a.state(), pv.id)).unwrap();
+            mine(&rpc, 1, ELSEWHERE);
+            synced(&a, &rpc);
+            let funded = orchard(&a);
+            assert_ne!(funded, "0.00000000 ZMR");
+
+            // Restore: the same phrase in another app gives the same address and finds the funds.
+            let (r, rdir) = test_app("rt-r");
+            block_on(settings_set(r.state(), direct.clone())).unwrap();
+            block_on(restore_wallet(r.state(), words.join(" "), PASS.into(), PASS.into(), None)).unwrap();
+            synced(&r, &rpc);
+            // Both synced, so both know this chain is Orchard only and show the same Orchard-only address.
+            let a_u = block_on(receive_unified_address(a.state())).unwrap().addr;
+            assert_eq!(block_on(receive_unified_address(r.state())).unwrap().addr, a_u);
+            assert_eq!(orchard(&r), funded);
+            block_on(lock_wallet(r.state())).unwrap();
+
+            // Send: A pays B's unified address from Orchard.
+            let (b, bdir) = test_app("rt-b");
+            block_on(settings_set(b.state(), direct.clone())).unwrap();
+            restore(&b, SeedPhrase::generate().phrase());
+            let b_u = block_on(receive_unified_address(b.state())).unwrap().addr;
+            send(&a, &b_u, "1").unwrap();
+            mine(&rpc, 1, ELSEWHERE);
+            synced(&b, &rpc);
+            assert_eq!(orchard(&b), "1.00000000 ZMR");
+
+            // A kept send: the node never got it, so the page says it is pending and not to send it again.
+            refusing_proxy(&cfg.url);
+            block_on(settings_set(a.state(), node_view(Network::Regtest, PROXY_PORT, &cookie))).unwrap();
+            let e = send(&a, &b_u, "1").unwrap_err();
+            assert!(e.contains("saved as pending") && e.contains("Don't send it again"), "{e}");
+            assert!(!e.to_lowercase().contains("try again"), "{e}");
+            assert!(rpc.raw_mempool().unwrap().is_empty());
+            // Straight to the node again: the next sync broadcasts it, once; mined, B is paid once.
+            block_on(settings_set(a.state(), direct)).unwrap();
+            let start = Instant::now();
+            while rpc.raw_mempool().unwrap().is_empty() {
+                assert!(start.elapsed() < Duration::from_secs(120), "the kept send never went out");
+                a.state::<AppState>().worker.fresh_round(Duration::from_secs(30));
+            }
+            assert_eq!(rpc.raw_mempool().unwrap().len(), 1);
+            mine(&rpc, 1, ELSEWHERE);
+            synced(&a, &rpc);
+            synced(&b, &rpc);
+            assert_eq!(orchard(&b), "2.00000000 ZMR");
+            assert!(rpc.raw_mempool().unwrap().is_empty());
+
+            for (t, d) in [(&a, adir), (&b, bdir)] {
+                block_on(lock_wallet(t.state())).unwrap();
+                let _ = fs::remove_dir_all(d);
+            }
+            let _ = fs::remove_dir_all(rdir);
+            drop(node);
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
 }
