@@ -48,24 +48,26 @@ fn legacy_mode() -> NodeMode {
     NodeMode::OwnNode
 }
 
-/// The public Mainnet node of the phone builds: zecnero-gateway, which serves
-/// the wallet's methods and `GET /health`.
-const MOBILE_MAINNET_NODE_URL: &str = "https://rpc.zecnero.org";
+/// The public Mainnet node: zecnero-gateway, which serves the wallet's
+/// methods and `GET /health`. The library has no public Mainnet node.
+const MAINNET_NODE_URL: &str = "https://rpc.zecnero.org";
 
 /// The networks the settings page offers, each with its public node (empty
-/// if it has none). The desktop page keeps Testnet and Regtest.
+/// if it has none). Phones offer no Regtest: there is no node on the phone.
 fn networks() -> Vec<(Network, String)> {
-    let nets: &[Network] =
-        if cfg!(mobile) { &[Network::Mainnet, Network::Testnet] } else { &[Network::Testnet, Network::Regtest] };
+    let nets: &[Network] = if cfg!(mobile) {
+        &[Network::Mainnet, Network::Testnet]
+    } else {
+        &[Network::Mainnet, Network::Testnet, Network::Regtest]
+    };
     nets.iter().map(|&n| (n, public_config(n).map(|c| c.url).unwrap_or_default())).collect()
 }
 
 impl Default for Settings {
-    /// A fresh install: on a phone, Mainnet through its public node; on the
-    /// desktop, Testnet through the public node.
+    /// A fresh install: Mainnet through its public node.
     fn default() -> Self {
         Settings {
-            network: if cfg!(mobile) { Network::Mainnet } else { Network::Testnet },
+            network: Network::Mainnet,
             node_mode: NodeMode::Public,
             rpc_port: None,
             cookie_path: None,
@@ -99,9 +101,7 @@ pub struct SettingsView {
 /// The public node for `network`, if it has one.
 pub fn public_config(network: Network) -> Option<RpcConfig> {
     let mut c = match network {
-        Network::Mainnet if cfg!(mobile) => {
-            RpcConfig { mode: NodeMode::Public, ..RpcConfig::custom(MOBILE_MAINNET_NODE_URL).ok()? }
-        }
+        Network::Mainnet => RpcConfig { mode: NodeMode::Public, ..RpcConfig::custom(MAINNET_NODE_URL).ok()? },
         _ => RpcConfig::public(network).ok()?,
     };
     if let Some(u) = std::env::var_os(PUBLIC_URL_OVERRIDE) {
@@ -270,23 +270,24 @@ mod tests {
     }
 
     #[test]
-    fn phones_start_on_mainnet_and_offer_testnet() {
+    fn fresh_install_starts_on_mainnet_and_offers_testnet() {
         let s = Settings::default();
         let offered: Vec<Network> = s.view().networks.iter().map(|n| n.0).collect();
+        let node = s.rpc_config();
+        assert_eq!((s.network, node.mode, node.url.as_str()), (Network::Mainnet, NodeMode::Public, MAINNET_NODE_URL));
+        assert!(node.cookie_path.is_none());
         if cfg!(mobile) {
-            assert_eq!((s.network, offered), (Network::Mainnet, vec![Network::Mainnet, Network::Testnet]));
-            let node = s.rpc_config();
-            assert_eq!((node.mode, node.url.as_str()), (NodeMode::Public, MOBILE_MAINNET_NODE_URL));
+            assert_eq!(offered, vec![Network::Mainnet, Network::Testnet]);
         } else {
-            assert_eq!((s.network, offered), (Network::Testnet, vec![Network::Testnet, Network::Regtest]));
+            assert_eq!(offered, vec![Network::Mainnet, Network::Testnet, Network::Regtest]);
         }
         assert!(s.view().networks.iter().all(|(n, url)| url.is_empty() == (*n == Network::Regtest)));
         let mut v = own_view(Network::Mainnet, 8732, "");
-        assert!(config_from_view(&v).is_ok());
+        assert_eq!(config_from_view(&v).unwrap().url, "http://127.0.0.1:8732");
         v.node_mode = NodeMode::Public;
-        assert_eq!(config_from_view(&v).is_ok(), cfg!(mobile));
+        assert_eq!(config_from_view(&v).unwrap().url, MAINNET_NODE_URL);
         v.network = Network::Testnet;
-        assert!(config_from_view(&v).is_ok());
+        assert_eq!(config_from_view(&v).unwrap().url, zecnero_wallet::PUBLIC_NODE_URL);
     }
 
     #[test]
@@ -323,7 +324,7 @@ mod tests {
     fn coinbase_option_is_off_by_default_and_after_a_network_switch() {
         let mut s = Settings::default();
         assert!(!s.allow_unshielded_coinbase);
-        // Phones start on Mainnet; from there, Testnet would be a switch.
+        // A fresh install is on Mainnet; from there, Testnet would be a switch.
         s.network = Network::Testnet;
         let v = |network, on| SettingsView { allow_unshielded_coinbase: on, ..own_view(network, 18732, "") };
         s.apply(v(Network::Testnet, true)).unwrap();

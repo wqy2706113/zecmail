@@ -1190,8 +1190,12 @@ pub async fn wallet_rescan(app: State<'_, AppState>) -> Result<String, String> {
 
 // ---------------------------------------------------------------- shielded
 
-/// Shown in place of the Sapling address from NU2 (library API v4.4).
+/// Shown in place of the Sapling address: on Mainnet, where no payment ever goes to Sapling, and
+/// on the Testnet from NU2 (library API v4.4).
 fn orchard_only_receive(v: &View) -> String {
+    if v.network == Some(Network::Mainnet) {
+        return "Mainnet is Orchard only: every payment goes to your unified (nu\u{2026}) address above.".into();
+    }
     let at = v.orchard_only_height.map(|h| format!(" (block {})", group(h.into()))).unwrap_or_default();
     format!(
         "Sapling addresses can no longer be paid: from NU2{at} every payment goes to Orchard. Give payers \
@@ -1471,6 +1475,9 @@ mod tests {
         let e = sapling_receive(&v).unwrap_err();
         assert!(e.contains("from NU2 (block 44,842)") && e.contains("unified (nu\u{2026}) address"), "{e}");
         assert_eq!(receive_view(v.u_address.clone()).unwrap().addr, "nutest1example");
+        let mainnet = View { network: Some(Network::Mainnet), orchard_only_height: Some(1), ..v.clone() };
+        let e = sapling_receive(&mainnet).unwrap_err();
+        assert!(e.starts_with("Mainnet is Orchard only") && !e.contains("NU2"), "{e}");
         v.u_address.clear();
         assert_eq!(sapling_receive(&v).unwrap_err(), "The wallet is locked.");
     }

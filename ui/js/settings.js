@@ -2,7 +2,7 @@
   'use strict';
   var BACK_FROM_SETTINGS = { wallet: 'wallet.html', unlock: 'unlock.html', welcome: 'welcome.html' };
   var ACCENT = '#F26822';
-  var NETS = [['Testnet', 'Testnet'], ['Regtest', 'Regtest']];
+  var NETS = [['Mainnet', 'https://rpc.zecnero.org'], ['Testnet', 'https://node.zecnero.org'], ['Regtest', '']];
   // What a node you do not run learns, and what it cannot. Kept in one place
   // so the settings page and the docs say the same thing.
   var PRIVACY = 'What the public node (or any node you do not run) can see: your IP address; each transaction you ' +
@@ -41,8 +41,8 @@
     renderVals() {
       var st = this.state;
       var self = this;
-      var net = st.net || 'Testnet';
-      var nets = st.nets || NETS.map(function (n) { return [n[0], n[0] === 'Testnet' ? 'https://node.zecnero.org' : '']; });
+      var net = st.net || 'Mainnet';
+      var nets = st.nets || NETS;
       var publicUrl = (nets.filter(function (n) { return n[0] === net; })[0] || [net, ''])[1];
       var hasPublic = !!publicUrl;
       var mode = st.mode || (hasPublic ? 'Public' : 'OwnNode');
