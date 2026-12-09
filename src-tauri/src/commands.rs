@@ -77,6 +77,8 @@ pub struct View {
 
 pub struct App {
     config_dir: PathBuf,
+    /// Where the wallet files are, if not the library's default folder.
+    wallet_dir: Option<PathBuf>,
     settings: Mutex<Settings>,
     pub(crate) wallet: Mutex<Option<Wallet>>,
     onboarding: Mutex<Option<Onboarding>>,
@@ -95,9 +97,15 @@ pub type AppState = Arc<App>;
 
 impl App {
     pub fn new(config_dir: PathBuf) -> AppState {
+        // For testing a packaged build without the user's wallet files.
+        Self::with_wallet_dir(config_dir, std::env::var_os("ZECNERO_GUI_WALLET_DIR").map(PathBuf::from))
+    }
+
+    fn with_wallet_dir(config_dir: PathBuf, wallet_dir: Option<PathBuf>) -> AppState {
         let settings = Settings::load(&config_dir);
         Arc::new(App {
             config_dir,
+            wallet_dir,
             settings: Mutex::new(settings),
             wallet: Mutex::new(None),
             onboarding: Mutex::new(None),
@@ -137,9 +145,8 @@ impl App {
 
     fn wallet_path(&self) -> PathBuf {
         let p = default_wallet_path(lock(&self.settings).network);
-        // For testing a packaged build without the user's wallet files.
-        match (std::env::var_os("ZECNERO_GUI_WALLET_DIR"), p.file_name()) {
-            (Some(dir), Some(name)) => PathBuf::from(dir).join(name),
+        match (&self.wallet_dir, p.file_name()) {
+            (Some(dir), Some(name)) => dir.join(name),
             _ => p,
         }
     }
@@ -548,19 +555,21 @@ fn parse_birthday(s: Option<&str>) -> Result<Option<u32>, String> {
 // ---------------------------------------------------------------- settings
 
 /// With a wallet open, the page shows that wallet's node (from its file);
-/// otherwise the settings for the next wallet.
+/// otherwise the settings for the next wallet. When the page picks another
+/// network, `network` asks for that network's own node settings.
 #[tauri::command]
-pub async fn settings_get(app: State<'_, AppState>) -> Result<SettingsView, String> {
-    let (network, rpc) = {
+pub async fn settings_get(app: State<'_, AppState>, network: Option<Network>) -> Result<SettingsView, String> {
+    let (open, rpc) = {
         let v = lock(&app.view);
         (v.network, v.rpc.clone())
     };
     let s = lock(&app.settings);
-    Ok(match (network, rpc) {
-        (Some(n), Some(rpc)) if app.unlocked.load(Ordering::SeqCst) => {
+    let network = network.unwrap_or(s.network);
+    Ok(match (open, rpc) {
+        (Some(n), Some(rpc)) if n == network && app.unlocked.load(Ordering::SeqCst) => {
             crate::settings::view_of(n, &rpc, s.allow_unshielded_coinbase, s.custom_url.as_deref())
         }
-        _ => s.view(),
+        _ => s.view_for(network),
     })
 }
 
@@ -1320,6 +1329,118 @@ pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::path::Path;
+
+    use tauri::async_runtime::block_on;
+    use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
+    use tauri::Manager;
+    use zecnero_wallet::SeedPhrase;
+
+    const PASS: &str = "a test passphrase";
+
+    /// The app with its settings and wallet files in a fresh folder, held by
+    /// Tauri as in the real app, so that tests call the commands themselves.
+    fn test_app(name: &str) -> (tauri::App<MockRuntime>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("zmr-gui-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("wallets")).unwrap();
+        let app = App::with_wallet_dir(dir.join("config"), Some(dir.join("wallets")));
+        (mock_builder().manage(app).build(mock_context(noop_assets())).unwrap(), dir)
+    }
+
+    /// Your own node at `port`, with a cookie file that does not exist: the
+    /// wallet stops at the cookie and never connects.
+    fn own_node(network: Network, port: u16, dir: &Path) -> SettingsView {
+        SettingsView {
+            network,
+            node_mode: NodeMode::OwnNode,
+            rpc_port: port,
+            cookie_path: dir.join("no.cookie").display().to_string(),
+            custom_url: String::new(),
+            allow_unshielded_coinbase: false,
+            public_url: String::new(),
+            networks: Vec::new(),
+        }
+    }
+
+    fn restore(t: &tauri::App<MockRuntime>, phrase: &str) {
+        block_on(restore_wallet(t.state(), phrase.into(), PASS.into(), PASS.into(), None)).unwrap();
+    }
+
+    fn view(t: &tauri::App<MockRuntime>) -> View {
+        lock(&t.state::<AppState>().view).clone()
+    }
+
+    #[test]
+    fn switching_networks_keeps_each_wallet_and_its_node() {
+        let (t, dir) = test_app("switch");
+        let seed = SeedPhrase::generate();
+        block_on(settings_set(t.state(), own_node(Network::Testnet, 28621, &dir))).unwrap();
+        restore(&t, seed.phrase());
+        // A second unified address, so the Testnet file holds state of its own.
+        let testnet = block_on(receive_new_unified_address(t.state())).unwrap().addr;
+        let testnet_t = view(&t).t_address;
+        assert!(testnet.starts_with("nutest1") && testnet_t.starts_with("nm"), "{testnet} {testnet_t}");
+
+        // Mainnet starts from its own node, not the Testnet's; switching closes the Testnet wallet.
+        let v = block_on(settings_get(t.state(), Some(Network::Mainnet))).unwrap();
+        assert_eq!((v.node_mode, v.custom_url.as_str()), (NodeMode::Public, ""));
+        block_on(settings_set(t.state(), own_node(Network::Mainnet, 28622, &dir))).unwrap();
+        let s = status(&t.state::<AppState>());
+        assert_eq!((s.network, s.has_wallet, s.unlocked), (Network::Mainnet, false, false));
+        restore(&t, seed.phrase());
+        let (mainnet, mainnet_t) = (view(&t).u_address, view(&t).t_address);
+        assert!(mainnet.starts_with("nu1") && mainnet_t.starts_with("N1"), "{mainnet} {mainnet_t}");
+
+        // Back to the Testnet with what the page shows for it: its node, and its wallet as it was left.
+        let v = block_on(settings_get(t.state(), Some(Network::Testnet))).unwrap();
+        assert_eq!((v.node_mode, v.rpc_port), (NodeMode::OwnNode, 28621));
+        block_on(settings_set(t.state(), v)).unwrap();
+        assert!(status(&t.state::<AppState>()).has_wallet);
+        assert!(!block_on(unlock(t.state(), PASS.into())).unwrap());
+        let v = view(&t);
+        assert_eq!((v.network, v.u_address, v.t_address), (Some(Network::Testnet), testnet, testnet_t));
+        assert_eq!(v.rpc.unwrap().url, "http://127.0.0.1:28621");
+
+        // And Mainnet again.
+        let v = block_on(settings_get(t.state(), Some(Network::Mainnet))).unwrap();
+        assert_eq!((v.node_mode, v.rpc_port), (NodeMode::OwnNode, 28622));
+        block_on(settings_set(t.state(), v)).unwrap();
+        assert!(!block_on(unlock(t.state(), PASS.into())).unwrap());
+        let v = view(&t);
+        assert_eq!((v.network, v.u_address, v.t_address), (Some(Network::Mainnet), mainnet, mainnet_t));
+        assert_eq!(v.rpc.unwrap().url, "http://127.0.0.1:28622");
+        block_on(lock_wallet(t.state())).unwrap();
+        let files: Vec<PathBuf> = [Network::Mainnet, Network::Testnet]
+            .iter()
+            .map(|n| dir.join("wallets").join(default_wallet_path(*n).file_name().unwrap()))
+            .collect();
+        assert!(files.iter().all(|f| f.is_file()), "{files:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// For checking that one recovery phrase gives the same addresses in every Zecnero wallet:
+    /// prints the receive addresses this app shows on Mainnet and on the Testnet for the phrase
+    /// in the file named by `ZECNERO_GUI_PHRASE_FILE`, restored through the Restore page's
+    /// command, with no node. Run: `ZECNERO_GUI_PHRASE_FILE=<file> cargo test
+    /// receive_addresses_for_a_phrase -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "reads a recovery phrase from the file in ZECNERO_GUI_PHRASE_FILE"]
+    fn receive_addresses_for_a_phrase() {
+        let file = std::env::var_os("ZECNERO_GUI_PHRASE_FILE").expect("ZECNERO_GUI_PHRASE_FILE");
+        let phrase = Zeroizing::new(fs::read_to_string(file).unwrap());
+        let (t, dir) = test_app("phrase");
+        for network in [Network::Mainnet, Network::Testnet] {
+            block_on(settings_set(t.state(), own_node(network, 1, &dir))).unwrap();
+            restore(&t, phrase.trim());
+            let unified = block_on(receive_unified_address(t.state())).unwrap().addr;
+            let mining = block_on(receive_address(t.state())).unwrap().addr;
+            println!("{network} unified: {unified}\n{network} transparent (mining): {mining}");
+            block_on(lock_wallet(t.state())).unwrap();
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn log_scrub_cuts_addresses() {

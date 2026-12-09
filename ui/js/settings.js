@@ -27,9 +27,22 @@
         });
       }, function (e) { self.setState({ msg: e.message, bad: true }); });
     }
+    // Each network has its own node settings: picking one shows what was
+    // last saved for it, and nothing typed for the network left behind.
+    pickNet(net) {
+      var self = this;
+      self.setState({ net: net, mode: null, port: '', cookie: '', url: '', cb: false, fresh: true, msg: '', bad: false });
+      api('settings_get', { network: net }).then(function (s) {
+        if (self.state.net !== s.network) return;
+        self.setState({
+          mode: s.nodeMode, port: String(s.rpcPort), cookie: s.cookiePath || '', url: s.customUrl || '',
+          cb: !!s.allowUnshieldedCoinbase, fresh: true
+        });
+      }, function (e) { self.setState({ msg: e.message, bad: true }); });
+    }
     // Keeps what was typed in fields that the next render may hide.
     keep() {
-      var st = {};
+      var st = { fresh: false };
       var p = document.getElementById('port'), c = document.getElementById('cookie'), u = document.getElementById('nodeurl');
       if (p) st.port = p.value;
       if (c) st.cookie = c.value;
@@ -72,7 +85,7 @@
           return {
             label: n[0], on: on ? 'true' : 'false',
             bg: on ? ACCENT : 'transparent', fg: on ? '#1A1A1A' : '#D9D9D9',
-            pick: function () { var k = self.keep(); k.net = n[0]; self.setState(k); }
+            pick: function () { if (n[0] !== net) self.pickNet(n[0]); }
           };
         }),
         netNote: net === 'Regtest' ? 'Regtest is for local testing against your own node only.'
@@ -81,7 +94,7 @@
         modes: modes,
         isOwn: mode === 'OwnNode', isCustom: mode === 'Custom',
         privacy: mode === 'OwnNode' ? OWN_PRIVACY : PRIVACY,
-        cbChecked: !!st.cb, debugOption: net !== 'Mainnet',
+        cbChecked: !!st.cb, debugOption: net !== 'Mainnet', fresh: st.fresh ? 'true' : null,
         msg: st.msg || '', msgColor: st.bad ? '#E8A090' : ACCENT,
         // Explicit routes: back returns to the screen that opened Settings.
         back: function () { go(BACK_FROM_SETTINGS[new URLSearchParams(location.search).get('from')] || 'index.html'); },
