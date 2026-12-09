@@ -1,8 +1,8 @@
 # zecnero-wallet-gui status
 
-Tauri 2 desktop wallet, Windows first. Testnet beta: transparent, Sapling
-and Orchard (unified addresses). Every key, address, amount, fee,
-coin-selection, proving and signing operation is a call into
+Tauri 2 desktop wallet, Windows first. Beta: Mainnet (Orchard only) by
+default, with the Testnet and Regtest selectable. Every key, address,
+amount, fee, coin-selection, proving and signing operation is a call into
 `zecnero-wallet` (../zecnero-wallet, API.md v4.4). This
 crate holds no wallet logic.
 
@@ -18,7 +18,7 @@ block 1), and the overview names the server that does not answer, with Retry and
 server. 49 unit tests pass on Linux and as a Windows exe, and clippy is clean on both. Two
 ignored tests: one drives the pages' commands on a Regtest zecnerod (`ZECNEROD_BIN`), including
 a send whose broadcast fails and goes out once later; the other prints the receive addresses
-for a phrase read from a file. The README still describes the Testnet beta.
+for a phrase read from a file.
 
 ## 0.4.0 (Testnet NU2: Orchard only from NU2; not yet built or uploaded)
 
