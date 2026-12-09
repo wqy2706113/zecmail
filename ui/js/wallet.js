@@ -51,6 +51,13 @@
       if (this.state.screen === 'history') this.loadHistory();
     }
 
+    retry() {
+      var self = this;
+      self.setState({ retrying: true, actErr: '' });
+      api('node_retry').then(function () { self.setState({ retrying: false }); self.refresh(); },
+        function (e) { self.setState({ retrying: false, actErr: e.message }); });
+    }
+
     loadHistory() {
       var self = this;
       api('wallet_history').then(function (h) { self.setState({ history: h.rows, historyNote: h.note }); },
@@ -195,6 +202,11 @@
         syncLabel: sync ? sync.label : 'Connecting\u2026',
         syncDetail: sync ? sync.detail : '',
         scanNote: ov ? ov.scanNote : '',
+        offlineTitle: ov ? ov.offlineTitle : '',
+        offlineText: ov ? ov.offlineText : '',
+        retry: function () { self.retry(); },
+        retrying: !!st.retrying,
+        changeServer: function () { go('settings.html?from=wallet'); },
 
         isOverview: s === 'overview',
         total: ov ? ov.total : '—',

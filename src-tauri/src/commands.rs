@@ -699,6 +699,9 @@ pub struct Overview {
     /// Set while the wallet has not caught up: what the figures cover.
     scan_note: String,
     mode: Option<NodeMode>,
+    /// Set while the node can't be reached (`offline_note`).
+    offline_title: String,
+    offline_text: String,
 }
 
 fn short(s: &str) -> String {
@@ -828,6 +831,30 @@ fn live_scanned(app: &App) -> Option<u32> {
     lock(&app.progress).as_ref().map(|p| p.scanned.load(Ordering::Relaxed)).filter(|s| *s > 0)
 }
 
+/// The overview's notice while the node can't be reached, as Mainnet's public server is before
+/// the network starts: what does not answer, and that nothing is lost while the wallet keeps
+/// trying. Empty while the node answers, and until the first round since opening has ended.
+fn offline_note(v: &View) -> (String, String) {
+    let Some(rpc) = v.rpc.as_ref().filter(|_| !v.node.pending && !v.node.reachable) else {
+        return Default::default();
+    };
+    let host = rpc.url.trim_start_matches("https://").trim_start_matches("http://");
+    let (title, what) = match rpc.mode {
+        NodeMode::OwnNode => (
+            "Can't reach your node",
+            format!("zecnerod at {host} does not answer. Start it, or choose another node."),
+        ),
+        NodeMode::Public if v.network == Some(Network::Mainnet) => (
+            "Can't reach the server",
+            format!("{host} does not answer. Before Mainnet starts, its public server does not answer at all."),
+        ),
+        _ => ("Can't reach the server", format!("{host} does not answer.")),
+    };
+    let calm = "The wallet keeps trying by itself. Your keys and addresses stay on this computer, so nothing is \
+                lost while it waits.";
+    (title.into(), format!("{what} {calm}"))
+}
+
 pub(crate) fn current_sync_view(app: &App, v: &View) -> SyncView {
     let mode = v.rpc.as_ref().map(|r| r.mode).unwrap_or(NodeMode::OwnNode);
     let network = v.network.unwrap_or(Network::Testnet);
@@ -847,6 +874,7 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
     let note = scan_note(&v, live_scanned(&app));
     let (move_sapling, sapling_note) =
         v.balance.as_ref().filter(|_| known).map(|b| sapling_move(&v, b)).unwrap_or_default();
+    let (offline_title, offline_text) = offline_note(&v);
     Ok(match v.balance.as_ref().filter(|_| known) {
         Some(b) => Overview {
             total: zmr(b.total),
@@ -868,6 +896,8 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             sync,
             scan_note: note,
             mode: v.rpc.as_ref().map(|r| r.mode),
+            offline_title,
+            offline_text,
         },
         None => Overview {
             total: dash(),
@@ -889,6 +919,8 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             sync,
             scan_note: note,
             mode: v.rpc.as_ref().map(|r| r.mode),
+            offline_title,
+            offline_text,
         },
     })
 }
@@ -907,6 +939,18 @@ pub async fn wallet_history(app: State<'_, AppState>) -> Result<History, String>
     }
     let v = lock(&app.view).clone();
     Ok(History { rows: v.history.iter().map(row).collect(), note: scan_note(&v, live_scanned(&app)) })
+}
+
+/// Retry on the overview's notice that the node can't be reached: the next
+/// sync round starts now, and the status says so until it ends.
+#[tauri::command]
+pub async fn node_retry(app: State<'_, AppState>) -> Result<(), String> {
+    if !app.unlocked.load(Ordering::SeqCst) {
+        return Err("The wallet is locked.".into());
+    }
+    lock(&app.view).node = NodeState { pending: true, ..Default::default() };
+    app.worker.wake();
+    Ok(())
 }
 
 // ---------------------------------------------------------------- receive
@@ -1330,6 +1374,7 @@ pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, Str
 mod tests {
     use super::*;
 
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::path::Path;
 
     use tauri::async_runtime::block_on;
@@ -1370,6 +1415,118 @@ mod tests {
 
     fn view(t: &tauri::App<MockRuntime>) -> View {
         lock(&t.state::<AppState>().view).clone()
+    }
+
+    fn custom_node(network: Network, url: &str) -> SettingsView {
+        SettingsView { node_mode: NodeMode::Custom, custom_url: url.into(), ..own_node(network, 1, Path::new("")) }
+    }
+
+    /// A server that answers every request with Cloudflare's 530 page, as
+    /// rpc.zecnero.org does before the Mainnet node behind it is up.
+    fn cloudflare_530(port: u16) -> String {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        std::thread::spawn(move || {
+            for mut s in listener.incoming().flatten() {
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let mut len = 0;
+                loop {
+                    let mut line = String::new();
+                    if r.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap_or(0);
+                    }
+                }
+                let _ = r.read_exact(&mut vec![0; len]);
+                let body = "error code: 1033";
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 530 \r\ncontent-type: text/plain\r\ncontent-length: {}\r\n\
+                     connection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        format!("http://127.0.0.1:{port}")
+    }
+
+    /// Mainnet before its public server answers: a wallet is created and opens
+    /// all the same, scans from block 1 because no tip could be had, says
+    /// calmly that the server can't be reached, and opens again as it was.
+    fn mainnet_without_a_server(name: &str, node: SettingsView) {
+        let (t, dir) = test_app(name);
+        block_on(settings_set(t.state(), node)).unwrap();
+        block_on(onboard_new(t.state(), PASS.into(), PASS.into())).unwrap();
+        let v = view(&t);
+        assert_eq!((v.network, v.sync.birthday), (Some(Network::Mainnet), 1));
+        assert!(v.u_address.starts_with("nu1") && v.t_address.starts_with("N1"), "{} {}", v.u_address, v.t_address);
+        let start = Instant::now();
+        while view(&t).node.pending {
+            assert!(start.elapsed() < Duration::from_secs(120), "no sync round ended");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let ov = block_on(wallet_overview(t.state())).unwrap();
+        assert_eq!(ov.offline_title, "Can't reach the server");
+        assert!(!ov.sync.ok && ov.sync.label.contains("unreachable"), "{:?}", ov.sync);
+        // Retry runs a round at once; the server still does not answer.
+        block_on(node_retry(t.state())).unwrap();
+        t.state::<AppState>().worker.fresh_round(Duration::from_secs(120));
+        assert_eq!(block_on(wallet_overview(t.state())).unwrap().offline_title, "Can't reach the server");
+        block_on(lock_wallet(t.state())).unwrap();
+        // The phrase check never ran, so unlocking asks for it again.
+        assert!(block_on(unlock(t.state(), PASS.into())).unwrap());
+        assert_eq!((view(&t).u_address, view(&t).t_address), (v.u_address, v.t_address));
+        block_on(lock_wallet(t.state())).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mainnet_server_name_that_does_not_resolve() {
+        mainnet_without_a_server("no-name", custom_node(Network::Mainnet, "https://rpc.zecnero.invalid"));
+    }
+
+    #[test]
+    fn mainnet_server_on_a_closed_port() {
+        mainnet_without_a_server("closed", custom_node(Network::Mainnet, "http://127.0.0.1:28624"));
+    }
+
+    #[test]
+    fn mainnet_server_answering_530() {
+        let url = cloudflare_530(28625);
+        mainnet_without_a_server("530", custom_node(Network::Mainnet, &url));
+    }
+
+    #[test]
+    fn mainnet_restore_without_a_server() {
+        let (t, dir) = test_app("restore-offline");
+        block_on(settings_set(t.state(), custom_node(Network::Mainnet, "https://rpc.zecnero.invalid"))).unwrap();
+        restore(&t, SeedPhrase::generate().phrase());
+        let v = view(&t);
+        assert_eq!((v.network, v.sync.birthday), (Some(Network::Mainnet), 1));
+        assert!(v.u_address.starts_with("nu1") && v.t_address.starts_with("N1"), "{} {}", v.u_address, v.t_address);
+        block_on(lock_wallet(t.state())).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn offline_note_names_the_server() {
+        let public = Settings::default().rpc_config();
+        let mut v = View { network: Some(Network::Mainnet), rpc: Some(public), ..Default::default() };
+        v.node = NodeState { pending: true, ..Default::default() };
+        assert_eq!(offline_note(&v), Default::default());
+        v.node.pending = false;
+        let (title, text) = offline_note(&v);
+        assert_eq!(title, "Can't reach the server");
+        assert!(text.starts_with("rpc.zecnero.org does not answer. Before Mainnet starts"), "{text}");
+        assert!(text.ends_with("so nothing is lost while it waits."), "{text}");
+        v.node.reachable = true;
+        assert_eq!(offline_note(&v), Default::default());
+        v.node.reachable = false;
+        v.rpc = Some(RpcConfig::default_for(Network::Mainnet));
+        let (title, text) = offline_note(&v);
+        assert_eq!(title, "Can't reach your node");
+        assert!(text.starts_with("zecnerod at 127.0.0.1:8732 does not answer."), "{text}");
     }
 
     #[test]

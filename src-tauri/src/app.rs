@@ -51,6 +51,7 @@ pub fn run() -> tauri::Result<()> {
             commands::settings_get,
             commands::settings_set,
             commands::node_test,
+            commands::node_retry,
             commands::wallet_overview,
             commands::wallet_history,
             commands::receive_address,
