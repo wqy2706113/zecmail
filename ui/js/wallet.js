@@ -51,6 +51,13 @@
       if (this.state.screen === 'history') this.loadHistory();
     }
 
+    retry() {
+      var self = this;
+      self.setState({ retrying: true, actErr: '' });
+      api('node_retry').then(function () { self.setState({ retrying: false }); self.refresh(); },
+        function (e) { self.setState({ retrying: false, actErr: e.message }); });
+    }
+
     loadHistory() {
       var self = this;
       api('wallet_history').then(function (h) { self.setState({ history: h.rows, historyNote: h.note }); },
@@ -187,7 +194,7 @@
       var sync = ov ? ov.sync : null;
       return {
         accent: ACCENT, tabs: tabs, title: titles[s], banner: st.actErr || st.ovErr || '', notice: st.notice || '',
-        badge: net === 'Regtest' ? 'Regtest · ' + (sapling ? 'Sapling and Orchard' : 'Orchard') : (sapling ? BADGE : 'Testnet beta · Orchard'),
+        badge: net === 'Regtest' ? 'Regtest · ' + (sapling ? 'Sapling and Orchard' : 'Orchard') : net === 'Mainnet' ? badgeFor(net) : (sapling ? badgeFor(net) : 'Testnet beta · Orchard'),
         rescan: function () { self.rescan(); },
         rescanBusy: !!st.rescanning,
         rescanLabel: st.rescanning ? 'Rescanning\u2026' : 'Rescan',
@@ -195,6 +202,11 @@
         syncLabel: sync ? sync.label : 'Connecting\u2026',
         syncDetail: sync ? sync.detail : '',
         scanNote: ov ? ov.scanNote : '',
+        offlineTitle: ov ? ov.offlineTitle : '',
+        offlineText: ov ? ov.offlineText : '',
+        retry: function () { self.retry(); },
+        retrying: !!st.retrying,
+        changeServer: function () { go('settings.html?from=wallet'); },
 
         isOverview: s === 'overview',
         total: ov ? ov.total : '—',

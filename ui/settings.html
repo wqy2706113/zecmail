@@ -26,17 +26,19 @@
 </div>
 <sc-if value="{{isOwn}}">
 <label for="port" css="margin-top: 18px; font-size: 14px; font-weight: 500; color: #D9D9D9;">RPC port</label>
-<input id="port" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" value="{{port}}" css="margin-top: 8px; width: 160px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
+<input id="port" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" value="{{port}}" data-reset="{{fresh}}" css="margin-top: 8px; width: 160px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
 <label for="cookie" css="margin-top: 18px; font-size: 14px; font-weight: 500; color: #D9D9D9;">Cookie file path</label>
-<input id="cookie" type="text" spellcheck="false" autocomplete="off" value="{{cookie}}" css="margin-top: 8px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
+<input id="cookie" type="text" spellcheck="false" autocomplete="off" value="{{cookie}}" data-reset="{{fresh}}" css="margin-top: 8px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
 <span css="margin-top: 8px; font-size: 13px; line-height: 1.5; color: #A6A6A6;">With zecnerod running in WSL, the cookie file is reachable from Windows through a path like \\wsl$\Ubuntu\home\you\.cache\zebra\.cookie.</span>
 </sc-if>
 <sc-if value="{{isCustom}}">
 <label for="nodeurl" css="margin-top: 18px; font-size: 14px; font-weight: 500; color: #D9D9D9;">Node URL</label>
-<input id="nodeurl" type="text" spellcheck="false" autocomplete="off" placeholder="https://node.example.org" value="{{customUrl}}" css="margin-top: 8px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
+<input id="nodeurl" type="text" spellcheck="false" autocomplete="off" placeholder="https://node.example.org" value="{{customUrl}}" data-reset="{{fresh}}" css="margin-top: 8px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
 </sc-if>
 <p id="privacy" css="margin: 18px 0 0; padding: 14px 16px; background: #262626; border: 1px solid #3A3A3A; font-size: 13px; line-height: 1.6; color: #D9D9D9;">{{privacy}}</p>
-<label css="margin-top: 18px; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: #D9D9D9; cursor: pointer;"><input id="cbspend" type="checkbox" checked="{{cbChecked}}" css="margin-top: 2px; flex-shrink: 0; width: 18px; height: 18px; accent-color: #F26822;"><span><span css="color: #F2B08C;">Debug, Testnet and Regtest only.</span> Spend mined coins without shielding them first. Only Zecnero Testnet before its network upgrade (NU1), or a Regtest node with should_allow_unshielded_coinbase_spends, accepts this; Mainnet never will, and the Testnet does not from NU1 on. Leave it off unless you know you need it.</span></label>
+<sc-if value="{{debugOption}}">
+<label css="margin-top: 18px; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: #D9D9D9; cursor: pointer;"><input id="cbspend" type="checkbox" checked="{{cbChecked}}" data-reset="{{fresh}}" css="margin-top: 2px; flex-shrink: 0; width: 18px; height: 18px; accent-color: #F26822;"><span><span css="color: #F2B08C;">Debug, Testnet and Regtest only.</span> Spend mined coins without shielding them first. Only Zecnero Testnet before its network upgrade (NU1), or a Regtest node with should_allow_unshielded_coinbase_spends, accepts this; Mainnet never will, and the Testnet does not from NU1 on. Leave it off unless you know you need it.</span></label>
+</sc-if>
 <p css="margin: 18px 0 0; min-height: 20px; font-size: 14px; color: {{msgColor}};">{{msg}}</p>
 <div css="margin-top: 14px; display: flex; gap: 12px;">
 <button type="button" onClick="{{save}}" disabled="{{busy}}" css="height: 48px; padding: 0 22px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Save and test</button>

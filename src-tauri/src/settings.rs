@@ -1,9 +1,10 @@
 //! GUI settings, kept in `gui-settings.json` in the app config directory.
 //!
-//! This file holds no secrets: the network, how to reach a node, and which
-//! wallet files have finished the backup check. Once a wallet is open, its
-//! node settings live in the wallet file (`Wallet::set_rpc_config`); these
-//! are the settings for the next wallet created or restored.
+//! This file holds no secrets: the network, how to reach a node on each
+//! network, and which wallet files have finished the backup check. Once a
+//! wallet is open, its node settings live in the wallet file
+//! (`Wallet::set_rpc_config`); these are the settings for the next wallet
+//! created or restored.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -42,23 +43,55 @@ pub struct Settings {
     /// Wallet files whose recovery phrase check passed.
     #[serde(default)]
     pub verified: Vec<PathBuf>,
+    /// The node settings of the other networks, as last saved, so that a
+    /// switch and back finds each network's own node again and a node is
+    /// never carried over to a network it does not serve.
+    #[serde(default)]
+    pub other_networks: Vec<NetworkNode>,
+}
+
+/// One network's node settings while another network is selected.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkNode {
+    pub network: Network,
+    pub node_mode: NodeMode,
+    pub rpc_port: Option<u16>,
+    pub cookie_path: Option<String>,
+    pub custom_url: Option<String>,
 }
 
 fn legacy_mode() -> NodeMode {
     NodeMode::OwnNode
 }
 
+/// The public Mainnet node: zecnero-gateway, which serves the wallet's
+/// methods and `GET /health`. The library has no public Mainnet node.
+const MAINNET_NODE_URL: &str = "https://rpc.zecnero.org";
+
+/// The networks the settings page offers, each with its public node (empty
+/// if it has none). Phones offer no Regtest: there is no node on the phone.
+fn networks() -> Vec<(Network, String)> {
+    let nets: &[Network] = if cfg!(mobile) {
+        &[Network::Mainnet, Network::Testnet]
+    } else {
+        &[Network::Mainnet, Network::Testnet, Network::Regtest]
+    };
+    nets.iter().map(|&n| (n, public_config(n).map(|c| c.url).unwrap_or_default())).collect()
+}
+
 impl Default for Settings {
-    /// A fresh install: Testnet through the public node.
+    /// A fresh install: Mainnet through its public node.
     fn default() -> Self {
         Settings {
-            network: Network::Testnet,
+            network: Network::Mainnet,
             node_mode: NodeMode::Public,
             rpc_port: None,
             cookie_path: None,
             custom_url: None,
             allow_unshielded_coinbase: false,
             verified: Vec::new(),
+            other_networks: Vec::new(),
         }
     }
 }
@@ -78,11 +111,17 @@ pub struct SettingsView {
     /// Read-only: the public node's URL, if the network has one.
     #[serde(default)]
     pub public_url: String,
+    /// Read-only: the networks to offer, with their public node URLs.
+    #[serde(default)]
+    pub networks: Vec<(Network, String)>,
 }
 
 /// The public node for `network`, if it has one.
 pub fn public_config(network: Network) -> Option<RpcConfig> {
-    let mut c = RpcConfig::public(network).ok()?;
+    let mut c = match network {
+        Network::Mainnet => RpcConfig { mode: NodeMode::Public, ..RpcConfig::custom(MAINNET_NODE_URL).ok()? },
+        _ => RpcConfig::public(network).ok()?,
+    };
     if let Some(u) = std::env::var_os(PUBLIC_URL_OVERRIDE) {
         c.url = u.to_string_lossy().trim().trim_end_matches('/').to_string();
     }
@@ -135,10 +174,52 @@ impl Settings {
         view_of(self.network, &self.rpc_config(), self.allow_unshielded_coinbase, self.custom_url.as_deref())
     }
 
+    /// The page's view for `network`: the current settings, or what was last
+    /// saved for that network (the public node if nothing was).
+    pub fn view_for(&self, network: Network) -> SettingsView {
+        if network == self.network {
+            return self.view();
+        }
+        let mut other = Settings { network, ..Settings::default() };
+        if let Some(n) = self.other_networks.iter().find(|n| n.network == network) {
+            other.set_node(n);
+        }
+        other.view()
+    }
+
+    fn node(&self) -> NetworkNode {
+        NetworkNode {
+            network: self.network,
+            node_mode: self.node_mode,
+            rpc_port: self.rpc_port,
+            cookie_path: self.cookie_path.clone(),
+            custom_url: self.custom_url.clone(),
+        }
+    }
+
+    fn set_node(&mut self, n: &NetworkNode) {
+        self.node_mode = n.node_mode;
+        self.rpc_port = n.rpc_port;
+        self.cookie_path = n.cookie_path.clone();
+        self.custom_url = n.custom_url.clone();
+    }
+
     pub fn apply(&mut self, v: SettingsView) -> Result<RpcConfig, String> {
         let cfg = config_from_view(&v)?;
         // Switching network turns the debug option off again.
         self.allow_unshielded_coinbase = v.network == self.network && v.allow_unshielded_coinbase;
+        if v.network != self.network {
+            // Keep this network's node for a switch back, and start the next
+            // network from its own saved node, never from this one.
+            let from = self.node();
+            self.other_networks.retain(|n| n.network != from.network);
+            self.other_networks.push(from);
+            let next = match self.other_networks.iter().position(|n| n.network == v.network) {
+                Some(i) => self.other_networks.remove(i),
+                None => Settings::default().node(),
+            };
+            self.set_node(&next);
+        }
         self.network = v.network;
         self.node_mode = cfg.mode;
         match cfg.mode {
@@ -179,6 +260,7 @@ pub fn view_of(network: Network, cfg: &RpcConfig, allow_unshielded_coinbase: boo
         custom_url: if cfg.mode == NodeMode::Custom { cfg.url.clone() } else { custom.unwrap_or("").to_string() },
         allow_unshielded_coinbase,
         public_url: public_config(network).map(|c| c.url).unwrap_or_default(),
+        networks: networks(),
     }
 }
 
@@ -216,6 +298,7 @@ mod tests {
             custom_url: String::new(),
             allow_unshielded_coinbase: false,
             public_url: String::new(),
+            networks: Vec::new(),
         }
     }
 
@@ -247,6 +330,27 @@ mod tests {
     }
 
     #[test]
+    fn fresh_install_starts_on_mainnet_and_offers_testnet() {
+        let s = Settings::default();
+        let offered: Vec<Network> = s.view().networks.iter().map(|n| n.0).collect();
+        let node = s.rpc_config();
+        assert_eq!((s.network, node.mode, node.url.as_str()), (Network::Mainnet, NodeMode::Public, MAINNET_NODE_URL));
+        assert!(node.cookie_path.is_none());
+        if cfg!(mobile) {
+            assert_eq!(offered, vec![Network::Mainnet, Network::Testnet]);
+        } else {
+            assert_eq!(offered, vec![Network::Mainnet, Network::Testnet, Network::Regtest]);
+        }
+        assert!(s.view().networks.iter().all(|(n, url)| url.is_empty() == (*n == Network::Regtest)));
+        let mut v = own_view(Network::Mainnet, 8732, "");
+        assert_eq!(config_from_view(&v).unwrap().url, "http://127.0.0.1:8732");
+        v.node_mode = NodeMode::Public;
+        assert_eq!(config_from_view(&v).unwrap().url, MAINNET_NODE_URL);
+        v.network = Network::Testnet;
+        assert_eq!(config_from_view(&v).unwrap().url, zecnero_wallet::PUBLIC_NODE_URL);
+    }
+
+    #[test]
     fn custom_url_must_be_https_off_loopback() {
         let mut s = Settings::default();
         let mut v = own_view(Network::Testnet, 18732, "");
@@ -259,6 +363,36 @@ mod tests {
         assert_eq!(s.rpc_config(), c);
         v.custom_url = "http://127.0.0.1:38800".into();
         assert!(s.apply(v).is_ok());
+    }
+
+    #[test]
+    fn each_network_keeps_its_own_node() {
+        let mut s = Settings::default();
+        let mut testnet = own_view(Network::Testnet, 0, "");
+        testnet.node_mode = NodeMode::Custom;
+        testnet.custom_url = "https://testnet-node.example.org".into();
+        s.apply(testnet).unwrap();
+        // Mainnet was left on its public node; the Testnet's node does not come along.
+        let mainnet = s.view_for(Network::Mainnet);
+        assert_eq!((mainnet.node_mode, mainnet.custom_url.as_str()), (NodeMode::Public, ""));
+        s.apply(mainnet).unwrap();
+        assert_eq!((s.rpc_config().url.as_str(), s.custom_url.as_deref()), (MAINNET_NODE_URL, None));
+        s.apply(own_view(Network::Regtest, 18232, "")).unwrap();
+        let dir = std::env::temp_dir().join(format!("zmr-gui-networks-{}", std::process::id()));
+        s.save(&dir).unwrap();
+        let mut s = Settings::load(&dir);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(s.view_for(Network::Mainnet).node_mode, NodeMode::Public);
+        let testnet = s.view_for(Network::Testnet);
+        assert_eq!(
+            (testnet.node_mode, testnet.custom_url.as_str()),
+            (NodeMode::Custom, "https://testnet-node.example.org")
+        );
+        s.apply(testnet).unwrap();
+        assert_eq!(s.rpc_config().url, "https://testnet-node.example.org");
+        assert_eq!(s.view_for(Network::Regtest).rpc_port, 18232);
+        let others: Vec<Network> = s.other_networks.iter().map(|n| n.network).collect();
+        assert_eq!(others, [Network::Mainnet, Network::Regtest]);
     }
 
     #[test]
@@ -280,6 +414,8 @@ mod tests {
     fn coinbase_option_is_off_by_default_and_after_a_network_switch() {
         let mut s = Settings::default();
         assert!(!s.allow_unshielded_coinbase);
+        // A fresh install is on Mainnet; from there, Testnet would be a switch.
+        s.network = Network::Testnet;
         let v = |network, on| SettingsView { allow_unshielded_coinbase: on, ..own_view(network, 18732, "") };
         s.apply(v(Network::Testnet, true)).unwrap();
         assert!(s.allow_unshielded_coinbase);

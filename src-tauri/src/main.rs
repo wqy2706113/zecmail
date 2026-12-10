@@ -1,6 +1,7 @@
 // No console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app;
 mod commands;
 mod crashlog;
 mod onboarding;
@@ -9,8 +10,6 @@ mod settings;
 mod status;
 mod webview2;
 mod worker;
-
-use tauri::Manager;
 
 fn main() {
     crashlog::init();
@@ -53,7 +52,7 @@ fn main() {
         }
     }
 
-    if let Err(e) = run() {
+    if let Err(e) = app::run() {
         crashlog::error(&format!("startup failed: {e}"));
         crashlog::message_box(
             "Zecnero Wallet",
@@ -61,55 +60,4 @@ fn main() {
         );
         std::process::exit(1);
     }
-}
-
-fn run() -> tauri::Result<()> {
-    tauri::Builder::default()
-        .setup(|app| {
-            // ZECNERO_GUI_CONFIG_DIR is for testing a packaged build without
-            // touching the user's settings (pair it with WEBVIEW2_USER_DATA_FOLDER).
-            let dir = match std::env::var_os("ZECNERO_GUI_CONFIG_DIR") {
-                Some(d) => {
-                    crashlog::info("settings folder overridden by ZECNERO_GUI_CONFIG_DIR");
-                    std::path::PathBuf::from(d)
-                }
-                None => app.path().app_config_dir()?,
-            };
-            app.manage(commands::App::new(dir));
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            commands::app_state,
-            commands::unlock,
-            commands::lock_wallet,
-            commands::onboard_new,
-            commands::onboard_reveal,
-            commands::onboard_challenge,
-            commands::onboard_verify,
-            commands::onboard_discard,
-            commands::restore_wallet,
-            commands::restore_check_birthday,
-            commands::settings_get,
-            commands::settings_set,
-            commands::node_test,
-            commands::wallet_overview,
-            commands::wallet_history,
-            commands::receive_address,
-            commands::receive_new_address,
-            commands::send_preview,
-            commands::send_cancel,
-            commands::send_confirm,
-            commands::import_key,
-            commands::import_sweep_preview,
-            commands::import_shield_preview,
-            commands::scan_progress,
-            commands::receive_new_shielded_address,
-            commands::wallet_rescan,
-            commands::receive_shielded_address,
-            commands::receive_unified_address,
-            commands::receive_new_unified_address,
-            commands::shield_preview,
-            commands::move_to_orchard_preview,
-        ])
-        .run(tauri::generate_context!())
 }

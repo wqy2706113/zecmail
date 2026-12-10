@@ -1,14 +1,11 @@
 # zecnero-wallet-gui
 
-Windows desktop wallet for Zecnero (ZMR). A Tauri app on top of the [zecnero-wallet](https://gitlab.com/zecnero/zecnero-wallet) library. It reaches the network through the public node, your own zecnerod, or a node URL you choose; keys, the scan for your coins and signing stay on your computer.
+Desktop wallet for Zecnero (ZMR). A Tauri app on top of the [zecnero-wallet](https://gitlab.com/zecnero/zecnero-wallet) library. It reaches the network through the public node, your own zecnerod, or a node URL you choose; keys, the scan for your coins and signing stay on your computer.
 
-Every Zecnero payment is shielded. Transparent outputs exist only in mining rewards, which must be shielded before they can be spent. Mainnet enforces this from block 1. The testnet enforces it from its network upgrade (NU1).
-
-From the testnet's NU2 upgrade the testnet is Orchard only, as Mainnet is from block 1: no transaction can pay a Sapling address or spend a Sapling note. Before NU2 the overview offers **Move Sapling to Orchard**, which moves every Sapling note into your Orchard address in one shielded transaction, and counts down the blocks left. Sapling funds not moved before NU2 cannot be spent after it. From NU2 the receive screen shows your unified address only, and the send form takes unified addresses only.
+Every Zecnero payment is shielded. Mainnet is Orchard only from block 1: no transaction can pay a Sapling address or spend a Sapling note. Transparent outputs exist only in mining rewards, which must be shielded into Orchard before they can be spent.
 
 [![License: MIT OR Apache-2.0](docs/badges/license.svg)](#license)
-[![Release 0.2.2](docs/badges/release.svg)](https://zecnero.org/wallets)
-[![Status: testnet beta](docs/badges/testnet-beta.svg)](#status)
+[![Release 0.4.3](docs/badges/release.svg)](https://zecnero.org/wallets)
 
 ![The overview screen: total balance, transparent and shielded amounts, recent activity](docs/screenshot-overview.png)
 
@@ -18,57 +15,69 @@ The overview at the default 1280x800 window size, captured from the 0.2.1 releas
 
 | | |
 |---|---|
-| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, a unified (Orchard) receive address plus Sapling (until NU2) and transparent ones with QR codes, sends to unified and Sapling (until NU2) addresses with memos, shielding mined coins into Orchard (into Sapling until the network upgrade NU1, where Orchard starts; before it a unified address is paid through its Sapling receiver), moving Sapling funds to Orchard before NU2, importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. New wallets use the public node at node.zecnero.org, so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
-| **Not yet** | Mainnet: not launched. No installer and no code signing yet, so Windows SmartScreen warns on first start. |
-| **Network** | Testnet only (Regtest for local testing). Testnet coins have no value. |
+| **Works today** | Create a wallet (24-word seed with a backup check), restore with a birthday height, a unified (Orchard) receive address and a transparent mining address with QR codes, sends to unified addresses with memos, shielding mined coins into Orchard, importing a `zecnero-keygen` key and sweeping or shielding only its coins, rescan, history. On the Testnet before its NU2 upgrade, also a Sapling address, sends to Sapling addresses and moving Sapling funds to Orchard. New wallets use the public node (rpc.zecnero.org on Mainnet, node.zecnero.org on the Testnet), so nothing else needs installing; your own zecnerod or another node URL work too (Node settings). There is no light server: the wallet downloads whole blocks and finds its notes itself. |
+| **Not yet** | Code signing: the Windows exe has no Authenticode signature, so SmartScreen warns on first start, and a macOS build, where there is one, is not notarized. |
+| **Network** | Mainnet by default. The Testnet (coins of no value) and Regtest (local testing against your own node) are in Node settings, each with its own wallet file and node. |
 
 All wallet logic (keys, addresses, fees, coin selection, proving, signing) lives in the library. This repository holds the screens and a thin command layer.
 
 ## Download
 
-Get `zecnero-wallet-gui-0.2.2-win64.zip` (0.2.2, the recommended release) with `SHA256SUMS` and `SHA256SUMS.asc` from <https://downloads.zecnero.org/wallet-v0.2.2/>, or from [zecnero.org/wallets](https://zecnero.org/wallets). Verify before you unzip. The release key fingerprint is `FFFC 8AC0 2BF7 B4B4 50B4 3B1F 6532 09A3 44E7 5767`.
+Builds of 0.4.3 for Windows and Linux, and for macOS where the release page lists one, are linked from [zecnero.org/wallets](https://zecnero.org/wallets). Each release folder has `SHA256SUMS` and `SHA256SUMS.asc`. Verify before you install or unzip. The release key fingerprint is `FFFC 8AC0 2BF7 B4B4 50B4 3B1F 6532 09A3 44E7 5767`.
 
-Windows (PowerShell, with [Gpg4win](https://www.gpg4win.org/) installed):
+Windows (PowerShell, with [Gpg4win](https://www.gpg4win.org/) installed). Set `$base` to the release folder and `$f` to the file you want, both as the release page names them:
 
 ```powershell
-$base = "https://downloads.zecnero.org/wallet-v0.2.2"
-foreach ($f in "zecnero-wallet-gui-0.2.2-win64.zip", "SHA256SUMS", "SHA256SUMS.asc") { curl.exe -fLO "$base/$f" }
+$base = "<release folder URL>"
+$f = "<file name>"
+foreach ($x in $f, "SHA256SUMS", "SHA256SUMS.asc") { curl.exe -fLO "$base/$x" }
 curl.exe -fLO https://zecnero.org/zecnero.asc
 $gpg = "C:\Program Files\GnuPG\bin\gpg.exe"
 & $gpg --import zecnero.asc
 & $gpg --fingerprint 653209A344E75767
 & $gpg --verify SHA256SUMS.asc SHA256SUMS
-$f = "zecnero-wallet-gui-0.2.2-win64.zip"
 $expected = (Select-String -Path SHA256SUMS -Pattern " $f$").Line.Split(" ")[0]
 if ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -eq $expected) { "OK  $f" } else { "MISMATCH  $f" }
 ```
 
 Compare the fingerprint by eye; gpg says "Good signature" for any key you have imported. The Linux and WSL commands are in the [zecnero-wallet README](https://gitlab.com/zecnero/zecnero-wallet#download).
 
-**0.3.0-beta (Orchard).** A beta of 0.3.0, `zecnero-wallet-gui-0.3.0-beta-win64.zip`, is at <https://downloads.zecnero.org/wallet-v0.3.0-beta/>; verify it the same way, with `wallet-v0.3.0-beta` and that file name in the commands above. It adds the unified (Orchard) receive address and Orchard balances. Orchard starts at NU1 (Testnet block 16,529); before that the beta shields to Sapling. 0.2.2 stays the recommended release.
-
-The beta changes the wallet file to format 2, which 0.2.2 cannot open. The first time it opens your wallet, it copies `%APPDATA%\zecnero-wallet\testnet.wallet` unchanged to `testnet.wallet.v1.bak` in the same folder (unless that file already exists), rewrites `testnet.wallet` in format 2 and scans the shielded pools again from the wallet's birthday. To keep a 0.2.2 copy of your own, close the wallet and copy `testnet.wallet` somewhere else before you start the beta. To go back to 0.2.2, close the wallet and copy `testnet.wallet.v1.bak` (or your copy) over `testnet.wallet`.
-
-Extract the whole zip into one folder and run `zecnero-wallet-gui.exe` from there. It needs `WebView2Loader.dll` beside it. The two `.params` files are the Sapling parameters; keep them there too, or the wallet downloads them the first time you shield or send from shielded funds. The app uses the Microsoft Edge WebView2 Runtime, which Windows 11 and current Windows 10 already have. If it is missing, the app says so and how to install it. If the app fails to start, the reason is in the log file listed under [How it works](#how-it-works).
+On Windows, extract the whole zip into one folder and run `zecnero-wallet-gui.exe` from there. It needs `WebView2Loader.dll` beside it. If the zip has the two `.params` files (the Sapling parameters), keep them there too; without them the wallet downloads them the first time it needs them. The app uses the Microsoft Edge WebView2 Runtime, which Windows 11 and current Windows 10 already have. If it is missing, the app says so and how to install it. On Linux and macOS, install the package the release page offers for your system in the usual way. If the app fails to start, the reason is in the log file listed under [How it works](#how-it-works).
 
 ## Quick start
 
-1. **Start the wallet.** It uses the public node unless you choose otherwise under **Node settings**.
+1. **Start the wallet.** It starts on Mainnet with the public node at rpc.zecnero.org. **Node settings** has the other choices: your own node, another node URL, the Testnet and Regtest.
 2. **Create a new wallet.** Choose a passphrase of at least 10 characters. Write down the 24 words; the next screen asks for three of them before the wallet opens.
-3. **Receive.** Open Receive and copy your unified (`nutest1…`) address, or show its QR code. Until NU2 your Sapling (`ntestsapling1…`) address is below it, for senders whose wallet does not support unified addresses; from NU2 Sapling addresses cannot be paid and it is not shown. The addresses show at once; the status at the bottom left says whether the wallet is still scanning.
-4. **Get coins.** Paste the address into the faucet at [faucet.zecnero.org](https://faucet.zecnero.org) (it asks you to pass a captcha first), mine some coins with the [mining guide](https://zecnero.org/mine) and import the key, or ask someone on Testnet to send you some. After one confirmation the payment shows in the overview under shielded, with its memo in the history.
+3. **Receive.** Open Receive and copy your unified (`nu1…`) address, or show its QR code; give it to anyone paying you. Below it is your transparent mining address (`N1…`). Only mined coins may be paid to it, and **Shield it** on the overview moves them into Orchard before you spend them. The addresses show at once; the status at the bottom left says whether the wallet is still scanning.
+4. **Get coins.** Mine some coins with the [mining guide](https://zecnero.org/mine) and import the key, or ask someone to send you some. After one confirmation the payment shows in the overview under shielded, with its memo in the history.
+
+### Before Mainnet starts
+
+Mainnet starts on Saturday, December 12, 2026 at 16:00 UTC. Until then rpc.zecnero.org does not answer, and the overview says **Can't reach the server**, with **Retry** and **Change server**. You can create or restore a wallet in the meantime. Its keys and addresses stay on your computer and nothing is lost; the wallet keeps trying the server by itself. A wallet created while the server cannot be reached scans from block 1.
+
+### Testnet
+
+Choose **Testnet** under **Node settings** and click **Save and test**. The Testnet has its own wallet file and its own node setting (the public node at node.zecnero.org unless you choose another), so switching networks and back finds each wallet as you left it. Testnet coins have no value.
+
+From the Testnet's NU2 upgrade the Testnet is Orchard only, as Mainnet is from block 1. Before NU2 the overview offers **Move Sapling to Orchard**, which moves every Sapling note into your Orchard address in one shielded transaction, and counts down the blocks left. Sapling funds not moved before NU2 cannot be spent after it.
+
+On the Testnet the unified address starts with `nutest1…` and the mining address with `nm…`. Until NU2 a Sapling (`ntestsapling1…`) address is shown below the unified one, for senders whose wallet does not support unified addresses; from NU2 Sapling addresses cannot be paid and it is not shown.
+
+To get Testnet coins, paste your unified address into the faucet at [faucet.zecnero.org](https://faucet.zecnero.org) (it asks you to pass a captcha first), mine some coins with the [mining guide](https://zecnero.org/mine) and import the key, or ask someone on Testnet to send you some.
+
+Coming from 0.2.x: the first time a later version opens your `testnet.wallet`, it copies the file unchanged to `testnet.wallet.v1.bak` in the same folder (unless that file already exists), rewrites `testnet.wallet` in format 2, which 0.2.x cannot open, and scans the shielded pools again from the wallet's birthday.
 
 ### Node settings
 
 - **Public node (easiest):** nothing to install. A node you do not run can see your IP address, each transaction you send and when, and your transparent addresses with their balances and history (the wallet looks up their coins by address). It also sees which blocks the wallet downloads, which shows roughly when the wallet was created. It cannot see your keys, which shielded addresses and notes are yours, your shielded balance, or shielded amounts and memos. The public node is run by the Zecnero project behind Cloudflare.
-- **My own node:** zecnerod on this computer, the most private. With the node in WSL2, run a Testnet node with RPC on `127.0.0.1:18732` ([config](https://gitlab.com/zecnero/zecnero-wallet#your-own-node)), then choose Testnet, keep port 18732, and set the cookie file path to the node's cookie seen from Windows, for example `\\wsl.localhost\Ubuntu-22.04\home\you\.cache\zebra\.cookie` (your distro name from `wsl -l`, your WSL user name). Click **Save and test**.
+- **My own node:** zecnerod on this computer, the most private. With the node in WSL2, run zecnerod with RPC on `127.0.0.1:8732` for Mainnet or `127.0.0.1:18732` for the Testnet ([config](https://gitlab.com/zecnero/zecnero-wallet#your-own-node)), then choose the network, keep its port, and set the cookie file path to the node's cookie seen from Windows, for example `\\wsl.localhost\Ubuntu-22.04\home\you\.cache\zebra\.cookie` (your distro name from `wsl -l`, your WSL user name). Click **Save and test**.
 - **Custom node URL:** another node you trust, `https://` only (`http://` only for 127.0.0.1).
 
-An open wallet keeps the node saved in its file; wallets from before 0.2.1's node setting keep using your own node.
+An open wallet keeps the node saved in its file; wallets from before 0.2.1's node setting keep using your own node. Each network keeps its own node setting, so a node chosen for one network never carries over to another.
 
 ### Status
 
-The box at the bottom left says one thing at a time: **Synced · block N**; **Scanning your wallet · block X of N** while the wallet catches up (balance and history show what it has found so far); **Syncing · block X** when the node itself is behind; **Waiting for peers**; **Node offline** or **Public node unreachable**, retried every few seconds; **Public node busy** when it rate-limits. Sending waits until the wallet has scanned up to the node's tip.
+The box at the bottom left says one thing at a time: **Synced · block N**; **Scanning your wallet · block X of N** while the wallet catches up (balance and history show what it has found so far); **Syncing · block X** when the node itself is behind; **Waiting for peers**; **Node offline** or **Public node unreachable**, retried every few seconds; **Public node busy** when it rate-limits. While the node cannot be reached, the top of the window says so too, with **Retry** and **Change server**. Sending waits until the wallet has scanned up to the node's tip.
 
 ## Build from source
 
@@ -107,13 +116,15 @@ Files on Windows:
 
 | What | Where |
 |---|---|
-| Wallet (encrypted) | `%APPDATA%\zecnero-wallet\testnet.wallet` |
+| Wallets (encrypted), one per network | `%APPDATA%\zecnero-wallet\mainnet.wallet`, `testnet.wallet` and `regtest.wallet` |
 | Node settings (no secrets) | `%APPDATA%\org.zecnero.wallet\gui-settings.json` |
 | WebView2 profile | `%LOCALAPPDATA%\org.zecnero.wallet\` |
 | Log (no secrets, rotated at 1 MiB) | `%APPDATA%\zecnero-wallet\logs\gui.log` |
 | Sapling parameters | beside the exe, or `%APPDATA%\ZcashParams`, or `%APPDATA%\zecnero-wallet\params` |
 
-The GUI holds one wallet per network at that fixed path. It is the same file the command-line wallet uses by default, so both see the same wallet, one at a time.
+On Linux the wallets and the log are under `~/.local/share/zecnero-wallet/` and the node settings under `~/.config/org.zecnero.wallet/`. On macOS both folders, `zecnero-wallet/` and `org.zecnero.wallet/`, are under `~/Library/Application Support/`.
+
+The GUI keeps one wallet file per network at these fixed paths and opens the one for the network chosen in Node settings. They are the same files the command-line wallet uses by default, so both see the same wallet, one at a time.
 
 ## Security
 

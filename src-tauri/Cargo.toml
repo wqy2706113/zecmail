@@ -1,12 +1,18 @@
 [package]
 name = "zecnero-wallet-gui"
-version = "0.4.0"
+version = "0.4.3"
 edition = "2021"
 rust-version = "1.85"
-description = "Zecnero desktop wallet (Tauri), testnet beta: transparent, Sapling and Orchard"
+description = "Zecnero desktop wallet (Tauri), beta"
 license = "MIT OR Apache-2.0"
 repository = "https://gitlab.com/zecnero/zecnero-wallet-gui"
 publish = false
+
+# The Android and iOS builds load the app as a library (`mobile_main`). On
+# desktop the library is empty and the binary builds the app (see lib.rs).
+[lib]
+name = "zecnero_wallet_gui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -29,6 +35,8 @@ custom-protocol = ["tauri/custom-protocol"]
 
 [dev-dependencies]
 rqrr = "0.8"
+# The tests run the commands in a mock app, without a window.
+tauri = { version = "2", features = ["test"] }
 
 # A dependency's [patch] section is ignored by Cargo, so the patch that
 # gives zecnero-wallet Zecnero's branch ID and address prefixes has to be
@@ -45,3 +53,10 @@ debug = 0
 strip = true
 lto = "thin"
 codegen-units = 4
+
+# Unoptimised, the Argon2id of each wallet file takes many seconds, and the
+# tests open several. As in ../../zecnero-wallet/Cargo.toml.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

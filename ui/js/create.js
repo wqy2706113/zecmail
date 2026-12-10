@@ -7,6 +7,7 @@
       var self = this;
       return {
         badge: BADGE, err: st.err || '', busy: !!st.busy, reset: st.busy ? 'true' : null,
+        btnLabel: st.busy ? 'CREATING\u2026' : 'CONTINUE',
         btnBg: st.busy ? '#3A3A3A' : ACCENT, btnFg: st.busy ? '#8C8C8C' : '#1A1A1A',
         back: function () { wipeFields(); go('welcome.html'); },
         submit: function () {

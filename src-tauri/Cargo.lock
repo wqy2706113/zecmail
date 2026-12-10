@@ -1057,7 +1057,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2512,7 +2512,7 @@ version = "1.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a1886916523694cd6ea3d175f03a1e5010699a2a4cc13696d83d7bea1d80638"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5450,7 +5450,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6158,7 +6158,7 @@ dependencies = [
 
 [[package]]
 name = "zecnero-wallet"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -6200,7 +6200,7 @@ dependencies = [
 
 [[package]]
 name = "zecnero-wallet-gui"
-version = "0.4.0"
+version = "0.4.3"
 dependencies = [
  "dirs 5.0.1",
  "qrcode",

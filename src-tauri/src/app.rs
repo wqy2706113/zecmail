@@ -1,0 +1,75 @@
+//! The app itself, shared by the desktop binary (`main.rs`) and the Android
+//! and iOS library (`lib.rs`).
+
+use tauri::Manager;
+
+use crate::{commands, crashlog};
+
+/// Builds and runs the app: the desktop binary's `main` and the mobile entry
+/// point (`lib.rs`) both call it.
+pub fn run() -> tauri::Result<()> {
+    tauri::Builder::default()
+        .setup(|app| {
+            // The `dirs` crate, which zecnero-wallet uses for the wallet file, the logs and
+            // parameter files, finds no data folder on Android (no HOME there). Point it at
+            // the app's private storage before anything asks for it.
+            #[cfg(target_os = "android")]
+            {
+                std::env::set_var("XDG_DATA_HOME", app.path().app_data_dir()?);
+                std::env::set_var("XDG_CACHE_HOME", app.path().app_cache_dir()?);
+            }
+            #[cfg(mobile)]
+            crashlog::info(&format!(
+                "start v{} ({} {})",
+                env!("CARGO_PKG_VERSION"),
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            ));
+            // ZECNERO_GUI_CONFIG_DIR is for testing a packaged build without
+            // touching the user's settings (pair it with WEBVIEW2_USER_DATA_FOLDER).
+            let dir = match std::env::var_os("ZECNERO_GUI_CONFIG_DIR") {
+                Some(d) => {
+                    crashlog::info("settings folder overridden by ZECNERO_GUI_CONFIG_DIR");
+                    std::path::PathBuf::from(d)
+                }
+                None => app.path().app_config_dir()?,
+            };
+            app.manage(commands::App::new(dir));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app_state,
+            commands::unlock,
+            commands::lock_wallet,
+            commands::onboard_new,
+            commands::onboard_reveal,
+            commands::onboard_challenge,
+            commands::onboard_verify,
+            commands::onboard_discard,
+            commands::restore_wallet,
+            commands::restore_check_birthday,
+            commands::settings_get,
+            commands::settings_set,
+            commands::node_test,
+            commands::node_retry,
+            commands::wallet_overview,
+            commands::wallet_history,
+            commands::receive_address,
+            commands::receive_new_address,
+            commands::send_preview,
+            commands::send_cancel,
+            commands::send_confirm,
+            commands::import_key,
+            commands::import_sweep_preview,
+            commands::import_shield_preview,
+            commands::scan_progress,
+            commands::receive_new_shielded_address,
+            commands::wallet_rescan,
+            commands::receive_shielded_address,
+            commands::receive_unified_address,
+            commands::receive_new_unified_address,
+            commands::shield_preview,
+            commands::move_to_orchard_preview,
+        ])
+        .run(tauri::generate_context!())
+}

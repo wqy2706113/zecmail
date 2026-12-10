@@ -77,6 +77,8 @@ pub struct View {
 
 pub struct App {
     config_dir: PathBuf,
+    /// Where the wallet files are, if not the library's default folder.
+    wallet_dir: Option<PathBuf>,
     settings: Mutex<Settings>,
     pub(crate) wallet: Mutex<Option<Wallet>>,
     onboarding: Mutex<Option<Onboarding>>,
@@ -95,9 +97,15 @@ pub type AppState = Arc<App>;
 
 impl App {
     pub fn new(config_dir: PathBuf) -> AppState {
+        // For testing a packaged build without the user's wallet files.
+        Self::with_wallet_dir(config_dir, std::env::var_os("ZECNERO_GUI_WALLET_DIR").map(PathBuf::from))
+    }
+
+    fn with_wallet_dir(config_dir: PathBuf, wallet_dir: Option<PathBuf>) -> AppState {
         let settings = Settings::load(&config_dir);
         Arc::new(App {
             config_dir,
+            wallet_dir,
             settings: Mutex::new(settings),
             wallet: Mutex::new(None),
             onboarding: Mutex::new(None),
@@ -137,9 +145,8 @@ impl App {
 
     fn wallet_path(&self) -> PathBuf {
         let p = default_wallet_path(lock(&self.settings).network);
-        // For testing a packaged build without the user's wallet files.
-        match (std::env::var_os("ZECNERO_GUI_WALLET_DIR"), p.file_name()) {
-            (Some(dir), Some(name)) => PathBuf::from(dir).join(name),
+        match (&self.wallet_dir, p.file_name()) {
+            (Some(dir), Some(name)) => dir.join(name),
             _ => p,
         }
     }
@@ -548,19 +555,21 @@ fn parse_birthday(s: Option<&str>) -> Result<Option<u32>, String> {
 // ---------------------------------------------------------------- settings
 
 /// With a wallet open, the page shows that wallet's node (from its file);
-/// otherwise the settings for the next wallet.
+/// otherwise the settings for the next wallet. When the page picks another
+/// network, `network` asks for that network's own node settings.
 #[tauri::command]
-pub async fn settings_get(app: State<'_, AppState>) -> Result<SettingsView, String> {
-    let (network, rpc) = {
+pub async fn settings_get(app: State<'_, AppState>, network: Option<Network>) -> Result<SettingsView, String> {
+    let (open, rpc) = {
         let v = lock(&app.view);
         (v.network, v.rpc.clone())
     };
     let s = lock(&app.settings);
-    Ok(match (network, rpc) {
-        (Some(n), Some(rpc)) if app.unlocked.load(Ordering::SeqCst) => {
+    let network = network.unwrap_or(s.network);
+    Ok(match (open, rpc) {
+        (Some(n), Some(rpc)) if n == network && app.unlocked.load(Ordering::SeqCst) => {
             crate::settings::view_of(n, &rpc, s.allow_unshielded_coinbase, s.custom_url.as_deref())
         }
-        _ => s.view(),
+        _ => s.view_for(network),
     })
 }
 
@@ -690,6 +699,9 @@ pub struct Overview {
     /// Set while the wallet has not caught up: what the figures cover.
     scan_note: String,
     mode: Option<NodeMode>,
+    /// Set while the node can't be reached (`offline_note`).
+    offline_title: String,
+    offline_text: String,
 }
 
 fn short(s: &str) -> String {
@@ -819,6 +831,30 @@ fn live_scanned(app: &App) -> Option<u32> {
     lock(&app.progress).as_ref().map(|p| p.scanned.load(Ordering::Relaxed)).filter(|s| *s > 0)
 }
 
+/// The overview's notice while the node can't be reached, as Mainnet's public server is before
+/// the network starts: what does not answer, and that nothing is lost while the wallet keeps
+/// trying. Empty while the node answers, and until the first round since opening has ended.
+fn offline_note(v: &View) -> (String, String) {
+    let Some(rpc) = v.rpc.as_ref().filter(|_| !v.node.pending && !v.node.reachable) else {
+        return Default::default();
+    };
+    let host = rpc.url.trim_start_matches("https://").trim_start_matches("http://");
+    let (title, what) = match rpc.mode {
+        NodeMode::OwnNode => (
+            "Can't reach your node",
+            format!("zecnerod at {host} does not answer. Start it, or choose another node."),
+        ),
+        NodeMode::Public if v.network == Some(Network::Mainnet) => (
+            "Can't reach the server",
+            format!("{host} does not answer. Before Mainnet starts, its public server does not answer at all."),
+        ),
+        _ => ("Can't reach the server", format!("{host} does not answer.")),
+    };
+    let calm = "The wallet keeps trying by itself. Your keys and addresses stay on this computer, so nothing is \
+                lost while it waits.";
+    (title.into(), format!("{what} {calm}"))
+}
+
 pub(crate) fn current_sync_view(app: &App, v: &View) -> SyncView {
     let mode = v.rpc.as_ref().map(|r| r.mode).unwrap_or(NodeMode::OwnNode);
     let network = v.network.unwrap_or(Network::Testnet);
@@ -838,6 +874,7 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
     let note = scan_note(&v, live_scanned(&app));
     let (move_sapling, sapling_note) =
         v.balance.as_ref().filter(|_| known).map(|b| sapling_move(&v, b)).unwrap_or_default();
+    let (offline_title, offline_text) = offline_note(&v);
     Ok(match v.balance.as_ref().filter(|_| known) {
         Some(b) => Overview {
             total: zmr(b.total),
@@ -859,6 +896,8 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             sync,
             scan_note: note,
             mode: v.rpc.as_ref().map(|r| r.mode),
+            offline_title,
+            offline_text,
         },
         None => Overview {
             total: dash(),
@@ -880,6 +919,8 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             sync,
             scan_note: note,
             mode: v.rpc.as_ref().map(|r| r.mode),
+            offline_title,
+            offline_text,
         },
     })
 }
@@ -898,6 +939,18 @@ pub async fn wallet_history(app: State<'_, AppState>) -> Result<History, String>
     }
     let v = lock(&app.view).clone();
     Ok(History { rows: v.history.iter().map(row).collect(), note: scan_note(&v, live_scanned(&app)) })
+}
+
+/// Retry on the overview's notice that the node can't be reached: the next
+/// sync round starts now, and the status says so until it ends.
+#[tauri::command]
+pub async fn node_retry(app: State<'_, AppState>) -> Result<(), String> {
+    if !app.unlocked.load(Ordering::SeqCst) {
+        return Err("The wallet is locked.".into());
+    }
+    lock(&app.view).node = NodeState { pending: true, ..Default::default() };
+    app.worker.wake();
+    Ok(())
 }
 
 // ---------------------------------------------------------------- receive
@@ -1090,13 +1143,30 @@ pub async fn send_confirm(app: State<'_, AppState>, id: String) -> Result<String
             }
             Err(e) => {
                 let kind = e.kind();
-                let m = msg(e);
+                let m = broadcast_msg(e, signed.expiry_height);
                 crate::crashlog::error(&format!("{action}: failed, {kind}: {}", scrub(&m)));
                 Err(m)
             }
         }
     })
     .await
+}
+
+/// User-facing text for a failed broadcast. Only a refusal by the node, or a transaction too
+/// large to send, drops it (`Wallet::record_broadcast`). After any other failure it stays
+/// pending and a later sync broadcasts it again, so sending it again could pay twice.
+fn broadcast_msg(e: WalletError, expiry_height: u32) -> String {
+    let why = match &e {
+        WalletError::Rpc { .. } | WalletError::TooLarge(_) => return msg(e),
+        // `msg` tells a busy node's user to try again; here that could pay twice.
+        WalletError::NodeBusy(_) => "The node is busy and did not confirm the payment.".to_string(),
+        _ => format!("The node did not confirm the payment. {}", msg(e)),
+    };
+    format!(
+        "{why} It is saved as pending, and the wallet sends it again by itself, so it may still be paid. Don't \
+         send it again. If it isn't mined by block {}, it expires and its funds can be spent again.",
+        group(expiry_height.into())
+    )
 }
 
 // ---------------------------------------------------------------- import key
@@ -1173,8 +1243,12 @@ pub async fn wallet_rescan(app: State<'_, AppState>) -> Result<String, String> {
 
 // ---------------------------------------------------------------- shielded
 
-/// Shown in place of the Sapling address from NU2 (library API v4.4).
+/// Shown in place of the Sapling address: on Mainnet, where no payment ever goes to Sapling, and
+/// on the Testnet from NU2 (library API v4.4).
 fn orchard_only_receive(v: &View) -> String {
+    if v.network == Some(Network::Mainnet) {
+        return "Mainnet is Orchard only: every payment goes to your unified (nu\u{2026}) address above.".into();
+    }
     let at = v.orchard_only_height.map(|h| format!(" (block {})", group(h.into()))).unwrap_or_default();
     format!(
         "Sapling addresses can no longer be paid: from NU2{at} every payment goes to Orchard. Give payers \
@@ -1300,6 +1374,231 @@ pub async fn shield_preview(app: State<'_, AppState>) -> Result<PreviewView, Str
 mod tests {
     use super::*;
 
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::path::Path;
+
+    use tauri::async_runtime::block_on;
+    use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
+    use tauri::Manager;
+    use zecnero_wallet::SeedPhrase;
+
+    const PASS: &str = "a test passphrase";
+
+    /// The app with its settings and wallet files in a fresh folder, held by
+    /// Tauri as in the real app, so that tests call the commands themselves.
+    fn test_app(name: &str) -> (tauri::App<MockRuntime>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("zmr-gui-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("wallets")).unwrap();
+        let app = App::with_wallet_dir(dir.join("config"), Some(dir.join("wallets")));
+        (mock_builder().manage(app).build(mock_context(noop_assets())).unwrap(), dir)
+    }
+
+    /// Your own node at `port`, with a cookie file that does not exist: the
+    /// wallet stops at the cookie and never connects.
+    fn own_node(network: Network, port: u16, dir: &Path) -> SettingsView {
+        SettingsView {
+            network,
+            node_mode: NodeMode::OwnNode,
+            rpc_port: port,
+            cookie_path: dir.join("no.cookie").display().to_string(),
+            custom_url: String::new(),
+            allow_unshielded_coinbase: false,
+            public_url: String::new(),
+            networks: Vec::new(),
+        }
+    }
+
+    fn restore(t: &tauri::App<MockRuntime>, phrase: &str) {
+        block_on(restore_wallet(t.state(), phrase.into(), PASS.into(), PASS.into(), None)).unwrap();
+    }
+
+    fn view(t: &tauri::App<MockRuntime>) -> View {
+        lock(&t.state::<AppState>().view).clone()
+    }
+
+    fn custom_node(network: Network, url: &str) -> SettingsView {
+        SettingsView { node_mode: NodeMode::Custom, custom_url: url.into(), ..own_node(network, 1, Path::new("")) }
+    }
+
+    /// A server that answers every request with Cloudflare's 530 page, as
+    /// rpc.zecnero.org does before the Mainnet node behind it is up.
+    fn cloudflare_530(port: u16) -> String {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        std::thread::spawn(move || {
+            for mut s in listener.incoming().flatten() {
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let mut len = 0;
+                loop {
+                    let mut line = String::new();
+                    if r.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap_or(0);
+                    }
+                }
+                let _ = r.read_exact(&mut vec![0; len]);
+                let body = "error code: 1033";
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 530 \r\ncontent-type: text/plain\r\ncontent-length: {}\r\n\
+                     connection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        format!("http://127.0.0.1:{port}")
+    }
+
+    /// Mainnet before its public server answers: a wallet is created and opens
+    /// all the same, scans from block 1 because no tip could be had, says
+    /// calmly that the server can't be reached, and opens again as it was.
+    fn mainnet_without_a_server(name: &str, node: SettingsView) {
+        let (t, dir) = test_app(name);
+        block_on(settings_set(t.state(), node)).unwrap();
+        block_on(onboard_new(t.state(), PASS.into(), PASS.into())).unwrap();
+        let v = view(&t);
+        assert_eq!((v.network, v.sync.birthday), (Some(Network::Mainnet), 1));
+        assert!(v.u_address.starts_with("nu1") && v.t_address.starts_with("N1"), "{} {}", v.u_address, v.t_address);
+        let start = Instant::now();
+        while view(&t).node.pending {
+            assert!(start.elapsed() < Duration::from_secs(120), "no sync round ended");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let ov = block_on(wallet_overview(t.state())).unwrap();
+        assert_eq!(ov.offline_title, "Can't reach the server");
+        assert!(!ov.sync.ok && ov.sync.label.contains("unreachable"), "{:?}", ov.sync);
+        // Retry runs a round at once; the server still does not answer.
+        block_on(node_retry(t.state())).unwrap();
+        t.state::<AppState>().worker.fresh_round(Duration::from_secs(120));
+        assert_eq!(block_on(wallet_overview(t.state())).unwrap().offline_title, "Can't reach the server");
+        block_on(lock_wallet(t.state())).unwrap();
+        // The phrase check never ran, so unlocking asks for it again.
+        assert!(block_on(unlock(t.state(), PASS.into())).unwrap());
+        assert_eq!((view(&t).u_address, view(&t).t_address), (v.u_address, v.t_address));
+        block_on(lock_wallet(t.state())).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mainnet_server_name_that_does_not_resolve() {
+        mainnet_without_a_server("no-name", custom_node(Network::Mainnet, "https://rpc.zecnero.invalid"));
+    }
+
+    #[test]
+    fn mainnet_server_on_a_closed_port() {
+        mainnet_without_a_server("closed", custom_node(Network::Mainnet, "http://127.0.0.1:28624"));
+    }
+
+    #[test]
+    fn mainnet_server_answering_530() {
+        let url = cloudflare_530(28625);
+        mainnet_without_a_server("530", custom_node(Network::Mainnet, &url));
+    }
+
+    #[test]
+    fn mainnet_restore_without_a_server() {
+        let (t, dir) = test_app("restore-offline");
+        block_on(settings_set(t.state(), custom_node(Network::Mainnet, "https://rpc.zecnero.invalid"))).unwrap();
+        restore(&t, SeedPhrase::generate().phrase());
+        let v = view(&t);
+        assert_eq!((v.network, v.sync.birthday), (Some(Network::Mainnet), 1));
+        assert!(v.u_address.starts_with("nu1") && v.t_address.starts_with("N1"), "{} {}", v.u_address, v.t_address);
+        block_on(lock_wallet(t.state())).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn offline_note_names_the_server() {
+        let public = Settings::default().rpc_config();
+        let mut v = View { network: Some(Network::Mainnet), rpc: Some(public), ..Default::default() };
+        v.node = NodeState { pending: true, ..Default::default() };
+        assert_eq!(offline_note(&v), Default::default());
+        v.node.pending = false;
+        let (title, text) = offline_note(&v);
+        assert_eq!(title, "Can't reach the server");
+        assert!(text.starts_with("rpc.zecnero.org does not answer. Before Mainnet starts"), "{text}");
+        assert!(text.ends_with("so nothing is lost while it waits."), "{text}");
+        v.node.reachable = true;
+        assert_eq!(offline_note(&v), Default::default());
+        v.node.reachable = false;
+        v.rpc = Some(RpcConfig::default_for(Network::Mainnet));
+        let (title, text) = offline_note(&v);
+        assert_eq!(title, "Can't reach your node");
+        assert!(text.starts_with("zecnerod at 127.0.0.1:8732 does not answer."), "{text}");
+    }
+
+    #[test]
+    fn switching_networks_keeps_each_wallet_and_its_node() {
+        let (t, dir) = test_app("switch");
+        let seed = SeedPhrase::generate();
+        block_on(settings_set(t.state(), own_node(Network::Testnet, 28621, &dir))).unwrap();
+        restore(&t, seed.phrase());
+        // A second unified address, so the Testnet file holds state of its own.
+        let testnet = block_on(receive_new_unified_address(t.state())).unwrap().addr;
+        let testnet_t = view(&t).t_address;
+        assert!(testnet.starts_with("nutest1") && testnet_t.starts_with("nm"), "{testnet} {testnet_t}");
+
+        // Mainnet starts from its own node, not the Testnet's; switching closes the Testnet wallet.
+        let v = block_on(settings_get(t.state(), Some(Network::Mainnet))).unwrap();
+        assert_eq!((v.node_mode, v.custom_url.as_str()), (NodeMode::Public, ""));
+        block_on(settings_set(t.state(), own_node(Network::Mainnet, 28622, &dir))).unwrap();
+        let s = status(&t.state::<AppState>());
+        assert_eq!((s.network, s.has_wallet, s.unlocked), (Network::Mainnet, false, false));
+        restore(&t, seed.phrase());
+        let (mainnet, mainnet_t) = (view(&t).u_address, view(&t).t_address);
+        assert!(mainnet.starts_with("nu1") && mainnet_t.starts_with("N1"), "{mainnet} {mainnet_t}");
+
+        // Back to the Testnet with what the page shows for it: its node, and its wallet as it was left.
+        let v = block_on(settings_get(t.state(), Some(Network::Testnet))).unwrap();
+        assert_eq!((v.node_mode, v.rpc_port), (NodeMode::OwnNode, 28621));
+        block_on(settings_set(t.state(), v)).unwrap();
+        assert!(status(&t.state::<AppState>()).has_wallet);
+        assert!(!block_on(unlock(t.state(), PASS.into())).unwrap());
+        let v = view(&t);
+        assert_eq!((v.network, v.u_address, v.t_address), (Some(Network::Testnet), testnet, testnet_t));
+        assert_eq!(v.rpc.unwrap().url, "http://127.0.0.1:28621");
+
+        // And Mainnet again.
+        let v = block_on(settings_get(t.state(), Some(Network::Mainnet))).unwrap();
+        assert_eq!((v.node_mode, v.rpc_port), (NodeMode::OwnNode, 28622));
+        block_on(settings_set(t.state(), v)).unwrap();
+        assert!(!block_on(unlock(t.state(), PASS.into())).unwrap());
+        let v = view(&t);
+        assert_eq!((v.network, v.u_address, v.t_address), (Some(Network::Mainnet), mainnet, mainnet_t));
+        assert_eq!(v.rpc.unwrap().url, "http://127.0.0.1:28622");
+        block_on(lock_wallet(t.state())).unwrap();
+        let files: Vec<PathBuf> = [Network::Mainnet, Network::Testnet]
+            .iter()
+            .map(|n| dir.join("wallets").join(default_wallet_path(*n).file_name().unwrap()))
+            .collect();
+        assert!(files.iter().all(|f| f.is_file()), "{files:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// For checking that one recovery phrase gives the same addresses in every Zecnero wallet:
+    /// prints the receive addresses this app shows on Mainnet and on the Testnet for the phrase
+    /// in the file named by `ZECNERO_GUI_PHRASE_FILE`, restored through the Restore page's
+    /// command, with no node. Run: `ZECNERO_GUI_PHRASE_FILE=<file> cargo test
+    /// receive_addresses_for_a_phrase -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "reads a recovery phrase from the file in ZECNERO_GUI_PHRASE_FILE"]
+    fn receive_addresses_for_a_phrase() {
+        let file = std::env::var_os("ZECNERO_GUI_PHRASE_FILE").expect("ZECNERO_GUI_PHRASE_FILE");
+        let phrase = Zeroizing::new(fs::read_to_string(file).unwrap());
+        let (t, dir) = test_app("phrase");
+        for network in [Network::Mainnet, Network::Testnet] {
+            block_on(settings_set(t.state(), own_node(network, 1, &dir))).unwrap();
+            restore(&t, phrase.trim());
+            let unified = block_on(receive_unified_address(t.state())).unwrap().addr;
+            let mining = block_on(receive_address(t.state())).unwrap().addr;
+            println!("{network} unified: {unified}\n{network} transparent (mining): {mining}");
+            block_on(lock_wallet(t.state())).unwrap();
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn log_scrub_cuts_addresses() {
         assert_eq!(scrub("Invalid address: nmUkT1TkuSptYqBceab4Ws9vnoSN5Q6Sddo."), "Invalid address: nmUkT1….",);
@@ -1411,6 +1710,27 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_send_is_not_sent_again() {
+        let kept = [
+            WalletError::NodeBusy("public node is rate-limiting requests (HTTP 429)".into()),
+            WalletError::NodeUnreachable("node at http://127.0.0.1:28212/: Connection refused".into()),
+        ];
+        for e in kept {
+            let m = broadcast_msg(e, 85_620);
+            assert!(m.contains("Don't send it again") && m.contains("block 85,620"), "{m}");
+            assert!(!m.to_lowercase().contains("try again"), "{m}");
+        }
+        let dropped = [
+            WalletError::Rpc { code: -26, message: "bad-txns-orchard-duplicate-nullifier".into() },
+            WalletError::TooLarge("HTTP 413".into()),
+        ];
+        for e in dropped {
+            let m = broadcast_msg(e, 85_620);
+            assert!(!m.contains("pending") && !m.contains("send it again"), "{m}");
+        }
+    }
+
+    #[test]
     fn busy_and_not_synced_are_plain() {
         let m = msg(WalletError::NodeBusy("public node is rate-limiting requests (HTTP 429)".into()));
         assert!(m.starts_with("The public node is busy") && !m.contains("HTTP"), "{m}");
@@ -1433,6 +1753,9 @@ mod tests {
         let e = sapling_receive(&v).unwrap_err();
         assert!(e.contains("from NU2 (block 44,842)") && e.contains("unified (nu\u{2026}) address"), "{e}");
         assert_eq!(receive_view(v.u_address.clone()).unwrap().addr, "nutest1example");
+        let mainnet = View { network: Some(Network::Mainnet), orchard_only_height: Some(1), ..v.clone() };
+        let e = sapling_receive(&mainnet).unwrap_err();
+        assert!(e.starts_with("Mainnet is Orchard only") && !e.contains("NU2"), "{e}");
         v.u_address.clear();
         assert_eq!(sapling_receive(&v).unwrap_err(), "The wallet is locked.");
     }
@@ -1496,5 +1819,245 @@ mod tests {
     fn seed_error_detail_is_hidden() {
         let m = msg(WalletError::InvalidSeedPhrase("word 'secretword' not in list".into()));
         assert!(!m.contains("secretword"));
+    }
+
+    /// The pages' flows end to end on a Regtest zecnerod (`ZECNEROD_BIN`) with NU1 and NU2 from
+    /// block 1, so Orchard only like Mainnet: create with the phrase check, restore, receive,
+    /// shield mined coins, send, and a send whose broadcast fails but is kept, which goes out
+    /// once with a later sync and is never sent twice. Ports 28630 to 28632 on loopback. Run:
+    /// `ZECNEROD_BIN=<zecnerod> cargo test regtest -- --ignored --nocapture`, best inside
+    /// `unshare -rn` so the node binds nothing outside.
+    mod regtest {
+        use super::*;
+
+        use serde_json::json;
+        use zecnero_wallet::rpc::Rpc;
+
+        /// Not this app's: blocks mined to it only move the chain on.
+        const ELSEWHERE: &str = "nmFjRjhupgdgVhG9GW8USBQyWhoJ84tLMND";
+        const RPC_PORT: u16 = 28631;
+        const PROXY_PORT: u16 = 28632;
+
+        struct Node(std::process::Child);
+
+        impl Drop for Node {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+
+        fn start_node(dir: &Path) -> (Node, RpcConfig) {
+            let bin = std::env::var_os("ZECNEROD_BIN").expect("ZECNEROD_BIN: a zecnerod binary");
+            let d = dir.display();
+            let cfg = format!(
+                "[network]\nnetwork = \"Regtest\"\nlisten_addr = \"127.0.0.1:28630\"\ninitial_mainnet_peers = []\n\
+                 initial_testnet_peers = []\ncache_dir = false\n\n[network.testnet_parameters]\n\
+                 should_allow_unshielded_coinbase_spends = false\n\n\
+                 [network.testnet_parameters.activation_heights]\nNU6 = 1\n\"NU6.2\" = 1\n\"NU6.3\" = 1\n\n\
+                 [rpc]\nlisten_addr = \"127.0.0.1:{RPC_PORT}\"\nenable_cookie_auth = true\ncookie_dir = \"{d}\"\n\n\
+                 [state]\ncache_dir = \"{d}/state\"\n\n[mining]\ninternal_miner = false\n\n\
+                 [tracing]\nfilter = \"warn\"\n"
+            );
+            fs::write(dir.join("zecnerod.toml"), cfg).unwrap();
+            let log = fs::File::create(dir.join("node.log")).unwrap();
+            let child = std::process::Command::new(bin)
+                .arg("-c")
+                .arg(dir.join("zecnerod.toml"))
+                .arg("start")
+                .stdout(log.try_clone().unwrap())
+                .stderr(log)
+                .spawn()
+                .unwrap();
+            let node = Node(child);
+            let rpc = RpcConfig {
+                url: format!("http://127.0.0.1:{RPC_PORT}"),
+                cookie_path: Some(dir.join(".cookie")),
+                timeout_secs: 300,
+                mode: NodeMode::OwnNode,
+            };
+            let start = Instant::now();
+            while Rpc::new(rpc.clone()).unwrap().block_count().is_err() {
+                assert!(start.elapsed() < Duration::from_secs(90), "zecnerod did not answer; see node.log");
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            (node, rpc)
+        }
+
+        fn mine(rpc: &Rpc, n: u32, to: &str) {
+            rpc.call("generatetoaddress", json!([n, to])).unwrap();
+        }
+
+        fn node_view(network: Network, port: u16, cookie: &Path) -> SettingsView {
+            SettingsView { cookie_path: cookie.display().to_string(), ..own_node(network, port, Path::new("")) }
+        }
+
+        /// Waits until the app's wallet has caught up with the node's tip.
+        fn synced(t: &tauri::App<MockRuntime>, rpc: &Rpc) {
+            let tip = rpc.block_count().unwrap();
+            let start = Instant::now();
+            loop {
+                t.state::<AppState>().worker.fresh_round(Duration::from_secs(60));
+                let s = view(t).sync;
+                if s.scanned_height == Some(tip) && s.transparent_height == tip {
+                    return;
+                }
+                assert!(start.elapsed() < Duration::from_secs(300), "not synced to {tip}: {s:?}");
+            }
+        }
+
+        fn orchard(t: &tauri::App<MockRuntime>) -> String {
+            block_on(wallet_overview(t.state())).unwrap().orchard
+        }
+
+        fn send(t: &tauri::App<MockRuntime>, to: &str, amount: &str) -> Result<String, String> {
+            let req =
+                SendRequest { to: to.into(), amount: Some(amount.into()), max: false, memo: None, from_shielded: true };
+            let pv = block_on(send_preview(t.state(), req))?;
+            block_on(send_confirm(t.state(), pv.id))
+        }
+
+        /// Forwards each request to the node, except sendrawtransaction, which gets the 429 of
+        /// a rate-limiting public node: the transaction never reaches the node.
+        fn refusing_proxy(node: &str) {
+            let listener = std::net::TcpListener::bind(("127.0.0.1", PROXY_PORT)).unwrap();
+            let node = node.to_string();
+            std::thread::spawn(move || {
+                for mut s in listener.incoming().flatten() {
+                    let mut r = BufReader::new(s.try_clone().unwrap());
+                    let (mut len, mut auth) = (0, String::new());
+                    loop {
+                        let mut line = String::new();
+                        if r.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                            break;
+                        }
+                        let (k, v) = line.split_once(':').unwrap_or((&line, ""));
+                        match k.to_ascii_lowercase().as_str() {
+                            "content-length" => len = v.trim().parse().unwrap_or(0),
+                            "authorization" => auth = v.trim().to_string(),
+                            _ => {}
+                        }
+                    }
+                    let mut body = vec![0u8; len];
+                    let _ = r.read_exact(&mut body);
+                    let (code, reply) = if body.windows(20).any(|w| w == b"\"sendrawtransaction\"") {
+                        let busy = r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32005,"message":"rate limited"}}"#;
+                        (429, busy.to_string())
+                    } else {
+                        forward(&node, &auth, &body)
+                    };
+                    let _ = write!(
+                        s,
+                        "HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\
+                         connection: close\r\n\r\n{reply}",
+                        reply.len()
+                    );
+                }
+            });
+        }
+
+        fn forward(node: &str, auth: &str, body: &[u8]) -> (u16, String) {
+            let addr = node.trim_start_matches("http://");
+            let mut c = std::net::TcpStream::connect(addr).unwrap();
+            let _ = write!(
+                c,
+                "POST / HTTP/1.0\r\nhost: {addr}\r\nauthorization: {auth}\r\ncontent-type: application/json\r\n\
+                 content-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            c.write_all(body).unwrap();
+            let mut answer = String::new();
+            c.read_to_string(&mut answer).unwrap();
+            let (head, reply) = answer.split_once("\r\n\r\n").unwrap_or((&answer, ""));
+            let code = head.split(' ').nth(1).and_then(|c| c.parse().ok()).unwrap_or(500);
+            (code, reply.to_string())
+        }
+
+        #[test]
+        #[ignore = "needs a zecnerod binary (ZECNEROD_BIN)"]
+        fn create_restore_receive_send_and_a_kept_send() {
+            let dir = std::env::temp_dir().join(format!("zmr-gui-regtest-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            let (node, cfg) = start_node(&dir);
+            let rpc = Rpc::new(cfg.clone()).unwrap();
+            let cookie = dir.join(".cookie");
+            let direct = node_view(Network::Regtest, RPC_PORT, &cookie);
+
+            // A: created through the pages' commands, with the phrase check.
+            let (a, adir) = test_app("rt-a");
+            block_on(settings_set(a.state(), direct.clone())).unwrap();
+            block_on(onboard_new(a.state(), PASS.into(), PASS.into())).unwrap();
+            let words = Zeroizing::new(block_on(onboard_reveal(a.state())).unwrap());
+            assert_eq!(words.len(), 24);
+            assert!(block_on(receive_unified_address(a.state())).is_err(), "an address before the phrase check");
+            let qs = block_on(onboard_challenge(a.state())).unwrap();
+            let answers = qs.iter().map(|q| Answer { n: q.n, w: words[q.n - 1].clone() }).collect();
+            assert!(block_on(onboard_verify(a.state(), answers)).unwrap());
+
+            // Receive: the mining address takes a block reward; once mature, Shield moves it to Orchard.
+            let a_t = block_on(receive_address(a.state())).unwrap().addr;
+            let a_u = block_on(receive_unified_address(a.state())).unwrap().addr;
+            assert!(a_t.starts_with("nm") && a_u.starts_with("nuregtest1"), "{a_t} {a_u}");
+            mine(&rpc, 1, &a_t);
+            mine(&rpc, 100, ELSEWHERE);
+            synced(&a, &rpc);
+            let pv = block_on(shield_preview(a.state())).unwrap();
+            block_on(send_confirm(a.state(), pv.id)).unwrap();
+            mine(&rpc, 1, ELSEWHERE);
+            synced(&a, &rpc);
+            let funded = orchard(&a);
+            assert_ne!(funded, "0.00000000 ZMR");
+
+            // Restore: the same phrase in another app gives the same address and finds the funds.
+            let (r, rdir) = test_app("rt-r");
+            block_on(settings_set(r.state(), direct.clone())).unwrap();
+            block_on(restore_wallet(r.state(), words.join(" "), PASS.into(), PASS.into(), None)).unwrap();
+            synced(&r, &rpc);
+            // Both synced, so both know this chain is Orchard only and show the same Orchard-only address.
+            let a_u = block_on(receive_unified_address(a.state())).unwrap().addr;
+            assert_eq!(block_on(receive_unified_address(r.state())).unwrap().addr, a_u);
+            assert_eq!(orchard(&r), funded);
+            block_on(lock_wallet(r.state())).unwrap();
+
+            // Send: A pays B's unified address from Orchard.
+            let (b, bdir) = test_app("rt-b");
+            block_on(settings_set(b.state(), direct.clone())).unwrap();
+            restore(&b, SeedPhrase::generate().phrase());
+            let b_u = block_on(receive_unified_address(b.state())).unwrap().addr;
+            send(&a, &b_u, "1").unwrap();
+            mine(&rpc, 1, ELSEWHERE);
+            synced(&b, &rpc);
+            assert_eq!(orchard(&b), "1.00000000 ZMR");
+
+            // A kept send: the node never got it, so the page says it is pending and not to send it again.
+            refusing_proxy(&cfg.url);
+            block_on(settings_set(a.state(), node_view(Network::Regtest, PROXY_PORT, &cookie))).unwrap();
+            let e = send(&a, &b_u, "1").unwrap_err();
+            assert!(e.contains("saved as pending") && e.contains("Don't send it again"), "{e}");
+            assert!(!e.to_lowercase().contains("try again"), "{e}");
+            assert!(rpc.raw_mempool().unwrap().is_empty());
+            // Straight to the node again: the next sync broadcasts it, once; mined, B is paid once.
+            block_on(settings_set(a.state(), direct)).unwrap();
+            let start = Instant::now();
+            while rpc.raw_mempool().unwrap().is_empty() {
+                assert!(start.elapsed() < Duration::from_secs(120), "the kept send never went out");
+                a.state::<AppState>().worker.fresh_round(Duration::from_secs(30));
+            }
+            assert_eq!(rpc.raw_mempool().unwrap().len(), 1);
+            mine(&rpc, 1, ELSEWHERE);
+            synced(&a, &rpc);
+            synced(&b, &rpc);
+            assert_eq!(orchard(&b), "2.00000000 ZMR");
+            assert!(rpc.raw_mempool().unwrap().is_empty());
+
+            for (t, d) in [(&a, adir), (&b, bdir)] {
+                block_on(lock_wallet(t.state())).unwrap();
+                let _ = fs::remove_dir_all(d);
+            }
+            let _ = fs::remove_dir_all(rdir);
+            drop(node);
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 }
