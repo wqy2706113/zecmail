@@ -34,6 +34,15 @@ pub fn run() -> tauri::Result<()> {
                 }
                 None => app.path().app_config_dir()?,
             };
+            std::fs::create_dir_all(&dir)?;
+
+            let wallet_dir =
+                std::env::var_os("ZECNERO_GUI_WALLET_DIR")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| dir.join("wallets"));
+
+            std::fs::create_dir_all(wallet_dir)?;
+
             app.manage(commands::App::new(dir));
             Ok(())
         })
@@ -54,6 +63,20 @@ pub fn run() -> tauri::Result<()> {
             commands::node_retry,
             commands::wallet_overview,
             commands::wallet_history,
+            commands::mail_inbox_probe,
+            commands::mail_network_status,
+            commands::mail_fee_probe,
+            commands::mail_send_preview,
+            commands::mail_send_confirm,
+            commands::mail_outbox_list,
+            commands::mail_send_cancel,
+            commands::mail_identity_get,
+            commands::mail_identity_create,
+            commands::mail_contacts_get,
+            commands::mail_contact_import,
+            commands::mail_contact_inspect,
+            commands::mail_identity_qr,
+            commands::mail_identity_export,
             commands::receive_address,
             commands::receive_new_address,
             commands::send_preview,

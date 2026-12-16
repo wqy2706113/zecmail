@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="assets/zecnero-coin.svg" type="image/svg+xml">
+<link rel="icon" href="assets/zecmail.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/app.css">
-<title>Zecnero Wallet</title>
+<title>ZecMail</title>
+<link rel="stylesheet" href="css/mail-entry.css">
+<script src="js/mail-route.js"></script>
+<link rel="stylesheet" href="css/zecmail-icons.css">
 </head>
 <body>
 <x-dc></x-dc>
@@ -14,12 +17,12 @@
 
 <aside class="side" css="width: 240px; flex-shrink: 0; background: #161616; border-right: 1px solid #2E2E2E; box-sizing: border-box; padding: 24px 16px; display: flex; flex-direction: column; gap: 28px;">
 <div class="side-logo" css="display: flex; align-items: center; gap: 12px; padding: 0 8px;">
-<img src="assets/zecnero-coin.svg" alt="" css="width: 32px; height: 32px;">
-<div css="display: flex; flex-direction: column; gap: 2px;"><span css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em;">ZECNERO</span><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A6A6A6; letter-spacing: 0.1em;">WALLET</span></div>
+<img src="assets/zecmail.svg" alt="" css="width: 32px; height: 32px;">
+<div css="display: flex; flex-direction: column; gap: 2px;"><span css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em;">ZECMAIL</span><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A6A6A6; letter-spacing: 0.1em;">WALLET</span></div>
 </div>
 <nav class="side-nav" aria-label="Wallet" css="display: flex; flex-direction: column; gap: 4px; font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase;">
 <sc-for list="{{tabs}}" as="t">
-<button type="button" onClick="{{t.go}}" aria-current="{{t.cur}}" css="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: none; cursor: pointer; text-align: left; font: inherit; letter-spacing: inherit; text-transform: inherit; background: {{t.bg}}; color: {{t.fg}};">{{t.label}}</button>
+<button type="button" data-zm-nav="{{t.label}}" onClick="{{t.go}}" aria-current="{{t.cur}}" css="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: none; cursor: pointer; text-align: left; font: inherit; letter-spacing: inherit; text-transform: inherit; background: {{t.bg}}; color: {{t.fg}};">{{t.label}}</button>
 </sc-for>
 </nav>
 <div class="side-gap" css="flex-grow: 1;"></div>
@@ -247,5 +250,6 @@
 <script src="js/api.js"></script>
 <script src="js/secret.js"></script>
 <script src="js/wallet.js"></script>
+<a id="zecmail-entry" href="mail.html">✉ ZecMail</a>
 </body>
 </html>

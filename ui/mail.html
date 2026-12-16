@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZecMail</title>
+<link rel="icon" href="assets/zecmail.svg">
+<link rel="stylesheet" href="css/mail.css">
+<link rel="stylesheet" href="css/mail-polish.css">
+<link rel="stylesheet" href="css/mail-refine.css">
+<link rel="stylesheet" href="css/zecmail-icons.css">
+</head>
+<body>
+
+
+<aside class="sidebar">
+    <div class="brand">
+        <img src="assets/zecmail.svg" alt="ZecMail">
+        <div>
+            <h1>ZecMail</h1>
+            <span>PRIVATE BY DESIGN</span>
+        </div>
+    </div>
+
+    <button id="compose" class="primary-action">
+        写邮件
+    </button>
+
+    <nav class="mail-navigation" aria-label="邮件导航">
+        <button id="inbox-open" aria-current="page">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 13h5l2 3h4l2-3h5"/></svg> 收件箱
+        </button>
+        <button id="outbox-open">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 7 17M22 2l-5 20-5-10-10-5 20-5Z"/></svg> 已发送
+        </button>
+        <button id="contacts-open">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M21 20v-2a5 5 0 0 0-4-5"/></svg> 联系人
+        </button>
+        <button id="identity-open">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="9" r="3"/><path d="M8 17h8"/></svg> 我的身份
+        </button>
+    </nav>
+
+    <div class="sidebar-divider"></div>
+
+    <a class="wallet-link"
+       href="wallet.html?view=assets">资产钱包</a>
+
+    <button id="mail-lock">锁定钱包</button>
+
+
+<section class="chain-demo"
+         aria-label="区块链运行原理示意">
+    <div class="chain-title">ZECNERO NETWORK</div>
+
+    <input id="chain-pause" type="checkbox">
+    <label for="chain-pause">暂停</label>
+
+    <div class="chain-rail" aria-hidden="true">
+        <div class="chain-line"></div>
+        <div class="chain-blocks">
+<span class="chain-block">
+<svg viewBox="0 0 24 24"
+     fill="none" stroke="currentColor"
+     stroke-width="1.5"
+     stroke-linejoin="round"
+     aria-hidden="true">
+    <path d="M12 2 22 7v10l-10 5L2 17V7z
+             M2 7l10 5 10-5M12 12v10"/>
+</svg>
+</span><span class="chain-block">
+<svg viewBox="0 0 24 24"
+     fill="none" stroke="currentColor"
+     stroke-width="1.5"
+     stroke-linejoin="round"
+     aria-hidden="true">
+    <path d="M12 2 22 7v10l-10 5L2 17V7z
+             M2 7l10 5 10-5M12 12v10"/>
+</svg>
+</span><span class="chain-block">
+<svg viewBox="0 0 24 24"
+     fill="none" stroke="currentColor"
+     stroke-width="1.5"
+     stroke-linejoin="round"
+     aria-hidden="true">
+    <path d="M12 2 22 7v10l-10 5L2 17V7z
+             M2 7l10 5 10-5M12 12v10"/>
+</svg>
+</span><span class="chain-block">
+<svg viewBox="0 0 24 24"
+     fill="none" stroke="currentColor"
+     stroke-width="1.5"
+     stroke-linejoin="round"
+     aria-hidden="true">
+    <path d="M12 2 22 7v10l-10 5L2 17V7z
+             M2 7l10 5 10-5M12 12v10"/>
+</svg>
+</span>
+        </div>
+        <span class="chain-packet"></span>
+    </div>
+
+    <div class="chain-caption chain-stats">
+    <div class="chain-metrics">
+        <div>
+            <span>BLOCK HEIGHT</span>
+            <strong id="chain-height">—</strong>
+        </div>
+        <div>
+            <span>PEERS</span>
+            <strong id="chain-peers">—</strong>
+        </div>
+    </div>
+    <div id="chain-state">Connecting...</div>
+</div>
+</section>
+
+<footer>
+        <p>Orchard · ZMAIL1</p>
+        <p>ZecMail v0.1.0 Alpha</p>
+        <p>Powered by Zecnero</p>
+    </footer>
+</aside>
+
+
+<main>
+    <header>
+        <h2 id="page-title">收件箱</h2>
+        <div class="header-actions">
+        <span id="status">正在读取邮件</span>
+        <button id="refresh">刷新</button>
+    </div>
+    </header>
+
+    <p id="mail-feedback" role="status"></p>
+<section id="privacy-overview" class="privacy-overview">
+
+    <div class="privacy-heading">
+        <div>
+            <span class="eyebrow">
+                ZECMAIL / PRIVATE BY DESIGN
+            </span>
+            <h2>Your Identity. Your Keys.
+                <span>Your Mail.</span>
+            </h2>
+            <p>让私人通信回归个人掌控。</p>
+        </div>
+        <img src="assets/zecmail.svg" alt="ZecMail">
+    </div>
+
+    <div class="privacy-features">
+        <div>
+            <strong>Orchard</strong>
+            <span>链上内容加密</span>
+        </div>
+        <div>
+            <strong>Ed25519</strong>
+            <span>邮件数字签名</span>
+        </div>
+        <div>
+            <strong>Zecnero</strong>
+            <span>去中心化通信</span>
+        </div>
+    </div>
+
+    <details class="privacy-details">
+        <summary>
+            了解 ZecMail 如何保护你的邮件
+        </summary>
+<div class="motion-intro">
+
+    <div class="motion-heading">
+        THE ENCRYPTED JOURNEY
+    </div>
+
+    <input id="journey-pause" type="checkbox">
+    <label for="journey-pause">暂停动画</label>
+
+    <div class="journey">
+
+    <div class="journey-stage stage-0">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+            <rect class="stage-frame"
+            x="2" y="2" width="68" height="68" rx="12"/>
+            <g class="motion-glyph"><rect x="18" y="12" width="28" height="36" rx="4"/>
+       <path d="M24 21h16M24 28h16M24 35h10"/>
+       <g class="motion-sign">
+       <circle cx="47" cy="43" r="10" fill="#ff681e"/>
+       <path d="m42 43 4 4 6-8" stroke="#171717"/>
+       </g></g>
+        </svg>
+        <strong>Ed25519</strong>
+        <span>本地数字签名</span>
+    </div>
+
+    <div class="journey-stage stage-1">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+            <rect class="stage-frame"
+            x="2" y="2" width="68" height="68" rx="12"/>
+            <g class="motion-glyph"><path class="motion-lock"
+       d="M24 29v-7a12 12 0 0 1 24 0v7"/>
+       <rect x="19" y="29" width="34" height="26" rx="5"/>
+       <path d="M36 38v8"/>
+       <g class="motion-cipher" font-size="6"
+       fill="#ff9462" stroke="none">
+       <text x="22" y="8">A7F9C2</text>
+       <text x="22" y="66">9E01BD</text>
+       </g></g>
+        </svg>
+        <strong>Orchard</strong>
+        <span>内容加密</span>
+    </div>
+
+    <div class="journey-stage stage-2">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+            <rect class="stage-frame"
+            x="2" y="2" width="68" height="68" rx="12"/>
+            <g class="motion-glyph"><g class="mesh-base">
+       <path d="M36 10 60 27 51 54 21 54 12 27 36 10
+       M12 27H60M36 10 51 54M36 10 21 54
+       M12 27 51 54M60 27 21 54"/>
+       </g>
+       <g class="mesh-flow">
+       <path d="M36 10 60 27 51 54 21 54 12 27 36 10
+       M12 27 51 54M60 27 21 54"/>
+       </g>
+       <g fill="#30241d">
+       <circle cx="36" cy="10" r="4"/>
+       <circle cx="60" cy="27" r="4"/>
+       <circle cx="51" cy="54" r="4"/>
+       <circle cx="21" cy="54" r="4"/>
+       <circle cx="12" cy="27" r="4"/>
+       </g>
+       <rect class="motion-packet"
+       x="31" y="27" width="10" height="10"
+       rx="2" fill="#ff681e"/></g>
+        </svg>
+        <strong>Zecnero</strong>
+        <span>去中心化传播</span>
+    </div>
+
+    <div class="journey-stage stage-3">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+            <rect class="stage-frame"
+            x="2" y="2" width="68" height="68" rx="12"/>
+            <g class="motion-glyph"><rect x="15" y="19" width="42" height="30" rx="4"/>
+       <path d="m15 21 21 15 21-15"/>
+       <g class="motion-verify">
+       <circle cx="53" cy="46" r="10" fill="#8fc4a4"
+       stroke="#8fc4a4"/>
+       <path d="m48 46 4 4 6-8" stroke="#171717"/>
+       </g></g>
+        </svg>
+        <strong>Recipient</strong>
+        <span>解密及验签</span>
+    </div>
+
+    </div>
+
+    <div class="journey-progress"><i></i></div>
+
+    <div class="privacy-compact">
+        <div>
+            <strong>加密保护</strong>
+            <p>邮件主题、正文及数字签名</p>
+        </div>
+        <div>
+            <strong>公开链上信息</strong>
+            <p>TXID、手续费、区块信息</p>
+        </div>
+    </div>
+
+    <p class="motion-note">
+        通信原理示意，非实时网络监控。
+        当前版本不提供前向保密或完整网络匿名。
+        持有相应查看密钥的人仍可能解密邮件。
+    </p>
+</div>
+</details>
+</section>
+
+
+
+
+
+<section id="contacts-panel"
+         class="compose-panel" hidden>
+
+    <h2>联系人</h2>
+
+    <p id="contacts-status"></p>
+
+    <input id="contacts-search"
+           autocomplete="off"
+           placeholder="搜索别名或身份指纹">
+
+    <div id="contacts-list"></div>
+
+    <h2>添加联系人</h2>
+
+    <label for="contact-card">
+        对方的公开身份卡
+    </label>
+
+    <textarea id="contact-card"
+              rows="6"
+              maxlength="8192"
+              placeholder="粘贴 ZecMail Identity Card JSON"></textarea>
+
+
+    <pre id="contact-preview"
+         class="identity-preview"
+         hidden></pre>
+
+    <details class="fingerprint-options">
+        <summary>独立核对指纹（可选）</summary>
+
+        <label for="contact-fingerprint">
+            通过可信渠道获得的完整指纹
+        </label>
+
+        <input id="contact-fingerprint"
+               maxlength="64"
+               autocomplete="off"
+               spellcheck="false"
+               placeholder="可留空">
+
+        <p class="muted">
+            未填写指纹仍可添加联系人，
+            但身份将标记为尚未独立核对。
+        </p>
+    </details>
+
+    <button id="contact-import">
+        添加联系人
+    </button>
+
+</section>
+
+
+<section id="outbox-panel"
+         class="compose-panel" hidden>
+
+    <h2>已发送邮件</h2>
+
+    <p id="outbox-status"></p>
+
+    <button id="outbox-refresh">刷新发送状态</button>
+    <button id="outbox-close">关闭</button>
+
+    <div id="outbox-list"></div>
+
+</section>
+
+<section id="identity-panel"
+         class="compose-panel" hidden>
+
+    <h2>我的邮件身份</h2>
+
+    <p id="identity-status">正在读取身份...</p>
+
+    <div id="identity-create-form" hidden>
+        <label for="identity-alias">
+            自定义邮箱别名
+        </label>
+
+        <div class="alias-input">
+            <input id="identity-alias"
+                   maxlength="32"
+                   autocomplete="off"
+                   spellcheck="false"
+                   placeholder="wanq">
+            <span>@zecmail</span>
+        </div>
+
+        <p class="muted">
+            支持 3–32 位小写字母、数字、
+            下划线和连字符。创建身份无需手续费。
+        </p>
+
+        <button id="identity-create">
+            创建邮件身份
+        </button>
+    </div>
+
+    <div id="identity-details" hidden>
+        <h2 id="identity-name"></h2>
+
+        <label>身份指纹 / FINGERPRINT</label>
+        <pre id="identity-fingerprint"></pre>
+
+        <label>接收地址 / ORCHARD ADDRESS</label>
+        <pre id="identity-address"></pre>
+
+        <label>公开身份卡 / IDENTITY CARD</label>
+        <textarea id="identity-card"
+                  rows="7"
+                  readonly></textarea>
+
+        <div class="identity-share-actions">
+            <button id="identity-copy-card">复制身份卡</button>
+            <button id="identity-copy-fp">复制指纹</button>
+            <button id="identity-show-qr">显示二维码</button>
+            <button id="identity-export">导出 JSON</button>
+        </div>
+
+        <div id="identity-qr-panel" hidden>
+            <canvas id="identity-qr"></canvas>
+            <p class="muted">
+                二维码包含公开身份卡，请仅分享给预期联系人。
+            </p>
+        </div>
+
+        <p id="identity-share-status"></p>
+
+
+
+        <p class="muted">
+            可复制身份卡分享给联系人。
+            身份卡不包含私钥。
+        </p>
+    </div>
+
+</section>
+<section class="compose-panel" id="compose-panel" hidden>
+    <h2>撰写邮件</h2>
+
+    <label for="mail-to">收件人 / RECIPIENT</label>
+    <input id="mail-to"
+           autocomplete="off"
+           placeholder="联系人别名或 Orchard 地址">
+
+    <label for="mail-subject">主题 / SUBJECT</label>
+    <input id="mail-subject"
+           maxlength="128"
+           autocomplete="off"
+           placeholder="邮件主题">
+
+    <label for="mail-body">正文 / MESSAGE</label>
+    <textarea id="mail-body"
+              rows="8"
+              maxlength="4096"
+              placeholder="撰写链上加密邮件"></textarea>
+
+    <div id="mail-size">0 bytes</div>
+
+    <pre id="mail-fee-result">等待费用计算</pre>
+
+    <button id="mail-fee-preview">计算交易费用</button>
+    <button id="mail-send-prepare">
+        核对并准备发送
+    </button>
+
+    <section id="mail-send-panel" hidden>
+        <h2>核对交易</h2>
+
+        <pre id="mail-send-summary"></pre>
+
+        <p class="muted">
+            请核对实际收件地址、费用及邮件内容。
+            链上交易不可撤回。
+        </p>
+
+
+        <label id="mainnet-warning" hidden>
+            <input type="checkbox" id="mainnet-ack">
+            我已核对收件地址及真实 ZMR 资金支出，
+            并知悉链上邮件无法撤回。
+        </label>
+
+        <button id="mail-send-confirm">
+            确认发送
+        </button>
+
+        <button id="mail-send-cancel">
+            取消
+        </button>
+    </section>
+
+    <pre id="mail-send-status"></pre>
+
+    <button id="mail-compose-close">关闭编辑器</button>
+
+    <p class="muted">
+        邮件通过 Orchard 加密传输。核对地址及实际总支出后方可发送。
+    </p>
+</section>
+
+<section id="messages"></section>
+</main>
+
+<script src="js/api.js"></script>
+<script src="js/mail.js"></script>
+<script src="js/compose.js"></script>
+<script src="js/identity.js"></script>
+<script src="js/contacts.js"></script>
+<script src="js/identity-share.js"></script>
+<script src="js/mail-send.js"></script>
+<script src="js/outbox.js"></script>
+<script src="js/mail-shell.js"></script>
+<script src="js/network-status.js"></script>
+</body>
+</html>

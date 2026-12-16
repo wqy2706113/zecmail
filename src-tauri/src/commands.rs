@@ -85,6 +85,9 @@ pub struct App {
     /// Previews shown on the confirm screen, by id. The page only ever sends
     /// an id back, so what gets signed is exactly what the library previewed.
     previews: Mutex<HashMap<String, SendPreview>>,
+    mail_preview: Mutex<Option<SendPreview>>,
+    mail_epoch: std::sync::atomic::AtomicU64,
+
     /// The open wallet's scan progress handle, read without the wallet lock.
     pub(crate) progress: Mutex<Option<Arc<zecnero_wallet::sapling::ScanProgress>>>,
     /// Mirrors `wallet.is_some()`, so `app_state` never waits for the wallet.
@@ -98,7 +101,15 @@ pub type AppState = Arc<App>;
 impl App {
     pub fn new(config_dir: PathBuf) -> AppState {
         // For testing a packaged build without the user's wallet files.
-        Self::with_wallet_dir(config_dir, std::env::var_os("ZECNERO_GUI_WALLET_DIR").map(PathBuf::from))
+        let wallet_dir =
+            std::env::var_os("ZECNERO_GUI_WALLET_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| config_dir.join("wallets"));
+
+        Self::with_wallet_dir(
+            config_dir,
+            Some(wallet_dir),
+        )
     }
 
     fn with_wallet_dir(config_dir: PathBuf, wallet_dir: Option<PathBuf>) -> AppState {
@@ -110,6 +121,9 @@ impl App {
             wallet: Mutex::new(None),
             onboarding: Mutex::new(None),
             previews: Mutex::new(HashMap::new()),
+            mail_preview: Mutex::new(None),
+            mail_epoch: std::sync::atomic::AtomicU64::new(0),
+
             progress: Mutex::new(None),
             unlocked: AtomicBool::new(false),
             view: Mutex::new(View::default()),
@@ -123,6 +137,9 @@ impl App {
     fn set_wallet(self: &Arc<Self>, w: Option<Wallet>) -> Result<(), String> {
         self.worker.stop();
         let mut guard = lock_for(&self.wallet, Duration::from_secs(60))?;
+        self.mail_epoch.fetch_add(1, Ordering::SeqCst);
+        lock(&self.mail_preview).take();
+
         self.unlocked.store(w.is_some(), Ordering::SeqCst);
         *guard = w;
         match guard.as_mut() {
@@ -228,25 +245,19 @@ fn with_wallet_act<T>(app: &App, action: &str, f: impl FnOnce(&mut Wallet) -> Re
     let r = f(w).map_err(|e| {
         let kind = e.kind();
         let m = msg(e);
-        crate::crashlog::error(&format!("{action}: failed, {kind}: {}", scrub(&m)));
+        crate::crashlog::error(&format!("{action}: failed, {kind}"));
         m
     });
     fill_view(&mut lock(&app.view), w);
     r
 }
 
-fn log_preview(action: &str, pv: &SendPreview) {
-    crate::crashlog::info(&format!(
-        "{action}: preview ok, kind {}, amount {}, fee {}, {} inputs, {} notes",
-        pv.kind,
-        format_zmr(pv.amount),
-        format_zmr(pv.fee),
-        pv.inputs,
-        pv.notes
-    ));
+fn log_preview(action: &str, _pv: &SendPreview) {
+    crate::crashlog::info(&format!("{action}: preview ok"));
 }
 
 /// Cuts anything that looks like an address (or key) to its first 6 characters.
+#[cfg(test)]
 fn scrub(s: &str) -> String {
     s.split(' ')
         .map(|w| {
@@ -1052,7 +1063,7 @@ pub async fn send_preview(app: State<'_, AppState>, req: SendRequest) -> Result<
         } else {
             "send"
         };
-        crate::crashlog::info(&format!("{action}: preview requested, to {}", scrub(&to)));
+        crate::crashlog::info(&format!("{action}: preview requested"));
         // A preview uses the latest state: wait for a sync round that
         // started after this request (the gate then checks it is at the tip).
         app.worker.fresh_round(ROUND_WAIT);
@@ -1115,36 +1126,36 @@ pub async fn send_confirm(app: State<'_, AppState>, id: String) -> Result<String
             "This preview is no longer valid. Review the send again.".to_string()
         })?;
         let action = format!("confirm {}", pv.kind);
-        crate::crashlog::info(&format!(
-            "{action}: signing and broadcasting, amount {}, fee {}",
-            format_zmr(pv.amount),
-            format_zmr(pv.fee)
-        ));
-        let mut signed = with_wallet_act(app, &action, |w| Ok((w.sign_send(&pv), w.rpc_config().clone())));
-        // A block that arrived since the preview: let the worker catch up once.
-        if let Ok((Err(WalletError::NotSynced(_)), _)) = &signed {
-            app.worker.fresh_round(ROUND_WAIT);
-            signed = with_wallet_act(app, &action, |w| Ok((w.sign_send(&pv), w.rpc_config().clone())));
-        }
-        let (signed, rpc) = signed?;
-        let signed = signed.map_err(|e| {
-            let kind = e.kind();
-            let m = msg(e);
-            crate::crashlog::error(&format!("{action}: failed, {kind}: {}", scrub(&m)));
-            m
+        crate::crashlog::info(
+            &format!("{action}: signing and broadcasting")
+        );
+        app.worker.fresh_round(ROUND_WAIT);
+
+        let (signed, rpc) = with_wallet_act(app, &action, |w| {
+            let signed = w.sign_send(&pv)?;
+            w.prepare_broadcast(&signed)?;
+            Ok((signed, w.rpc_config().clone()))
         })?;
+
         let result = signed.send(&rpc);
-        let _ = with_wallet(app, |w| w.record_broadcast(&signed, &result));
+
+        // The original wallet already has the authorized transaction.
+        // Never write this outcome into a newly opened wallet.
         app.worker.wake();
+
         match result {
             Ok(txid) => {
-                crate::crashlog::info(&format!("{action}: broadcast ok, txid {txid}"));
+                crate::crashlog::info(&format!("{action}: broadcast ok"));
                 Ok(txid)
             }
             Err(e) => {
                 let kind = e.kind();
-                let m = broadcast_msg(e, signed.expiry_height);
-                crate::crashlog::error(&format!("{action}: failed, {kind}: {}", scrub(&m)));
+                let m = format!(
+                    "Broadcast requires verification. TXID: {}. Do not resend before checking wallet history. Expiry height: {}.",
+                    signed.txid,
+                    signed.expiry_height
+                );
+                crate::crashlog::error(&format!("{action}: failed, {kind}"));
                 Err(m)
             }
         }
@@ -1155,6 +1166,7 @@ pub async fn send_confirm(app: State<'_, AppState>, id: String) -> Result<String
 /// User-facing text for a failed broadcast. Only a refusal by the node, or a transaction too
 /// large to send, drops it (`Wallet::record_broadcast`). After any other failure it stays
 /// pending and a later sync broadcasts it again, so sending it again could pay twice.
+#[cfg(test)]
 fn broadcast_msg(e: WalletError, expiry_height: u32) -> String {
     let why = match &e {
         WalletError::Rpc { .. } | WalletError::TooLarge(_) => return msg(e),
@@ -2060,4 +2072,727 @@ mod tests {
             let _ = fs::remove_dir_all(&dir);
         }
     }
+}
+
+
+// ===================================================
+// ZecMail v0.1.0 - experimental inbox reader
+// ===================================================
+
+#[path = "mail/protocol.rs"]
+mod mail_protocol;
+
+#[derive(Serialize)]
+pub struct MailProbeRow {
+    id: String,
+    txid: String,
+    height: Option<u32>,
+    confirmations: u32,
+    time: Option<i64>,
+    subject: String,
+    sender: String,
+    fingerprint: String,
+    reply_address: String,
+    body: String,
+    fragments: usize,
+    verified: bool,
+}
+
+#[tauri::command]
+pub async fn mail_inbox_probe(
+    app: State<'_, AppState>,
+) -> Result<Vec<MailProbeRow>, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        let guard =
+            lock_for(&app.wallet, WALLET_WAIT)?;
+
+        let w = guard.as_ref()
+            .ok_or("The wallet is locked.")?;
+
+        let mut groups =
+            std::collections::BTreeMap::<
+                (String, String, String),
+                (u32, u32, Vec<String>)
+            >::new();
+
+        for (txid, height, confirmations, address, memo)
+            in w.mail_raw_memos().map_err(msg)?
+        {
+            let parts: Vec<&str> =
+                memo.splitn(5, ':').collect();
+
+            if parts.len() != 5 {
+                continue;
+            }
+
+            let id = parts[1].to_owned();
+
+            groups.entry((txid, address, id))
+                .or_insert_with(|| {
+                    (height, confirmations, Vec::new())
+                })
+                .2.push(memo);
+        }
+
+        let mut inbox = Vec::new();
+
+        for ((txid, address, id),
+             (height, confirmations, frames)) in groups
+        {
+            let Ok(message) =
+                mail_protocol::join_message(&frames)
+            else {
+                continue;
+            };
+
+            let Ok(mail) =
+                serde_json::from_str::<
+                    zecnero_wallet::mail_message::SignedMail
+                >(&message)
+            else {
+                continue;
+            };
+
+            if mail.payload.id != id
+                || mail.payload.recipient != address
+            {
+                continue;
+            }
+
+            let Ok(fingerprint) =
+                zecnero_wallet::mail_message::verify_mail(
+                    &mail
+                )
+            else {
+                continue;
+            };
+
+            if w.mail_validate_contact(
+                &mail.payload.sender
+            ).is_err() {
+                continue;
+            }
+
+            inbox.push(MailProbeRow {
+                id,
+                txid,
+                height: Some(height),
+                confirmations,
+                time: None,
+                subject: mail.payload.subject,
+                sender: format!(
+                    "{}@zecmail",
+                    mail.payload.sender.payload.alias
+                ),
+                fingerprint,
+                reply_address:
+                    mail.payload.sender.payload.reply_address,
+                body: mail.payload.body,
+                fragments: frames.len(),
+                verified: true,
+            });
+        }
+
+        inbox.sort_by(|a, b| {
+            b.height.cmp(&a.height)
+        });
+
+        Ok(inbox)
+    }).await
+}
+
+
+// ===================================================
+// ZecMail experimental fee preview
+// ===================================================
+
+#[derive(Deserialize)]
+pub struct MailFeeRequest {
+    to: String,
+    subject: String,
+    body: String,
+}
+
+#[derive(Serialize)]
+pub struct MailFeeView {
+    fragments: usize,
+    bytes: usize,
+    amount: String,
+    fee: String,
+    total: String,
+}
+
+#[tauri::command]
+pub async fn mail_fee_probe(
+    app: State<'_, AppState>,
+    req: MailFeeRequest,
+) -> Result<MailFeeView, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        if req.subject.trim().is_empty()
+            || req.subject.len() > 256
+            || req.body.trim().is_empty()
+            || req.body.len() > 4096
+            || req.to.trim().is_empty()
+            || req.to.len() > 1024
+        {
+            return Err("Invalid mail fields".into());
+        }
+
+        let id = format!(
+            "{:032x}",
+            rand::random::<u128>()
+        );
+
+        app.worker.fresh_round(ROUND_WAIT);
+
+        let (amount, fee, fragments, bytes) =
+            with_wallet(app, |w| {
+                let (recipient, message) =
+                    w.mail_prepare_signed(
+                        req.to.trim(),
+                        &id,
+                        &req.subject,
+                        &req.body,
+                    )?;
+
+                let frames =
+                    mail_protocol::split_message(
+                        &id,
+                        &message,
+                    ).map_err(WalletError::Internal)?;
+
+                let (amount, fee) =
+                    w.mail_fee_quote(
+                        &recipient,
+                        &frames,
+                    )?;
+
+                Ok((
+                    amount,
+                    fee,
+                    frames.len(),
+                    message.len(),
+                ))
+            })?;
+
+        let total = amount.checked_add(fee)
+            .ok_or("Mail fee overflow")?;
+
+        Ok(MailFeeView {
+            fragments,
+            bytes,
+            amount: zmr(amount),
+            fee: zmr(fee),
+            total: zmr(total),
+        })
+    }).await
+}
+
+
+
+
+// ===================================================
+// ZecMail ID commands
+// ===================================================
+
+fn mail_card_view(
+    card: zecnero_wallet::mail_identity::IdentityCard,
+) -> Result<serde_json::Value, String> {
+    let fingerprint =
+        zecnero_wallet::mail_identity::verify_card(
+            &card
+        )?;
+
+    Ok(serde_json::json!({
+        "alias": card.payload.alias,
+        "network": card.payload.network,
+        "address": card.payload.reply_address,
+        "public_key": card.payload.public_key,
+        "fingerprint": fingerprint,
+        "card": card
+    }))
+}
+
+#[tauri::command]
+pub async fn mail_identity_get(
+    app: State<'_, AppState>,
+) -> Result<Option<serde_json::Value>, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        let card = with_wallet(app, |w| {
+            w.mail_identity_get()
+        })?;
+
+        card.map(mail_card_view).transpose()
+    }).await
+}
+
+#[tauri::command]
+pub async fn mail_identity_create(
+    app: State<'_, AppState>,
+    alias: String,
+) -> Result<serde_json::Value, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        let card = with_wallet(app, |w| {
+            w.mail_identity_create(&alias)
+        })?;
+
+        mail_card_view(card)
+    }).await
+}
+
+
+// ===================================================
+// ZecMail contact commands
+// ===================================================
+
+#[tauri::command]
+pub async fn mail_contacts_get(
+    app: State<'_, AppState>,
+) -> Result<Vec<serde_json::Value>, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        let cards = with_wallet(app, |w| {
+            w.mail_contacts_records()
+        })?;
+
+        cards.into_iter()
+            .map(mail_contact_record_view)
+            .collect()
+    }).await
+}
+
+#[tauri::command]
+pub async fn mail_contact_import(
+    app: State<'_, AppState>,
+    card: String,
+    fingerprint: String,
+) -> Result<serde_json::Value, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        let card = with_wallet(app, |w| {
+            w.mail_contact_import(
+                &card,
+                &fingerprint
+            )
+        })?;
+
+        mail_contact_record_view(card)
+    }).await
+}
+
+
+fn mail_contact_record_view(
+    record: zecnero_wallet::wallet::MailContactRecord,
+) -> Result<serde_json::Value, String> {
+    let checked = record.fingerprint_checked;
+    let mut view = mail_card_view(record.card)?;
+
+    view["fingerprint_checked"] =
+        serde_json::Value::Bool(checked);
+
+    Ok(view)
+}
+
+#[tauri::command]
+pub async fn mail_contact_inspect(
+    app: State<'_, AppState>,
+    card: String,
+) -> Result<serde_json::Value, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        let card = with_wallet(app, |w| {
+            w.mail_contact_inspect(&card)
+        })?;
+
+        mail_card_view(card)
+    }).await
+}
+
+#[tauri::command]
+pub async fn mail_identity_qr(
+    app: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        let card = with_wallet(app, |w| {
+            w.mail_identity_get()
+        })?.ok_or("Create a ZecMail identity first")?;
+
+        let data = serde_json::to_vec(&card)
+            .map_err(|_| "Identity encoding failed")?;
+
+        let qr = qrcode::QrCode::new(&data)
+            .map_err(|_| "QR encoding failed")?;
+
+        let width = qr.width();
+        let colors = qr.to_colors();
+
+        let rows = colors.chunks(width).map(|row| {
+            row.iter().map(|color| {
+                if *color == qrcode::Color::Dark {
+                    '1'
+                } else {
+                    '0'
+                }
+            }).collect::<String>()
+        }).collect();
+
+        Ok(rows)
+    }).await
+}
+
+#[tauri::command]
+pub async fn mail_identity_export(
+    app: State<'_, AppState>,
+) -> Result<String, String> {
+    blocking(&app, move |app| {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+
+        refuse_during_setup(app)?;
+
+        let card = with_wallet(app, |w| {
+            w.mail_identity_get()
+        })?.ok_or("Create a ZecMail identity first")?;
+
+        let directory = dirs::download_dir()
+            .ok_or("Downloads folder not found")?;
+
+        let name = format!(
+            "zecmail-{}-{:016x}.json",
+            card.payload.alias,
+            rand::random::<u64>()
+        );
+
+        let path = directory.join(name);
+
+        let data = serde_json::to_vec_pretty(&card)
+            .map_err(|_| "Identity encoding failed")?;
+
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .map_err(|e| e.to_string())?;
+
+        file.write_all(&data)
+            .map_err(|e| e.to_string())?;
+
+        Ok(path.to_string_lossy().into_owned())
+    }).await
+}
+
+
+// ===================================================
+// ZecMail real transaction commands
+// ===================================================
+
+#[tauri::command]
+pub async fn mail_send_preview(
+    app: State<'_, AppState>,
+    req: MailFeeRequest,
+) -> Result<serde_json::Value, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        app.worker.fresh_round(ROUND_WAIT);
+
+        let mut guard =
+            lock_for(&app.wallet, WALLET_WAIT)?;
+
+        let w = guard.as_mut()
+            .ok_or("The wallet is locked.")?;
+
+
+        if let Some(old) =
+            lock(&app.mail_preview).take()
+        {
+            w.mail_discard_preview(&old.id);
+        }
+
+        let id = format!(
+            "{:032x}",
+            rand::random::<u128>()
+        );
+
+        let (recipient, message) =
+            w.mail_prepare_signed(
+                req.to.trim(),
+                &id,
+                &req.subject,
+                &req.body,
+            ).map_err(msg)?;
+
+        let frames =
+            mail_protocol::split_message(
+                &id,
+                &message,
+            )?;
+
+        let pv =
+            w.mail_preview_transaction(
+                &recipient,
+                &frames,
+            ).map_err(msg)?;
+
+        let total = pv.amount.checked_add(pv.fee)
+            .ok_or("Mail total overflow")?;
+
+        let view = serde_json::json!({
+            "id": &pv.id,
+            "message_id": &id,
+            "network": match w.network() {
+                Network::Mainnet => "Mainnet",
+                Network::Testnet => "Testnet",
+                Network::Regtest => "Regtest",
+            },
+            "recipient": &recipient,
+            "subject": &req.subject,
+            "fragments": frames.len(),
+            "bytes": message.len(),
+            "amount": format_zmr(pv.amount),
+            "fee": format_zmr(pv.fee),
+            "total": format_zmr(total),
+            "expiry_height": pv.expiry_height
+        });
+
+        *lock(&app.mail_preview) = Some(pv);
+
+        Ok(view)
+    }).await
+}
+
+#[tauri::command]
+pub async fn mail_send_cancel(
+    app: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    blocking(&app, move |app| {
+        let mut guard =
+            lock_for(&app.wallet, WALLET_WAIT)?;
+
+        let w = guard.as_mut()
+            .ok_or("The wallet is locked.")?;
+
+        let mut cache =
+            lock(&app.mail_preview);
+
+        if cache.as_ref().is_some_and(
+            |p| p.id == id
+        ) {
+            cache.take();
+            w.mail_discard_preview(&id);
+        }
+
+        Ok(())
+    }).await
+}
+
+#[tauri::command]
+pub async fn mail_send_confirm(
+    app: State<'_, AppState>,
+    id: String,
+    mainnet_ack: bool,
+) -> Result<serde_json::Value, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        let (signed, rpc, epoch) = {
+            let mut guard =
+                lock_for(&app.wallet, WALLET_WAIT)?;
+
+            let w = guard.as_mut()
+                .ok_or("The wallet is locked.")?;
+
+            if matches!(w.network(), Network::Mainnet)
+                && !mainnet_ack
+            {
+                return Err(
+                    "请先确认主网真实资金支出。".into()
+                );
+            }
+
+            let pv = {
+                let mut cache =
+                    lock(&app.mail_preview);
+
+                if !cache.as_ref().is_some_and(
+                    |p| p.id == id
+                ) {
+                    return Err(
+                        "Mail preview expired or already used".into()
+                    );
+                }
+
+                cache.take().unwrap()
+            };
+
+            w.mail_outbox_check_capacity()
+                .map_err(msg)?;
+
+            let frames: Vec<String> = pv.recipients
+                .iter()
+                .map(|payment| {
+                    payment.memo.clone().ok_or(
+                        "Missing mail fragment"
+                    )
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+
+            let json =
+                mail_protocol::join_message(&frames)?;
+
+            let message: zecnero_wallet::mail_message::SignedMail =
+                serde_json::from_str(&json)
+                    .map_err(|_| "Invalid signed mail")?;
+
+            zecnero_wallet::mail_message::verify_mail(
+                &message
+            )?;
+
+            if message.payload.recipient != pv.to {
+                return Err(
+                    "Mail recipient does not match preview".into()
+                );
+            }
+
+            let signed =
+                w.sign_send(&pv).map_err(msg)?;
+
+            // Persist before attempting the broadcast.
+            // If the archive fails, do not broadcast.
+            w.mail_outbox_append(
+                &signed.txid,
+                message,
+                pv.amount,
+                pv.fee,
+                signed.expiry_height,
+            ).map_err(|e| {
+                format!(
+                    "Transaction signed but not broadcast.                      Outbox save failed: {}. TXID: {}",
+                    msg(e),
+                    signed.txid
+                )
+            })?;
+
+            // The encrypted outbox must exist before broadcast authorization.
+            w.prepare_broadcast(&signed).map_err(msg)?;
+
+            let rpc =
+                w.rpc_config().clone();
+
+            let epoch =
+                app.mail_epoch.load(Ordering::SeqCst);
+
+            fill_view(
+                &mut lock(&app.view),
+                w
+            );
+
+            (signed, rpc, epoch)
+        };
+
+        // Broadcast without holding the wallet mutex.
+        let result = signed.send(&rpc);
+
+        let recorded = match lock_for(
+            &app.wallet,
+            WALLET_WAIT
+        ) {
+            Ok(mut guard) => {
+                if app.mail_epoch.load(Ordering::SeqCst)
+                    == epoch
+                {
+                    match guard.as_mut() {
+                        Some(w) => {
+                            let archive_recorded =
+                                w.mail_outbox_mark(
+                                    &signed.txid,
+                                    result.is_ok(),
+                                ).is_ok();
+
+                            archive_recorded
+                        },
+                        None => false,
+                    }
+                } else {
+                    false
+                }
+            }
+            Err(_) => false,
+        };
+
+        app.worker.wake();
+
+        match result {
+            Ok(txid) => Ok(serde_json::json!({
+                "status": "broadcast",
+                "txid": txid,
+                "recorded": recorded
+            })),
+
+            Err(_) => Ok(serde_json::json!({
+                "status": "check_history",
+                "txid": &signed.txid,
+                "message": format!(
+                    "广播结果需要核查，请勿重复发送。交易截止高度：{}",
+                    signed.expiry_height
+                ),
+                "recorded": recorded
+            })),
+        }
+    }).await
+}
+
+
+#[tauri::command]
+pub async fn mail_outbox_list(
+    app: State<'_, AppState>,
+) -> Result<Vec<zecnero_wallet::mail_outbox::OutboxView>, String> {
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+
+        let guard =
+            lock_for(&app.wallet, WALLET_WAIT)?;
+
+        let w = guard.as_ref()
+            .ok_or("The wallet is locked.")?;
+
+        w.mail_outbox_list().map_err(msg)
+    }).await
+}
+
+
+#[tauri::command]
+pub async fn mail_network_status(
+    app: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let view = lock(&app.view);
+    let n = &view.node;
+
+    let available = app.unlocked.load(
+        std::sync::atomic::Ordering::SeqCst
+    ) && n.reachable
+      && !n.pending
+      && !n.rate_limited
+      && n.wrong_network.is_none();
+
+    Ok(serde_json::json!({
+        "available": available,
+        "height": if available { n.tip } else { None },
+        "peers": if available { n.peers } else { None }
+    }))
 }

@@ -1,0 +1,702 @@
+
+/* ZecMail Final Motion Design */
+
+body {
+    grid-template-columns: 208px minmax(0, 1fr);
+}
+
+main {
+    padding: 0 24px 24px;
+}
+
+header {
+    min-height: 64px;
+}
+
+header h2 {
+    font-size: 22px;
+    font-weight: 600;
+}
+
+.sidebar {
+    padding: 20px 14px 16px;
+    gap: 8px;
+}
+
+.sidebar .brand {
+    margin: 0 0 14px;
+    gap: 10px;
+}
+
+.brand img {
+    width: 38px;
+    height: 38px;
+}
+
+.brand h1 {
+    font-size: 21px;
+}
+
+.brand span {
+    font-size: 9px;
+}
+
+.sidebar .primary-action {
+    min-height: 42px;
+    padding: 10px 14px;
+    margin-bottom: 10px !important;
+}
+
+.mail-navigation {
+    gap: 4px;
+}
+
+.mail-navigation button,
+.sidebar #mail-lock,
+.sidebar .wallet-link {
+    min-height: 40px;
+    padding: 9px 12px;
+    font-size: 13px;
+    border-radius: 7px;
+}
+
+.sidebar footer {
+    margin-top: 0;
+    padding-top: 8px;
+    font-size: 10px;
+    letter-spacing: .2px;
+}
+
+.sidebar footer p {
+    margin: 5px 0;
+}
+
+/* Compact privacy overview */
+
+.privacy-overview {
+    padding: 15px 20px;
+    margin: 14px 0 16px;
+    border-radius: 10px;
+}
+
+.privacy-heading h2 {
+    font-size: clamp(18px, 1.8vw, 24px);
+    margin: 6px 0;
+    letter-spacing: -.5px;
+}
+
+.privacy-heading p {
+    font-size: 12px;
+}
+
+.privacy-heading img {
+    width: 44px;
+    height: 44px;
+}
+
+.privacy-features {
+    gap: 12px;
+    padding: 10px 0;
+    margin-top: 12px;
+}
+
+.privacy-features > div {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px 8px;
+}
+
+.privacy-features strong {
+    font-size: 13px;
+}
+
+.privacy-features span {
+    font-size: 12px;
+}
+
+.privacy-details {
+    margin-top: 10px;
+}
+
+.privacy-details summary {
+    font-size: 12px;
+}
+
+/* Four-stage cryptographic animation */
+
+.motion-intro {
+    position: relative;
+    margin-top: 12px;
+    padding: 12px;
+    background: #191919;
+    border: 1px solid #333;
+    border-radius: 8px;
+}
+
+.motion-heading {
+    font-size: 10px;
+    letter-spacing: 1.4px;
+    color: #ff9462;
+    margin-bottom: 8px;
+    padding-right: 90px;
+}
+
+#journey-pause {
+    position: absolute;
+    top: 13px;
+    right: 71px;
+    width: 12px;
+    height: 12px;
+    margin: 0;
+    accent-color: #ff681e;
+}
+
+label[for="journey-pause"] {
+    position: absolute;
+    top: 11px;
+    right: 12px;
+    font-size: 11px;
+    color: #aaa;
+    cursor: pointer;
+}
+
+.journey {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    padding: 6px 0;
+}
+
+.journey-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    gap: 4px;
+    text-align: center;
+}
+
+.journey-stage svg {
+    width: 66px;
+    height: 66px;
+    max-width: 100%;
+}
+
+.journey-stage strong {
+    font-size: 12px;
+    font-weight: 600;
+    color: #eee;
+}
+
+.journey-stage > span {
+    font-size: 11px;
+    color: #aaa;
+    line-height: 1.5;
+}
+
+.journey-stage:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 32px;
+    left: calc(50% + 35px);
+    width: max(0px, calc(100% - 58px));
+    height: 1px;
+    background: repeating-linear-gradient(
+        90deg,
+        #ff681e 0 3px,
+        transparent 3px 9px
+    );
+    opacity: .5;
+    animation: journey-flow 2.4s linear infinite;
+}
+
+.stage-frame {
+    fill: #24211f;
+    stroke: #584335;
+    stroke-width: 1.2;
+    animation: stage-active 12s infinite;
+}
+
+.stage-1 .stage-frame {
+    animation-delay: 3s;
+}
+
+.stage-2 .stage-frame {
+    animation-delay: 6s;
+}
+
+.stage-3 .stage-frame {
+    animation-delay: 9s;
+}
+
+.motion-glyph {
+    fill: none;
+    stroke: #ff9462;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.motion-sign {
+    animation: sign-appear 12s infinite;
+}
+
+.motion-lock {
+    animation: lock-close 12s infinite;
+}
+
+.motion-cipher {
+    animation: cipher-appear 12s infinite;
+}
+
+.mesh-base {
+    stroke: #76513b;
+    stroke-width: 1;
+}
+
+.mesh-flow {
+    stroke-dasharray: 3 8;
+    animation: mesh-flow 2s linear infinite;
+}
+
+.motion-packet {
+    animation: packet-glow 12s infinite;
+}
+
+.motion-verify {
+    animation: verify-appear 12s infinite;
+}
+
+.journey-progress {
+    height: 2px;
+    background: #353535;
+    overflow: hidden;
+    border-radius: 4px;
+    margin: 8px 0;
+}
+
+.journey-progress i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #ff681e;
+    opacity: .7;
+    transform-origin: left;
+    animation: journey-progress 12s linear infinite;
+}
+
+#journey-pause:checked ~ .journey *,
+#journey-pause:checked ~ .journey .journey-stage::after,
+#journey-pause:checked ~ .journey-progress i {
+    animation-play-state: paused;
+}
+
+.privacy-compact {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    padding: 8px 0;
+}
+
+.privacy-compact strong {
+    color: #bbb;
+    font-size: 12px;
+}
+
+.privacy-compact > div:first-child strong {
+    color: #8fc4a4;
+}
+
+.privacy-compact p {
+    color: #aaa;
+    font-size: 11px;
+    margin: 4px 0;
+}
+
+.motion-note {
+    color: #999;
+    font-size: 11px;
+    line-height: 1.6;
+    margin: 0;
+    padding-top: 8px;
+    border-top: 1px solid #303030;
+}
+
+/* Reading and forms */
+
+.mail-layout {
+    grid-template-columns:
+        minmax(195px, 31%) minmax(0, 1fr);
+    min-height: 340px;
+    border-radius: 10px;
+}
+
+.mail-list-item {
+    gap: 6px;
+    padding: 15px 14px;
+}
+
+.list-subject {
+    font-size: 14px;
+}
+
+.list-sender,
+.list-snippet {
+    font-size: 12px;
+}
+
+.mail-reader .message {
+    padding: 24px;
+}
+
+.mail-reader h3 {
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+.mail-reader .body {
+    font-size: 14px;
+    line-height: 1.85;
+    margin: 24px 0;
+}
+
+.compose-panel {
+    padding: 24px;
+    margin: 16px 0;
+    border-radius: 10px;
+}
+
+#compose-panel {
+    max-width: 900px;
+}
+
+.compose-panel h2 {
+    font-size: 20px;
+    margin: 0 0 18px;
+}
+
+.compose-panel label {
+    margin: 14px 0 7px;
+    font-size: 12px;
+    letter-spacing: .2px;
+}
+
+.compose-panel input,
+.compose-panel textarea {
+    padding: 11px 12px;
+    font-size: 14px;
+}
+
+.compose-panel button {
+    padding: 10px 15px;
+    font-size: 13px;
+}
+
+#mail-body {
+    min-height: 175px;
+}
+
+#mainnet-ack {
+    width: 18px;
+    padding: 0;
+}
+
+.sent-message {
+    padding: 16px 20px;
+    margin: 12px 0;
+    border-radius: 9px;
+}
+
+.sent-message h3 {
+    font-size: 16px;
+}
+
+/* Sidebar blockchain animation */
+
+.chain-demo {
+    margin-top: auto;
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 4px;
+    padding: 10px 8px;
+    border-radius: 8px;
+    border: 1px solid #303030;
+    background: #191919;
+}
+
+.chain-title {
+    font-size: 9px;
+    font-weight: 600;
+    color: #aaa;
+    letter-spacing: .4px;
+}
+
+#chain-pause {
+    width: 11px;
+    height: 11px;
+    margin: 0;
+    accent-color: #ff681e;
+}
+
+.chain-demo label {
+    font-size: 10px;
+    color: #aaa;
+    cursor: pointer;
+}
+
+.chain-rail {
+    position: relative;
+    grid-column: 1 / -1;
+    height: 39px;
+}
+
+.chain-line {
+    position: absolute;
+    top: 19px;
+    left: 10px;
+    right: 10px;
+    border-top: 1px dashed #76513b;
+}
+
+.chain-blocks {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.chain-block {
+    display: grid;
+    place-items: center;
+    width: 25px;
+    height: 25px;
+    border-radius: 5px;
+    background: #24211f;
+    border: 1px solid #66432f;
+    color: #ff9462;
+    animation: chain-glow 8s infinite;
+}
+
+.chain-block svg {
+    width: 16px;
+    height: 16px;
+}
+
+.chain-block:nth-child(2) {
+    animation-delay: 2s;
+}
+
+.chain-block:nth-child(3) {
+    animation-delay: 4s;
+}
+
+.chain-block:nth-child(4) {
+    animation-delay: 6s;
+}
+
+.chain-packet {
+    position: absolute;
+    top: 17px;
+    left: 8px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #ff681e;
+    box-shadow: 0 0 6px #ff681e;
+    animation: chain-packet 8s linear infinite;
+}
+
+.chain-caption {
+    grid-column: 1 / -1;
+    font-size: 10px;
+    color: #929292;
+}
+
+#chain-pause:checked ~ .chain-rail * {
+    animation-play-state: paused;
+}
+
+/* Animation keyframes */
+
+@keyframes stage-active {
+    0%, 20% {
+        stroke: #ff681e;
+        fill: #39291f;
+    }
+    28%, 100% {
+        stroke: #584335;
+        fill: #24211f;
+    }
+}
+
+@keyframes sign-appear {
+    0%, 5% { opacity: .2; }
+    12%, 24% { opacity: 1; }
+    32%, 100% { opacity: .35; }
+}
+
+@keyframes lock-close {
+    0%, 24% { transform: translateY(-4px); }
+    34%, 90% { transform: translateY(0); }
+    100% { transform: translateY(-4px); }
+}
+
+@keyframes cipher-appear {
+    0%, 24%, 100% { opacity: .1; }
+    34%, 74% { opacity: 1; }
+    90% { opacity: .25; }
+}
+
+@keyframes mesh-flow {
+    to { stroke-dashoffset: -33; }
+}
+
+@keyframes packet-glow {
+    0%, 45%, 80%, 100% { opacity: .2; }
+    54%, 73% { opacity: 1; }
+}
+
+@keyframes verify-appear {
+    0%, 74%, 100% { opacity: .2; }
+    81%, 98% { opacity: 1; }
+}
+
+@keyframes journey-flow {
+    to { background-position: 18px 0; }
+}
+
+@keyframes journey-progress {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+@keyframes chain-glow {
+    0%, 25%, 100% {
+        border-color: #66432f;
+        background: #24211f;
+    }
+    10% {
+        border-color: #ff681e;
+        background: #42291c;
+    }
+}
+
+@keyframes chain-packet {
+    0% {
+        left: 8px;
+        opacity: 0;
+    }
+    10%, 90% { opacity: 1; }
+    100% {
+        left: calc(100% - 13px);
+        opacity: 0;
+    }
+}
+
+@media (max-width: 1050px) {
+    body {
+        grid-template-columns: 190px minmax(0, 1fr);
+    }
+
+    main {
+        padding-left: 18px;
+        padding-right: 18px;
+    }
+
+    .privacy-overview {
+        padding: 12px 16px;
+    }
+
+    .journey {
+        gap: 8px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .motion-intro *,
+    .journey-stage::after,
+    .chain-demo * {
+        animation: none !important;
+    }
+
+    .chain-packet {
+        display: none;
+    }
+}
+
+
+
+/* LIVE NETWORK STATUS */
+
+#journey-pause,
+label[for="journey-pause"],
+#chain-pause,
+label[for="chain-pause"] {
+    display: none !important;
+}
+
+.chain-demo {
+    grid-template-columns: 1fr;
+}
+
+.chain-title {
+    text-align: center;
+}
+
+.chain-stats {
+    border-top: 1px solid #333;
+    padding-top: 10px;
+}
+
+.chain-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    text-align: center;
+}
+
+.chain-metrics > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.chain-metrics > div + div {
+    border-left: 1px solid #333;
+}
+
+.chain-metrics span {
+    font-size: 8px;
+    letter-spacing: .3px;
+    color: #999;
+}
+
+.chain-metrics strong {
+    font-size: 18px;
+    font-weight: 550;
+    color: #eee;
+    font-variant-numeric: tabular-nums;
+}
+
+#chain-state {
+    text-align: center;
+    font-size: 10px;
+    margin-top: 10px;
+    color: #999;
+}
+
+#chain-state.online {
+    color: #8fc4a4;
+}
+
+#chain-state::before {
+    content: "●";
+    margin-right: 5px;
+}

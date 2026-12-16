@@ -4,8 +4,8 @@
 //! panic or a startup error used to end the process without a trace. This
 //! module installs a panic hook and gives `main` a place to record errors.
 //!
-//! Entries go to `<data dir>/zecnero-wallet/logs/gui.log`
-//! (`%APPDATA%\zecnero-wallet\logs\gui.log` on Windows), one line each,
+//! Entries go to `<data dir>/app.zecmail.desktop/logs/gui.log`
+//! (`%APPDATA%\app.zecmail.desktop\logs\gui.log` on Windows), one line each,
 //! prefixed with a UTC timestamp. When the file passes `MAX_BYTES` it is
 //! renamed to `gui.log.1` (replacing the older one), so at most two files
 //! of about 1 MiB exist.
@@ -27,12 +27,12 @@ const MAX_MSG: usize = 2000;
 
 static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
 
-/// `<data dir>/zecnero-wallet/logs`, the same base the wallet file uses. A
+/// `<data dir>/app.zecmail.desktop/logs`, the same base the wallet file uses. A
 /// test instance (ZECNERO_GUI_CONFIG_DIR set) logs into that folder instead.
 pub fn log_dir() -> Option<PathBuf> {
     DIR.get_or_init(|| match std::env::var_os("ZECNERO_GUI_CONFIG_DIR") {
         Some(d) => Some(PathBuf::from(d).join("logs")),
-        None => dirs::data_dir().map(|d| d.join("zecnero-wallet").join("logs")),
+        None => dirs::data_dir().map(|d| d.join("app.zecmail.desktop").join("logs")),
     })
     .clone()
 }
@@ -41,13 +41,6 @@ pub fn log_dir() -> Option<PathBuf> {
 pub fn init() {
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
-            (*s).to_string()
-        } else if let Some(s) = info.payload().downcast_ref::<String>() {
-            s.clone()
-        } else {
-            "(non-string panic payload)".to_string()
-        };
         let at = info
             .location()
             .map(|l| format!("{}:{}", l.file(), l.line()))
@@ -56,11 +49,12 @@ pub fn init() {
             .name()
             .unwrap_or("unnamed")
             .to_string();
-        error(&format!(
-            "panic in thread '{thread}' at {at}: {}",
-            clip(&msg)
-        ));
-        prev(info);
+        error(&clip(&format!(
+            "panic in thread '{thread}' at {at}; payload omitted"
+        )));
+        if cfg!(debug_assertions) {
+            prev(info);
+        }
     }));
 }
 
@@ -89,11 +83,26 @@ fn append(dir: &Path, line: &str) -> std::io::Result<()> {
     {
         let _ = fs::rename(&path, dir.join(format!("{FILE}.1")));
     }
-    OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)?
-        .write_all(line.as_bytes())
+    let mut opts = OpenOptions::new();
+    opts.create(true).append(true);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+
+    let mut file = opts.open(&path)?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(
+            fs::Permissions::from_mode(0o600)
+        )?;
+    }
+
+    file.write_all(line.as_bytes())
 }
 
 fn clip(s: &str) -> String {
