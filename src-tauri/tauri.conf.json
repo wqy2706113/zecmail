@@ -40,6 +40,9 @@
       "icons/icon.ico"
     ],
     "copyright": "Zecnero project and ZecMail contributors",
-    "shortDescription": "Private blockchain messaging"
+    "shortDescription": "Private blockchain messaging",
+    "macOS": {
+      "signingIdentity": "-"
+    }
   }
 }
