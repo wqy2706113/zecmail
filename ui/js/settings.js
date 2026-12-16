@@ -61,12 +61,12 @@
       var mode = st.mode || (hasPublic ? 'Public' : 'OwnNode');
       if (mode === 'Public' && !hasPublic) mode = 'OwnNode';
       var modes = [
-        ['Public', 'Public node (easiest)', hasPublic
-          ? 'Nothing to install. The wallet talks to ' + publicUrl.replace(/^https?:\/\//, '') +
-            (/^http:/.test(publicUrl) ? '.' : ' over an encrypted connection.')
-          : 'There is no public node for ' + net + '.'],
-        ['OwnNode', 'My own node', 'zecnerod on this computer (127.0.0.1), with its cookie file. The most private.'],
-        ['Custom', 'Custom node URL', 'A node you trust elsewhere: https:// only (http:// only for 127.0.0.1).']
+        ['Public', window.ZecI18n.t('Public node (easiest)'), hasPublic
+          ? window.ZecI18n.t('Nothing to install. The wallet talks to ') + publicUrl.replace(/^https?:\/\//, '') +
+            (/^http:/.test(publicUrl) ? '.' : window.ZecI18n.t(' over an encrypted connection.'))
+          : window.ZecI18n.t('There is no public node for ') + net + '.'],
+        ['OwnNode', window.ZecI18n.t('My own node'), window.ZecI18n.t('zecnerod on this computer (127.0.0.1), with its cookie file. The most private.')],
+        ['Custom', window.ZecI18n.t('Custom node URL'), window.ZecI18n.t('A node you trust elsewhere: https:// only (http:// only for 127.0.0.1).')]
       ].map(function (m) {
         var on = mode === m[0];
         var off = m[0] === 'Public' && !hasPublic;
@@ -78,7 +78,7 @@
       });
       return {
         accent: ACCENT, badge: BADGE, busy: !!st.busy || !st.loaded,
-        lead: 'Choose how the wallet reaches the Zecnero network. In every case your keys, the scan for your coins and signing stay on this computer.',
+        lead: window.ZecI18n.t('Choose how the wallet reaches the Zecnero network. In every case your keys, the scan for your coins and signing stay on this computer.'),
         port: st.port || '', cookie: st.cookie || '', customUrl: st.url || '',
         nets: nets.map(function (n) {
           var on = net === n[0];
@@ -88,14 +88,14 @@
             pick: function () { if (n[0] !== net) self.pickNet(n[0]); }
           };
         }),
-        netNote: net === 'Regtest' ? 'Regtest is for local testing against your own node only.'
-          : net === 'Mainnet' ? 'The Zecnero main network. This wallet is in beta: keep only small amounts in it.'
-            : 'The public Zecnero test network. Test coins have no value.',
+        netNote: net === 'Regtest' ? window.ZecI18n.t('Regtest is for local testing against your own node only.')
+          : net === 'Mainnet' ? window.ZecI18n.t('The Zecnero main network. This wallet is in beta: keep only small amounts in it.')
+            : window.ZecI18n.t('The public Zecnero test network. Test coins have no value.'),
         modes: modes,
         isOwn: mode === 'OwnNode', isCustom: mode === 'Custom',
-        privacy: mode === 'OwnNode' ? OWN_PRIVACY : PRIVACY,
+        privacy: window.ZecI18n.t(mode === 'OwnNode' ? OWN_PRIVACY : PRIVACY),
         cbChecked: !!st.cb, debugOption: net !== 'Mainnet', fresh: st.fresh ? 'true' : null,
-        msg: st.msg || '', msgColor: st.bad ? '#E8A090' : ACCENT,
+        msg: window.ZecI18n.display(st.msg || ''), msgColor: st.bad ? '#E8A090' : ACCENT,
         // Explicit routes: back returns to the screen that opened Settings.
         back: function () { go(BACK_FROM_SETTINGS[new URLSearchParams(location.search).get('from')] || 'index.html'); },
         save: function () {

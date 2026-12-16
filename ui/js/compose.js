@@ -17,8 +17,8 @@
         to.value = '';
         subject.value = '';
         body.value = '';
-        size.textContent = '0 bytes';
-        result.textContent = '等待费用计算';
+        size.textContent = window.ZecI18n.t('0 bytes');
+        result.textContent = window.ZecI18n.t('Awaiting fee estimate');
     }
 
     document.getElementById('compose')
@@ -41,9 +41,9 @@
         ).length;
 
         size.textContent = bytes +
-            ' bytes（不含身份卡及签名开销）';
+            window.ZecI18n.t(' bytes (excluding identity card and signature overhead)');
 
-        result.textContent = '等待费用计算';
+        result.textContent = window.ZecI18n.t('Awaiting fee estimate');
     }
 
     [to, subject, body].forEach(function (el) {
@@ -56,7 +56,7 @@
         if (!to.value.trim() ||
             !subject.value.trim() ||
             !body.value.trim()) {
-            result.textContent = '请填写完整邮件信息';
+            result.textContent = window.ZecI18n.t('Please complete all message fields');
             return;
         }
 
@@ -64,7 +64,7 @@
 
         busy = true;
         preview.disabled = true;
-        result.textContent = '正在计算 Orchard 交易费用…';
+        result.textContent = window.ZecI18n.t('Estimating Orchard transaction fees…');
 
         try {
             const quote = await api('mail_fee_probe', {
@@ -78,19 +78,19 @@
             if (current !== revision || panel.hidden) return;
 
             result.textContent = [
-                '签名后邮件编码大小：' + quote.bytes + ' bytes',
-                'Memo 分片：' + quote.fragments,
-                '接收金额：' + quote.amount + ' ZMR',
-                '网络手续费：' + quote.fee + ' ZMR',
-                '总支出：' + quote.total + ' ZMR',
+                window.ZecI18n.t('Encoded message size after signing:') + ' ' + quote.bytes + window.ZecI18n.t(' bytes'),
+                window.ZecI18n.t('Memo fragments:') + ' ' + quote.fragments,
+                window.ZecI18n.t('Recipient amount:') + ' ' + quote.amount + ' ZMR',
+                window.ZecI18n.t('Network fee:') + ' ' + quote.fee + ' ZMR',
+                window.ZecI18n.t('Total cost:') + ' ' + quote.total + ' ZMR',
                 '',
-                '仅费用预览，尚未发送交易。'
+                window.ZecI18n.t('Fee estimate only. No transaction has been sent.')
             ].join('\n');
 
         } catch (e) {
             if (current !== revision || panel.hidden) return;
 
-            const error = e.message || String(e);
+            const error = window.ZecI18n.display(e.message || String(e));
 
             const funds = error.match(
                 /needs\s+([\d.]+)\s+ZMR including the fee,\s+([\d.]+)\s+ZMR is spendable/i
@@ -98,18 +98,18 @@
 
             if (funds) {
                 result.textContent = [
-                    '邮件费用预估',
+                    window.ZecI18n.t('Estimated Message Cost'),
                     '',
-                    '所需总金额：' + funds[1] + ' ZMR',
-                    '可支配余额：' + funds[2] + ' ZMR',
+                    window.ZecI18n.t('Required total:') + ' ' + funds[1] + ' ZMR',
+                    window.ZecI18n.t('Spendable balance:') + ' ' + funds[2] + ' ZMR',
                     '',
-                    '当前 Orchard 余额不足。',
-                    '请补充可支配余额后重新计算。',
-                    '尚未签名或广播资金交易。'
+                    window.ZecI18n.t('Insufficient Orchard balance.'),
+                    window.ZecI18n.t('Add spendable funds and estimate again.'),
+                    window.ZecI18n.t('No transaction has been signed or broadcast.')
                 ].join('\n');
             } else {
                 result.textContent =
-                    '费用计算失败：' + error;
+                    window.ZecI18n.t('Fee estimation failed:') + ' ' + window.ZecI18n.display(error);
             }
 
         } finally {

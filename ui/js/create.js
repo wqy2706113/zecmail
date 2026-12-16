@@ -7,7 +7,7 @@
       var self = this;
       return {
         badge: BADGE, err: st.err || '', busy: !!st.busy, reset: st.busy ? 'true' : null,
-        btnLabel: st.busy ? 'CREATING\u2026' : 'CONTINUE',
+        btnLabel: st.busy ? window.ZecI18n.t('CREATING\u2026') : window.ZecI18n.t('CONTINUE'),
         btnBg: st.busy ? '#3A3A3A' : ACCENT, btnFg: st.busy ? '#8C8C8C' : '#1A1A1A',
         back: function () { wipeFields(); go('welcome.html'); },
         submit: function () {
@@ -16,7 +16,7 @@
           // The wallet library generates the phrase; the Rust side keeps it
           // until seed.html asks for it once.
           api('onboard_new', { passphrase: p, confirm: c }).then(function () { go('seed.html'); },
-            function (e) { self.setState({ busy: false, err: e.message }); });
+            function (e) { self.setState({ busy: false, err: window.ZecI18n.display(e.message) }); });
           p = c = '';
         }
       };

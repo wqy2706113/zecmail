@@ -45,13 +45,13 @@
 
         if (!identity) {
             status.textContent =
-                '尚未创建 ZecMail 邮件身份';
+                window.ZecI18n.t('No ZecMail identity yet');
             form.hidden = false;
             return;
         }
 
         status.textContent =
-            '身份已加载 · ' + identity.network;
+            window.ZecI18n.t('Identity loaded · ') + identity.network;
 
         document.getElementById(
             'identity-name'
@@ -84,7 +84,7 @@
         const current = revision;
 
         busy = true;
-        status.textContent = '正在读取邮件身份...';
+        status.textContent = window.ZecI18n.t('Loading mail identity...');
 
         try {
             const identity =
@@ -100,7 +100,7 @@
             clear();
 
             status.textContent =
-                e.message || String(e);
+                window.ZecI18n.display(e.message || String(e));
 
         } finally {
             busy = false;
@@ -126,7 +126,7 @@
 
         if (!/^[a-z0-9][a-z0-9_-]{1,30}[a-z0-9]$/.test(name)) {
             status.textContent =
-                '请输入有效的 3–32 位邮箱别名';
+                window.ZecI18n.t('Enter a valid alias of 3–32 characters');
             return;
         }
 
@@ -149,7 +149,7 @@
             if (current !== revision) return;
 
             status.textContent =
-                e.message || String(e);
+                window.ZecI18n.display(e.message || String(e));
 
         } finally {
             busy = false;

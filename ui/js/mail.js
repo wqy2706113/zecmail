@@ -38,7 +38,7 @@
                 element(
                     'div',
                     'empty',
-                    '暂无已确认的签名邮件'
+                    window.ZecI18n.t('No confirmed signed messages')
                 )
             );
             return;
@@ -116,7 +116,7 @@
                 element(
                     'div',
                     'mail-signature',
-                    '✓ 数字签名有效 · 真实身份需独立核对'
+                    window.ZecI18n.t('✓ Valid signature · Verify identity independently')
                 )
             );
 
@@ -137,7 +137,7 @@
                 element(
                     'summary',
                     'meta',
-                    '查看身份指纹与链上交易'
+                    window.ZecI18n.t('View fingerprint and transaction')
                 )
             );
 
@@ -146,11 +146,11 @@
                     'pre',
                     'meta',
                     [
-                        'Fingerprint: ' + mail.fingerprint,
+                        window.ZecI18n.t('Fingerprint: ') + mail.fingerprint,
                         'TXID: ' + mail.txid,
-                        'Block: ' + mail.height,
-                        'Confirmations: ' + mail.confirmations,
-                        'Memo fragments: ' + mail.fragments
+                        window.ZecI18n.t('Block: ') + mail.height,
+                        window.ZecI18n.t('Confirmations: ') + mail.confirmations,
+                        window.ZecI18n.t('Memo fragments: ') + mail.fragments
                     ].join('\n')
                 )
             );
@@ -158,7 +158,7 @@
             item.appendChild(technical);
 
             const reply =
-                element('button', 'mail-reply', '回复邮件');
+                element('button', 'mail-reply', window.ZecI18n.t('Reply'));
 
             reply.onclick = function () {
                 document.getElementById('compose').click();
@@ -206,7 +206,7 @@
             }
 
             status.textContent =
-                '钱包已解锁 · ' + rows.length + ' 封邮件';
+                window.ZecI18n.t('Wallet unlocked · ') + rows.length + window.ZecI18n.t(' messages');
 
         } catch (e) {
             if (window.zecmailSending &&
@@ -230,7 +230,7 @@
                 return;
             }
 
-            status.textContent = '读取失败';
+            status.textContent = window.ZecI18n.t('Failed to load');
 
         } finally {
             busy = false;

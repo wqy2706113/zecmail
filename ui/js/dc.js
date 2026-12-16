@@ -30,7 +30,10 @@
 
   function fill(str, scope, vals) {
     var only = str.match(ONLY_HOLE);
-    if (only) return lookup(only[1], scope, vals);
+    if (only) {
+      var found = lookup(only[1], scope, vals);
+      return only[1].trim() === 'badge' ? window.ZecI18n.t(found) : found;
+    }
     return str.replace(HOLE, function (_, p) {
       var v = lookup(p, scope, vals);
       return v == null ? '' : String(v);
@@ -43,7 +46,7 @@
     for (var i = 0; i < src.childNodes.length; i++) {
       var n = src.childNodes[i];
       if (n.nodeType === 3) {
-        out.appendChild(document.createTextNode(fill(n.nodeValue, scope, vals)));
+        out.appendChild(document.createTextNode(fill(window.ZecI18n.staticText(n.nodeValue), scope, vals)));
         continue;
       }
       if (n.nodeType !== 1) continue;
@@ -75,7 +78,8 @@
         var at = n.attributes[a];
         var name = at.name;
         if (SKIP[name]) continue;
-        var val = fill(at.value, scope, vals);
+        var input = /^(placeholder|title|aria-label|alt)$/.test(name) ? window.ZecI18n.staticText(at.value) : at.value;
+        var val = fill(input, scope, vals);
         if (/^on[a-z]/i.test(name)) {
           if (typeof val === 'function') el.addEventListener(name.slice(2).toLowerCase(), val);
           continue;
@@ -128,6 +132,7 @@
         build(tpl.content, frag, Object.create(null), vals);
         root.textContent = '';
         root.appendChild(frag);
+        window.ZecI18n.syncControls();
         Object.keys(kept).forEach(function (id) {
           var el = document.getElementById(id);
           if (!el || el.hasAttribute('data-reset')) return;
@@ -141,5 +146,12 @@
     var logic = new opts.Component(opts.props, host);
     host.render();
     logic.mounted();
+    if (document.querySelector('[data-zecmail-language]')) {
+      window.addEventListener('zecmail-language-change', function () {
+        // Preserve pending settings fields; never restart or call wallet IPC.
+        if (typeof logic.keep === 'function') logic.setState(logic.keep());
+        else host.render();
+      });
+    }
   };
 })();

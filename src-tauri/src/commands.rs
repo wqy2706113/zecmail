@@ -2621,7 +2621,7 @@ pub async fn mail_send_confirm(
                 && !mainnet_ack
             {
                 return Err(
-                    "请先确认主网真实资金支出。".into()
+                    "Please confirm the real funds being spent on Mainnet.".into()
                 );
             }
 
@@ -2748,7 +2748,7 @@ pub async fn mail_send_confirm(
                 "status": "check_history",
                 "txid": &signed.txid,
                 "message": format!(
-                    "广播结果需要核查，请勿重复发送。交易截止高度：{}",
+                    "Broadcast outcome requires verification. Do not resend.Transaction expiry height:{}",
                     signed.expiry_height
                 ),
                 "recorded": recorded

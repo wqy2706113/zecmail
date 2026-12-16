@@ -37,7 +37,7 @@
 
         if (!json) return;
 
-        inspection.textContent = '正在验证身份卡...';
+        inspection.textContent = window.ZecI18n.t('Verifying identity card...');
 
         inspectTimer = setTimeout(async function () {
             try {
@@ -50,22 +50,22 @@
 
                 inspection.textContent = [
                     identity.alias + '@zecmail',
-                    '签名有效',
+                    window.ZecI18n.t('Valid signature'),
                     '',
-                    '身份指纹：',
+                    window.ZecI18n.t('Identity fingerprint:'),
                     identity.fingerprint,
                     '',
-                    'Orchard 地址：',
+                    window.ZecI18n.t('Orchard address:'),
                     identity.address,
                     '',
-                    '签名有效不等于现实身份已核对。'
+                    window.ZecI18n.t('A valid signature does not verify a real-world identity.')
                 ].join('\\n');
 
             } catch (e) {
                 if (current !== inspectVersion || panel.hidden) return;
 
                 inspection.textContent =
-                    '身份卡验证失败：' + e.message;
+                    window.ZecI18n.t('Identity card verification failed:') + ' ' + window.ZecI18n.display(e.message);
             }
         }, 350);
     });
@@ -110,7 +110,7 @@
                 element(
                     'div',
                     'muted',
-                    '没有匹配的联系人'
+                    window.ZecI18n.t('No matching contacts')
                 )
             );
         }
@@ -151,8 +151,8 @@
                     'div',
                     'contact-verified',
                     c.fingerprint_checked
-        ? '✓ 签名有效 · 指纹已核对'
-        : '✓ 签名有效 · 身份尚未核对'
+        ? window.ZecI18n.t('✓ Valid signature · Fingerprint verified')
+        : window.ZecI18n.t('✓ Valid signature · Identity not verified')
                 )
             );
 
@@ -162,7 +162,7 @@
                 element(
                     'button',
                     'contact-write',
-                    '写邮件'
+                    window.ZecI18n.t('Compose')
                 );
 
             write.addEventListener(
@@ -194,7 +194,7 @@
         });
 
         status.textContent =
-            contacts.length + ' 位本地联系人';
+            contacts.length + window.ZecI18n.t(' local contacts');
     }
 
     async function load() {
@@ -204,7 +204,7 @@
         busy = true;
         add.disabled = true;
 
-        status.textContent = '正在读取通讯录...';
+        status.textContent = window.ZecI18n.t('Loading contacts...');
 
         try {
             const rows =
@@ -222,7 +222,7 @@
             list.replaceChildren();
 
             status.textContent =
-                e.message || String(e);
+                window.ZecI18n.display(e.message || String(e));
 
         } finally {
             busy = false;
@@ -255,7 +255,7 @@
 
         if (!json || (fp && !/^[a-f0-9]{64}$/.test(fp))) {
             status.textContent =
-                '请粘贴身份卡；指纹可留空';
+                window.ZecI18n.t('Paste an identity card. The fingerprint is optional.');
             return;
         }
 
@@ -286,14 +286,14 @@
             render();
 
             status.textContent =
-                '联系人添加成功 · ' +
-                contacts.length + ' 位联系人';
+                window.ZecI18n.t('Contact added · ') +
+                contacts.length + window.ZecI18n.t(' contacts');
 
         } catch (e) {
             if (current !== revision) return;
 
             status.textContent =
-                e.message || String(e);
+                window.ZecI18n.display(e.message || String(e));
 
         } finally {
             busy = false;

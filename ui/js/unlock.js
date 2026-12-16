@@ -15,7 +15,7 @@
           self.setState({ busy: true, err: '' });
           api('unlock', { passphrase: p }).then(function (needsBackup) {
             go(needsBackup ? 'seed.html' : 'wallet.html');
-          }, function (e) { self.setState({ busy: false, err: e.message }); });
+          }, function (e) { self.setState({ busy: false, err: window.ZecI18n.display(e.message) }); });
           p = '';
         }
       };

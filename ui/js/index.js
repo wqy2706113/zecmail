@@ -7,6 +7,6 @@
     else if (s.needsBackup) go('seed.html');
     else go('wallet.html');
   }, function (e) {
-    document.getElementById('msg').textContent = e.message;
+    document.getElementById('msg').textContent = window.ZecI18n.display(e.message);
   });
 })();

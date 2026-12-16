@@ -700,3 +700,73 @@ label[for="chain-pause"] {
     content: "●";
     margin-right: 5px;
 }
+
+/* Locale control in the mail header */
+#mail-language {
+    display: inline-block;
+    min-width: 118px;
+    height: 38px;
+    padding: 0 10px;
+    background: #262626;
+    color: #FFFFFF;
+    border: 1px solid #4D4D4D;
+    border-radius: 7px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+#mail-language:focus-visible { outline: 2px solid #FF681E; }
+#mail-language-note { color: #FFAA75; font-size: 13px; }
+
+
+/* ZecMail language selector - refined appearance */
+select[data-zecmail-language],
+select#mail-language,
+select:has(option[value="ko"]) {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    color-scheme: dark;
+    background-color: #262626 !important;
+    background-image:
+        linear-gradient(45deg, transparent 50%, #FF681E 50%),
+        linear-gradient(135deg, #FF681E 50%, transparent 50%) !important;
+    background-position:
+        calc(100% - 17px) 50%,
+        calc(100% - 12px) 50% !important;
+    background-size: 5px 5px !important;
+    background-repeat: no-repeat !important;
+    color: #E8E8E8 !important;
+    border: 1px solid #454545 !important;
+    border-radius: 6px !important;
+    min-width: 136px;
+    height: 40px !important;
+    padding: 0 36px 0 14px !important;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-size: 13px !important;
+    font-weight: 500;
+    box-shadow: none !important;
+    cursor: pointer;
+    transition: border-color 160ms ease,
+                background-color 160ms ease;
+}
+
+select[data-zecmail-language]:hover,
+select#mail-language:hover,
+select:has(option[value="ko"]):hover {
+    background-color: #303030 !important;
+    border-color: #FF681E !important;
+}
+
+select[data-zecmail-language]:focus-visible,
+select#mail-language:focus-visible,
+select:has(option[value="ko"]):focus-visible {
+    outline: 2px solid #FF681E !important;
+    outline-offset: 2px;
+}
+
+select[data-zecmail-language] option,
+select#mail-language option,
+select:has(option[value="ko"]) option {
+    background: #262626;
+    color: #E8E8E8;
+}

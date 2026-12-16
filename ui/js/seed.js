@@ -18,7 +18,7 @@
         words = list;
         self.setState({ loaded: true, shown: true });
       }, function (e) {
-        self.setState({ err: e.message });
+        self.setState({ err: window.ZecI18n.display(e.message) });
       });
     }
     renderVals() {
@@ -30,15 +30,15 @@
         count: words ? words.length : 24,
         showGrid: shown,
         words: shown ? words.map(function (w, i) { return { n: i + 1, w: w }; }) : [],
-        hiddenNote: shown ? '' : (st.err || (words ? 'Words hidden. Make sure nobody can see your screen, then show them again.' : 'Loading…')),
+        hiddenNote: shown ? '' : (st.err || (words ? window.ZecI18n.t('Words hidden. Make sure nobody can see your screen, then show them again.') : window.ZecI18n.t('Loading…'))),
         noteColor: st.err ? '#E8A090' : '#A6A6A6',
         canToggle: !!words,
-        toggleLabel: st.shown ? 'Hide words' : 'Show words',
+        toggleLabel: st.shown ? window.ZecI18n.t('Hide words') : window.ZecI18n.t('Show words'),
         toggle: function () { self.setState({ shown: !st.shown }); },
         canRestart: !words && !!st.err,
         restart: function () {
           api('onboard_discard').then(function () { go('index.html'); },
-            function (e) { self.setState({ err: e.message }); });
+            function (e) { self.setState({ err: window.ZecI18n.display(e.message) }); });
         },
         back: function () {
           forget();

@@ -19,6 +19,10 @@
     let busy = false;
     let blocked = false;
 
+    window.zecmailCanChangeLanguage = function () {
+        return !busy && !blocked && !preview && !window.zecmailSending;
+    };
+
     function discard(id) {
         if (id) {
             api('mail_send_cancel', { id: id })
@@ -73,7 +77,7 @@
             !req.subject.trim() ||
             !req.body.trim()) {
             status.textContent =
-                '请填写完整邮件信息';
+                window.ZecI18n.t('Please complete all message fields');
             return;
         }
 
@@ -85,7 +89,7 @@
         updateControls();
 
         status.textContent =
-            '正在构建 Orchard 邮件交易预览...';
+            window.ZecI18n.t('Preparing Orchard message transaction preview...');
 
         try {
             const pv = await api(
@@ -104,27 +108,27 @@
             warning.hidden = pv.network !== 'Mainnet';
 
             summary.textContent = [
-                '当前网络：' + pv.network,
-                '收件人：' + req.to,
-                '实际接收地址：' + pv.recipient,
-                '主题：' + pv.subject,
+                window.ZecI18n.t('Network:') + ' ' + pv.network,
+                window.ZecI18n.t('Recipient:') + ' ' + req.to,
+                window.ZecI18n.t('Destination address:') + ' ' + pv.recipient,
+                window.ZecI18n.t('Subject:') + ' ' + pv.subject,
                 '',
-                '签名后大小：' + pv.bytes + ' bytes',
-                'Memo 分片：' + pv.fragments,
-                '接收金额：' + pv.amount + ' ZMR',
-                '网络手续费：' + pv.fee + ' ZMR',
-                '总支出：' + pv.total + ' ZMR',
-                '交易有效截止高度：' + pv.expiry_height
+                window.ZecI18n.t('Signed message size:') + ' ' + pv.bytes + window.ZecI18n.t(' bytes'),
+                window.ZecI18n.t('Memo fragments:') + ' ' + pv.fragments,
+                window.ZecI18n.t('Recipient amount:') + ' ' + pv.amount + ' ZMR',
+                window.ZecI18n.t('Network fee:') + ' ' + pv.fee + ' ZMR',
+                window.ZecI18n.t('Total cost:') + ' ' + pv.total + ' ZMR',
+                window.ZecI18n.t('Transaction expiry height:') + ' ' + pv.expiry_height
             ].join('\n');
 
             status.textContent =
-                '交易预览已生成，尚未广播。';
+                window.ZecI18n.t('Transaction preview ready. Not yet broadcast.');
 
             panel.hidden = false;
 
         } catch (e) {
             if (current !== revision) return;
-            status.textContent = e.message;
+            status.textContent = window.ZecI18n.display(e.message);
         } finally {
             busy = false;
             updateControls();
@@ -153,7 +157,7 @@
         updateControls();
 
         status.textContent =
-            '正在签署并广播 Orchard 邮件交易...';
+            window.ZecI18n.t('Signing and broadcasting Orchard message transaction...');
 
         try {
             const result = await api(
@@ -170,7 +174,7 @@
 
             if (result.status === 'broadcast') {
                 status.textContent =
-                    '交易已广播，等待区块确认。\nTXID: '
+                    window.ZecI18n.t('Transaction broadcast. Awaiting confirmation.\nTXID: ')
                     + result.txid;
 
                 if (result.recorded) {
@@ -185,14 +189,14 @@
                     completed = result;
                 } else {
                     status.textContent +=
-                        '\n本地广播记录未确认，请检查钱包历史。';
+                        window.ZecI18n.t('\nLocal broadcast record is unconfirmed. Check wallet history.');
                 }
 
             } else {
                 status.textContent = [
-                    '广播结果需要核查，请勿重复发送。',
+                    window.ZecI18n.t('Broadcast outcome requires verification. Do not resend.'),
                     'TXID: ' + result.txid,
-                    result.message || ''
+                    window.ZecI18n.display(result.message || '')
                 ].join('\n');
             }
 
@@ -200,8 +204,8 @@
             if (current !== revision) return;
 
             status.textContent =
-                e.message +
-                '\n请检查钱包历史后再决定是否重新发送。';
+                window.ZecI18n.display(e.message) +
+                window.ZecI18n.t('\nCheck wallet history before deciding whether to resend.');
 
         } finally {
             busy = false;
@@ -225,7 +229,7 @@
         if (busy) return;
 
         invalidate();
-        status.textContent = '发送已取消';
+        status.textContent = window.ZecI18n.t('Sending cancelled');
         updateControls();
     };
 

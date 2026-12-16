@@ -4,11 +4,11 @@
     const $ = id => document.getElementById(id);
 
     const views = {
-        'inbox-open': ['messages', '收件箱'],
-        'outbox-open': ['outbox-panel', '已发送'],
-        'contacts-open': ['contacts-panel', '联系人'],
-        'identity-open': ['identity-panel', '我的身份'],
-        'compose': ['compose-panel', '撰写邮件']
+        'inbox-open': ['messages', window.ZecI18n.t('Inbox')],
+        'outbox-open': ['outbox-panel', window.ZecI18n.t('Sent')],
+        'contacts-open': ['contacts-panel', window.ZecI18n.t('Contacts')],
+        'identity-open': ['identity-panel', window.ZecI18n.t('My Identity')],
+        'compose': ['compose-panel', window.ZecI18n.t('Compose')]
     };
 
     let active = 'inbox-open';
@@ -83,8 +83,8 @@
                 return;
             }
 
-            // 保留现有的身份、联系人及发件箱加载接口。
-            // 已展开的面板无需再次触发开关。
+            // Preserve existing identity, contacts and outbox loading interfaces.
+            // Do not toggle panels that are already open.
             if (!$(views[nav.id][0]).hidden) {
                 e.stopImmediatePropagation();
             }
@@ -123,7 +123,7 @@
 
         } catch (e) {
             $('mail-feedback').textContent =
-                e.message || String(e);
+                window.ZecI18n.display(e.message || String(e));
 
             this.disabled = false;
         }
@@ -141,7 +141,7 @@
         'zecmail-mail-sent',
         function (e) {
             $('mail-feedback').textContent =
-                '邮件已广播，等待区块确认。TXID: ' +
+                window.ZecI18n.t('Message broadcast. Awaiting confirmation.TXID: ') +
                 e.detail.txid;
 
             $('outbox-open').click();

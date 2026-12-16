@@ -10,10 +10,10 @@
     let revision = 0;
 
     const labels = {
-        confirmed: '区块已确认',
-        pending: '已广播 · 等待区块确认',
-        check_history: '发送结果待核查 · 请勿重复发送',
-        expiry_check: '已超过有效高度 · 请核查交易历史'
+        confirmed: window.ZecI18n.t('Confirmed'),
+        pending: window.ZecI18n.t('Broadcast · Awaiting confirmation'),
+        check_history: window.ZecI18n.t('Outcome unverified · Do not resend'),
+        expiry_check: window.ZecI18n.t('Expired · Check transaction history')
     };
 
     function element(tag, cls, text) {
@@ -40,11 +40,11 @@
         list.replaceChildren();
 
         status.textContent =
-            rows.length + ' 封已归档邮件';
+            rows.length + window.ZecI18n.t(' archived messages');
 
         if (!rows.length) {
             list.appendChild(element(
-                'p', 'muted', '暂无发件记录'
+                'p', 'muted', window.ZecI18n.t('No sent messages')
             ));
             return;
         }
@@ -63,7 +63,7 @@
 
             article.appendChild(element(
                 'p', 'sent-recipient',
-                'To: ' + mail.recipient
+                window.ZecI18n.t('To: ') + mail.recipient
             ));
 
             article.appendChild(element(
@@ -71,7 +71,7 @@
                 row.status === 'confirmed'
                     ? 'sent-confirmed'
                     : 'sent-pending',
-                labels[row.status] || '状态未知'
+                labels[row.status] || window.ZecI18n.t('Unknown status')
             ));
 
             const detail =
@@ -79,7 +79,7 @@
 
             detail.appendChild(element(
                 'summary', '',
-                '查看邮件及链上交易'
+                window.ZecI18n.t('View message and transaction')
             ));
 
             detail.appendChild(element(
@@ -90,19 +90,19 @@
                 'pre', 'sent-meta',
                 [
                     'TXID: ' + r.txid,
-                    '发送时间: ' +
+                    window.ZecI18n.t('Sent at: ') +
                         new Date(
                             r.created * 1000
-                        ).toLocaleString(),
-                    '接收金额: ' +
+                        ).toLocaleString(window.ZecI18n.locale()),
+                    window.ZecI18n.t('Recipient amount: ') +
                         formatZmr(r.amount) + ' ZMR',
-                    '手续费: ' +
+                    window.ZecI18n.t('Network fee: ') +
                         formatZmr(r.fee) + ' ZMR',
-                    '交易确认高度: ' +
+                    window.ZecI18n.t('Confirmation height: ') +
                         (row.height ?? '—'),
-                    '确认数: ' +
+                    window.ZecI18n.t('Confirmations: ') +
                         row.confirmations,
-                    '有效截止高度: ' +
+                    window.ZecI18n.t('Expiry height: ') +
                         r.expiry_height
                 ].join('\n')
             ));
@@ -132,7 +132,7 @@
             if (current !== revision) return;
 
             list.replaceChildren();
-            status.textContent = e.message;
+            status.textContent = window.ZecI18n.display(e.message);
 
         } finally {
             busy = false;

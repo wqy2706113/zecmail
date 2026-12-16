@@ -23,7 +23,7 @@
 
         try {
             if (!navigator.clipboard) {
-                throw new Error('Clipboard unavailable');
+                throw new Error(window.ZecI18n.t('Clipboard unavailable'));
             }
 
             await navigator.clipboard.writeText(text);
@@ -40,13 +40,13 @@
             temp.remove();
 
             if (!copied) {
-                status.textContent = '复制失败，请手动选择复制';
+                status.textContent = window.ZecI18n.t('Copy failed. Please copy manually.');
                 return;
             }
         }
 
         if (!details.hidden) {
-            status.textContent = '已复制';
+            status.textContent = window.ZecI18n.t('Copied');
         }
     }
 
@@ -101,11 +101,11 @@
             });
 
             qrPanel.hidden = false;
-            status.textContent = '身份二维码已生成';
+            status.textContent = window.ZecI18n.t('Identity QR code generated');
 
         } catch (e) {
             if (revision !== current) return;
-            status.textContent = e.message;
+            status.textContent = window.ZecI18n.display(e.message);
         }
     };
 
@@ -117,11 +117,11 @@
 
             if (revision !== current || details.hidden) return;
 
-            status.textContent = '身份卡已导出：' + path;
+            status.textContent = window.ZecI18n.t('Identity card exported:') + ' ' + path;
 
         } catch (e) {
             if (revision !== current) return;
-            status.textContent = e.message;
+            status.textContent = window.ZecI18n.display(e.message);
         }
     };
 

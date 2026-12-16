@@ -7,7 +7,7 @@
       var self = this;
       return {
         badge: BADGE, err: st.err || '', busy: !!st.busy, reset: st.busy ? 'true' : null,
-        btnLabel: st.busy ? 'RESTORING\u2026' : 'RESTORE WALLET',
+        btnLabel: st.busy ? window.ZecI18n.t('RESTORING\u2026') : window.ZecI18n.t('RESTORE WALLET'),
         btnBg: st.busy ? '#3A3A3A' : ACCENT, btnFg: st.busy ? '#8C8C8C' : '#1A1A1A',
         back: function () { wipeFields(); go('welcome.html'); },
         submit: function () {
@@ -23,9 +23,9 @@
             // for the wallet's coins then runs in the background with progress.
             api('restore_wallet', { phrase: phrase, passphrase: p, confirm: c, birthday: birthday || null }).then(
               function () { go('wallet.html'); },
-              function (e) { self.submitting = false; self.setState({ busy: false, err: e.message }); });
+              function (e) { self.submitting = false; self.setState({ busy: false, err: window.ZecI18n.display(e.message) }); });
             phrase = p = c = '';
-          }, function (e) { self.submitting = false; self.setState({ busy: false, err: e.message }); });
+          }, function (e) { self.submitting = false; self.setState({ busy: false, err: window.ZecI18n.display(e.message) }); });
         }
       };
     }

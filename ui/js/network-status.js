@@ -11,7 +11,7 @@
 
     function format(n) {
         return Number.isSafeInteger(n) && n >= 0
-            ? n.toLocaleString('en-US')
+            ? n.toLocaleString(window.ZecI18n.locale())
             : '—';
     }
 
@@ -19,7 +19,7 @@
         height.textContent = '—';
         peers.textContent = '—';
         state.classList.remove('online');
-        state.textContent = 'Network unavailable';
+        state.textContent = window.ZecI18n.t('Network unavailable');
     }
 
     async function refresh() {
@@ -37,7 +37,7 @@
 
             height.textContent = format(data.height);
             peers.textContent = format(data.peers);
-            state.textContent = 'Network connected';
+            state.textContent = window.ZecI18n.t('Network connected');
             state.classList.add('online');
 
         } catch (e) {

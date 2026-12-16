@@ -27,7 +27,7 @@ relative Cargo dependencies.
 
     git -C zecnero-wallet checkout --detach 076f07b21201b48ffe20de1131d86504cada809f
 
-    git -C zecnero-wallet-gui checkout --detach zecmail-v0.1.0-alpha.2
+    git -C zecnero-wallet-gui checkout --detach zecmail-v0.1.1-alpha.1
 
 ## Build Tools
 

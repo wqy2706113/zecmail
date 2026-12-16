@@ -10,7 +10,7 @@
       var self = this;
       api('onboard_challenge').then(function (qs) {
         self.setState({ qs: qs, picks: {}, busy: false, msg: msg });
-      }, function (e) { self.setState({ qs: [], err: e.message }); });
+      }, function (e) { self.setState({ qs: [], err: window.ZecI18n.display(e.message) }); });
     }
     renderVals() {
       var st = this.state;
@@ -45,9 +45,9 @@
           self.setState({ busy: true, msg: '' });
           var answers = spec.map(function (q) { return { n: q.n, w: picks[q.n] }; });
           api('onboard_verify', { answers: answers }).then(function (ok) {
-            if (ok) { self.setState({ done: true, msg: 'All three match. Your backup works.' }); go('wallet.html'); }
-            else self.load('That doesn’t match your phrase. Check the paper and try these.');
-          }, function (e) { self.setState({ busy: false, err: e.message }); });
+            if (ok) { self.setState({ done: true, msg: window.ZecI18n.t('All three match. Your backup works.') }); go('wallet.html'); }
+            else self.load(window.ZecI18n.t('That doesn’t match your phrase. Check the paper and try these.'));
+          }, function (e) { self.setState({ busy: false, err: window.ZecI18n.display(e.message) }); });
         },
         back: function () {
           api('onboard_discard').finally(function () { go('index.html'); });
