@@ -1,0 +1,85 @@
+name: Windows x64 Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 90
+
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: '--cfg curve25519_dalek_backend="serial"'
+
+    steps:
+      - name: Checkout ZecMail
+        uses: actions/checkout@v6
+        with:
+          ref: zecmail-v0.1.1-alpha.1
+          path: zecnero-wallet-gui
+          persist-credentials: false
+
+      - name: Checkout Wallet Core
+        uses: actions/checkout@v6
+        with:
+          repository: wqy2706113/zecmail-wallet
+          ref: 076f07b21201b48ffe20de1131d86504cada809f
+          path: zecnero-wallet
+          persist-credentials: false
+
+      - name: Checkout node dependencies
+        shell: bash
+        run: |
+          set -e
+          git clone https://gitlab.com/zecnero/zecnerod.git zecnerod
+          git -C zecnerod checkout --detach e5301a84218ff293fc4a1b89056e58bb61963d7c
+
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+          rustup target add x86_64-pc-windows-msvc
+          rustc --version
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version 2.13.1 --locked
+
+      - name: Test Wallet Core
+        working-directory: zecnero-wallet
+        run: cargo test --locked --lib --target x86_64-pc-windows-msvc
+
+      - name: Test ZecMail
+        working-directory: zecnero-wallet-gui/src-tauri
+        run: cargo test --locked --features custom-protocol --target x86_64-pc-windows-msvc
+
+      - name: Build Windows installer
+        working-directory: zecnero-wallet-gui
+        run: cargo tauri build --target x86_64-pc-windows-msvc --bundles nsis --features custom-protocol -- --locked
+
+      - name: Prepare release files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist
+          $files = @(Get-ChildItem "zecnero-wallet-gui/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis" -Filter "*.exe")
+          if ($files.Count -ne 1) {
+            throw "Expected exactly one installer"
+          }
+          Copy-Item $files[0].FullName dist/
+          Get-ChildItem dist -Filter "*.exe" | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          } | Set-Content dist/SHA256SUMS-Windows.txt -Encoding ascii
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v6
+        with:
+          name: ZecMail-Windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
