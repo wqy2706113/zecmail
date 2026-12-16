@@ -9,7 +9,7 @@
 
   <p>
     <a href="https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.1-windows-alpha.1">
-      <img src="https://img.shields.io/github/v/release/wqy2706113/zecmail?include_prereleases&style=flat-square&color=FF681E" alt="Release" />
+      <img src="https://img.shields.io/github/v/release/wqy2706113/zecmail?style=flat-square&color=FF681E" alt="Release" />
     </a>
     <a href="https://github.com/wqy2706113/zecmail/actions/workflows/windows-build.yml">
       <img src="https://github.com/wqy2706113/zecmail/actions/workflows/windows-build.yml/badge.svg?branch=main" alt="Windows Build" />
@@ -17,7 +17,7 @@
     <a href="https://github.com/wqy2706113/zecmail/stargazers">
       <img src="https://img.shields.io/github/stars/wqy2706113/zecmail?style=flat-square" alt="GitHub Stars" />
     </a>
-    <img src="https://img.shields.io/badge/status-public%20alpha-FF681E?style=flat-square" alt="Public Alpha" />
+    <img src="https://img.shields.io/badge/status-released-FF681E?style=flat-square" alt="Release" />
   </p>
 
   <p>
@@ -54,7 +54,7 @@
 </div>
 
 > [!IMPORTANT]
-> ZecMail is experimental alpha software and has not undergone an independent security audit. Use test wallets or small amounts only. The macOS installer is not Apple-notarized. Windows automated builds have passed, but manual Windows runtime validation is pending. Read the security limitations before use.
+> ZecMail is software under active development and has not undergone an independent security audit. Use test wallets or small amounts only. The macOS installer is not Apple-notarized. Windows automated builds have passed, but manual Windows runtime validation is pending. Read the security limitations before use.
 
 ## What is ZecMail?
 
@@ -87,7 +87,7 @@ ZecMail is not an SMTP/IMAP client and cannot send messages to ordinary email ad
 | 🔒 | **Encrypted local records** | Protect wallet data and local identity, contact and outgoing-message records with the wallet's encrypted storage mechanisms. |
 | 🌐 | **Network visibility** | View synchronization information, block height, peer count and transaction confirmation status when available. |
 | 🌍 | **Multilingual UI** | English, Simplified Chinese and Korean in one application, with persistent language preferences and an integrated selector. |
-| 💻 | **Cross-platform desktop** | macOS ARM64 and Windows x64 alpha installers, with automated Windows build validation. |
+| 💻 | **Cross-platform desktop** | macOS ARM64 and Windows x64 installers, with automated Windows build validation. |
 
 ## How it works
 
@@ -138,8 +138,8 @@ flowchart TD
 
 | Platform | Architecture | Installer | Availability |
 | --- | --- | --- | --- |
-| macOS | Apple Silicon ARM64 | [DMG](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_aarch64.dmg) | Alpha release |
-| Windows | Intel / AMD x64 | [EXE](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_x64-setup.exe) | Alpha release |
+| macOS | Apple Silicon ARM64 | [DMG](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_aarch64.dmg) | Available |
+| Windows | Intel / AMD x64 | [EXE](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_x64-setup.exe) | Available |
 | macOS | Intel x64 | DMG | Planned |
 | Windows | ARM64 | EXE | Planned |
 | Linux | x64 | AppImage / DEB | Planned |
@@ -155,11 +155,11 @@ flowchart TD
        shasum -a 256 -c SHA256SUMS.txt
 
 4. Open the DMG and move ZecMail into Applications.
-5. The alpha installer is not notarized. Do not disable system-wide security protections.
+5. The installer is not notarized. Do not disable system-wide security protections.
 
 ### First Launch on macOS
 
-The current macOS alpha release uses ad-hoc application
+The current macOS release uses ad-hoc application
 code signing and has not yet been notarized by Apple.
 
 When launching ZecMail for the first time, macOS Gatekeeper
@@ -241,7 +241,7 @@ digital signature from the publisher.
 
 The public blockchain still exposes information such as transaction IDs, fees, confirmation blocks and transaction structure. People holding relevant viewing keys may decrypt message contents. The chain is persistent; encryption does not provide a right to erase past transactions.
 
-The independent HPKE message-encryption layer is **not active** in the current alpha transport. Do not interpret shielded memos as an additional HPKE layer or as a promise of forward secrecy. The application has not undergone an independent security audit.
+The independent HPKE message-encryption layer is **not active** in the current release transport. Do not interpret shielded memos as an additional HPKE layer or as a promise of forward secrecy. The application has not undergone an independent security audit.
 
 - [Security policy](docs/zecmail/SECURITY.md)
 - [Privacy model](docs/zecmail/PRIVACY.md)
@@ -304,7 +304,7 @@ Earlier alpha validation recorded 166 passing wallet-core tests and 55 passing d
 
 ## Roadmap
 
-### Implemented in the current alpha
+### Implemented in the current release
 
 - [x] Orchard shielded messaging
 - [x] Integrated self-custodial wallet
