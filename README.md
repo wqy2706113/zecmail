@@ -1,3 +1,104 @@
+<!-- ZECMAIL-PUBLIC-ALPHA -->
+
+<div align="center">
+
+<img src="branding/zecmail.svg" width="100" alt="ZecMail">
+
+# ZecMail
+
+### Private blockchain messaging.
+
+**Your keys. Your messages.**
+
+![Version](https://img.shields.io/badge/version-0.1.0--alpha-FF681E)
+![Platform](https://img.shields.io/badge/platform-macOS%20ARM64-black)
+![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
+![Status](https://img.shields.io/badge/status-experimental-orange)
+
+[Download](https://github.com/wqy2706113/zecmail/releases) ·
+[Build](docs/zecmail/BUILD.md) ·
+[Security](docs/zecmail/SECURITY.md) ·
+[Privacy](docs/zecmail/PRIVACY.md)
+
+</div>
+
+---
+
+## What is ZecMail?
+
+ZecMail is an open-source desktop application for private
+blockchain-based messaging, powered by the Zecnero network
+and its Orchard shielded transaction protocol.
+
+It combines a self-custodial wallet, cryptographic identities,
+and blockchain-based message delivery.
+
+## Features
+
+- Orchard shielded messaging
+- Cryptographically signed messages
+- Self-custodial wallet and identities
+- Encrypted local contacts and sent-mail archive
+- Blockchain-based message delivery
+- Transaction fee estimation
+- Transaction status tracking
+- Real-time network status
+- Integrated asset wallet
+- Apple Silicon macOS desktop application
+
+## Download
+
+Download the DMG and SHA256SUMS.txt from GitHub Releases.
+
+Verify the downloaded package:
+
+    shasum -a 256 -c SHA256SUMS.txt
+
+The initial release is available for Apple Silicon Macs.
+
+The application has not been notarized by Apple.
+Do not disable operating-system security protections.
+
+## Public Alpha Notice
+
+ZecMail is experimental software and has not undergone
+an independent security audit.
+
+Use test funds or small amounts only.
+
+Blockchain and network metadata may remain observable.
+
+The independent HPKE encryption layer is experimental
+and is not active in the current messaging transport.
+
+ZecMail does not guarantee anonymity or forward secrecy.
+
+## Documentation
+
+- [Build from source](docs/zecmail/BUILD.md)
+- [Security policy](docs/zecmail/SECURITY.md)
+- [Privacy model](docs/zecmail/PRIVACY.md)
+- [Changelog](docs/zecmail/CHANGELOG.md)
+
+## Credits and License
+
+ZecMail is an independent project derived from the
+Zecnero wallet and desktop wallet projects.
+
+It is not an official Zecnero release.
+
+The original upstream history, copyright notices,
+and licenses are retained.
+
+Licensed under MIT OR Apache-2.0.
+
+- [MIT License](LICENSE-MIT)
+- [Apache License 2.0](LICENSE-APACHE)
+
+---
+
+## Original Upstream Documentation
+
 # zecnero-wallet-gui
 
 Desktop wallet for Zecnero (ZMR). A Tauri app on top of the [zecnero-wallet](https://gitlab.com/zecnero/zecnero-wallet) library. It reaches the network through the public node, your own zecnerod, or a node URL you choose; keys, the scan for your coins and signing stay on your computer.
