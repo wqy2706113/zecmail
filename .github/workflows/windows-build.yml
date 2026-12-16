@@ -27,7 +27,7 @@ jobs:
       - name: Checkout ZecMail
         uses: actions/checkout@v6
         with:
-          ref: zecmail-v0.1.1-alpha.1
+          ref: ${{ github.sha }}
           path: zecnero-wallet-gui
           persist-credentials: false
 

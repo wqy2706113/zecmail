@@ -2459,6 +2459,7 @@ pub async fn mail_identity_export(
 ) -> Result<String, String> {
     blocking(&app, move |app| {
         use std::io::Write;
+        #[cfg(unix)]
         use std::os::unix::fs::OpenOptionsExt;
 
         refuse_during_setup(app)?;
@@ -2481,11 +2482,13 @@ pub async fn mail_identity_export(
         let data = serde_json::to_vec_pretty(&card)
             .map_err(|_| "Identity encoding failed")?;
 
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+
+        #[cfg(unix)]
+        options.mode(0o600);
+
+        let mut file = options.open(&path)
             .map_err(|e| e.to_string())?;
 
         file.write_all(&data)
