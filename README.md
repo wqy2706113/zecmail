@@ -157,6 +157,45 @@ flowchart TD
 4. Open the DMG and move ZecMail into Applications.
 5. The alpha installer is not notarized. Do not disable system-wide security protections.
 
+### First Launch on macOS
+
+The current macOS alpha release uses ad-hoc application
+code signing and has not yet been notarized by Apple.
+
+When launching ZecMail for the first time, macOS Gatekeeper
+may display a security warning.
+
+> [!NOTE]
+> Download ZecMail only from the official GitHub Releases
+> page and verify the published SHA256 checksum before
+> opening the application.
+
+If macOS cannot verify the developer or check ZecMail
+for malicious software:
+
+1. Click **Done**, not **Move to Trash**.
+2. Open **Apple Menu → System Settings**.
+3. Select **Privacy & Security**.
+4. Scroll down to the **Security** section.
+5. Locate the notification that ZecMail was blocked.
+6. Click **Open Anyway**.
+7. Confirm the prompt and authenticate if requested.
+
+**System Settings → Privacy & Security → Open Anyway**
+
+This approval is normally required only once for the
+installed application.
+
+No Terminal commands or system-wide security changes
+are required.
+
+If macOS reports that the application is damaged or
+contains malware, do not override the warning.
+Download a fresh copy and verify its integrity.
+
+Apple official guide:
+[Safely open apps on your Mac](https://support.apple.com/en-us/102445).
+
 ### Windows installation
 
 1. Download the EXE and SHA256SUMS-Windows.txt.
