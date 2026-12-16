@@ -1,22 +1,60 @@
 <div align="center">
-  <img src="ui/assets/zecmail.svg" alt="ZecMail logo" width="96" />
+  <img src="ui/assets/zecmail.svg" alt="ZecMail" width="100" />
+
   <h1>ZecMail</h1>
+
   <p><strong>Your Identity. Your Keys. Your Mail.</strong></p>
-  <p>Open-source, self-custodial blockchain messaging for the Zecnero network.</p>
+
+  <p>Open-source, self-custodial private messaging and wallet powered by the Zecnero blockchain.</p>
+
   <p>
-    <a href="https://github.com/wqy2706113/zecmail/releases"><img src="https://img.shields.io/github/v/release/wqy2706113/zecmail?include_prereleases&style=flat-square&color=FF681E&label=release" alt="Release" /></a>
-    <a href="https://github.com/wqy2706113/zecmail/releases"><img src="https://img.shields.io/badge/status-public%20alpha-FF681E?style=flat-square" alt="Public alpha" /></a>
-    <img src="https://img.shields.io/badge/macOS-Apple%20Silicon-555555?style=flat-square" alt="macOS Apple Silicon" />
-    <img src="https://img.shields.io/badge/Rust-Tauri%202-555555?style=flat-square" alt="Rust and Tauri 2" />
-    <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-555555?style=flat-square" alt="MIT or Apache 2.0" /></a>
+    <a href="https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.1-windows-alpha.1">
+      <img src="https://img.shields.io/github/v/release/wqy2706113/zecmail?include_prereleases&style=flat-square&color=FF681E" alt="Release" />
+    </a>
+    <a href="https://github.com/wqy2706113/zecmail/actions/workflows/windows-build.yml">
+      <img src="https://github.com/wqy2706113/zecmail/actions/workflows/windows-build.yml/badge.svg?branch=main" alt="Windows Build" />
+    </a>
+    <a href="https://github.com/wqy2706113/zecmail/stargazers">
+      <img src="https://img.shields.io/github/stars/wqy2706113/zecmail?style=flat-square" alt="GitHub Stars" />
+    </a>
+    <img src="https://img.shields.io/badge/status-public%20alpha-FF681E?style=flat-square" alt="Public Alpha" />
   </p>
-  <p><a href="https://github.com/wqy2706113/zecmail/releases"><strong>Download</strong></a> · <a href="#features">Features</a> · <a href="#how-it-works">How it works</a> · <a href="#build-from-source">Build</a> · <a href="#security-and-privacy">Security</a></p>
-  <img src="docs/zecmail/images/inbox.png" alt="ZecMail desktop inbox, with message navigation, Orchard privacy information and Zecnero network status" width="100%" />
-  <p><sub>Actual ZecMail desktop screenshot from an early alpha build. Current builds may differ.</sub></p>
+
+  <p>
+    <img src="https://img.shields.io/badge/macOS-ARM64-555555?style=flat-square&logo=apple" alt="macOS" />
+    <img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square" alt="Windows" />
+    <img src="https://img.shields.io/badge/Rust-Tauri%202-555555?style=flat-square&logo=rust" alt="Rust" />
+    <a href="#license">
+      <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-555555?style=flat-square" alt="License" />
+    </a>
+  </p>
+
+  <p>
+    <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_aarch64.dmg">
+      <img src="https://img.shields.io/badge/Download-macOS%20ARM64-FF681E?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac" />
+    </a>
+    <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_x64-setup.exe">
+      <img src="https://img.shields.io/badge/Download-Windows%20x64-0078D4?style=for-the-badge" alt="Download for Windows" />
+    </a>
+  </p>
+
+  <p>English · 简体中文 · 한국어</p>
+
+  <p>
+    <a href="#features">Features</a> ·
+    <a href="#download-and-get-started">Download</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="#security-and-privacy">Security</a> ·
+    <a href="#roadmap">Roadmap</a>
+  </p>
+
+  <img src="docs/zecmail/images/inbox.png" alt="ZecMail desktop inbox" width="100%" />
+
+  <p><sub>Actual desktop screenshot from the early v0.1.0 alpha. Current interface may differ.</sub></p>
 </div>
 
 > [!IMPORTANT]
-> ZecMail is experimental alpha software, not an independently audited security product. Use test funds or small amounts only. The macOS build is not Apple-notarized. Read the [security and privacy limitations](#security-and-privacy) before using it.
+> ZecMail is experimental alpha software and has not undergone an independent security audit. Use test wallets or small amounts only. The macOS installer is not Apple-notarized. Windows automated builds have passed, but manual Windows runtime validation is pending. Read the security limitations before use.
 
 ## What is ZecMail?
 
@@ -48,7 +86,8 @@ ZecMail is not an SMTP/IMAP client and cannot send messages to ordinary email ad
 | 💳 | **Integrated wallet** | Create or restore a wallet, receive and send assets, inspect balances and transaction history. |
 | 🔒 | **Encrypted local records** | Protect wallet data and local identity, contact and outgoing-message records with the wallet's encrypted storage mechanisms. |
 | 🌐 | **Network visibility** | View synchronization information, block height, peer count and transaction confirmation status when available. |
-| 🌍 | **Multilingual UI** | The v0.1.1 update targets a single client with English, Simplified Chinese and Korean, a persistent language preference and a dark language selector. Check Releases for availability. |
+| 🌍 | **Multilingual UI** | English, Simplified Chinese and Korean in one application, with persistent language preferences and an integrated selector. |
+| 💻 | **Cross-platform desktop** | macOS ARM64 and Windows x64 alpha installers, with automated Windows build validation. |
 
 ## How it works
 
@@ -95,24 +134,61 @@ flowchart TD
 
 ## Download and get started
 
-<div align="center">
-  <a href="https://github.com/wqy2706113/zecmail/releases"><img src="https://img.shields.io/badge/Download-ZecMail%20for%20macOS-FF681E?style=for-the-badge&logo=apple&logoColor=white" alt="Download ZecMail for macOS" /></a>
-</div>
+### Platform availability
 
-The initial distribution target is **macOS on Apple Silicon (ARM64)**. Other platforms are not validated by this release workflow.
+| Platform | Architecture | Installer | Availability |
+| --- | --- | --- | --- |
+| macOS | Apple Silicon ARM64 | [DMG](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_aarch64.dmg) | Alpha release |
+| Windows | Intel / AMD x64 | [EXE](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_x64-setup.exe) | Alpha release |
+| macOS | Intel x64 | DMG | Planned |
+| Windows | ARM64 | EXE | Planned |
+| Linux | x64 | AppImage / DEB | Planned |
 
-1. Open [GitHub Releases](https://github.com/wqy2706113/zecmail/releases) and select the newest available alpha release.
-2. Download the `.dmg` and `SHA256SUMS.txt` from the **same release** into the same directory.
-3. In that directory, verify the files:
+[View all release assets](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.1-windows-alpha.1)
 
-   ```sh
-   shasum -a 256 -c SHA256SUMS.txt
-   ```
+### macOS installation
 
-4. Open the DMG and install the application. macOS may restrict unnotarized applications. Do not disable system security protections; if installation is blocked, review the release information or build the software yourself.
-5. Create a test wallet or restore a compatible wallet securely. Never share a recovery phrase or private key. Back up local records separately if you need them.
+1. Download the DMG and SHA256SUMS.txt from the same release.
+2. Open Terminal in the download directory.
+3. Verify the installer:
 
-A matching checksum verifies the downloaded bytes against the published checksum, not the authenticity of the publisher or the security of the code.
+       shasum -a 256 -c SHA256SUMS.txt
+
+4. Open the DMG and move ZecMail into Applications.
+5. The alpha installer is not notarized. Do not disable system-wide security protections.
+
+### Windows installation
+
+1. Download the EXE and SHA256SUMS-Windows.txt.
+2. Open PowerShell in the download directory.
+3. Verify the installer:
+
+       $expected = ((Get-Content SHA256SUMS-Windows.txt) -split '\s+')[0]
+       $actual = (Get-FileHash ZecMail_0.1.1_x64-setup.exe -Algorithm SHA256).Hash
+       if ($actual -ieq $expected) { "SHA256 OK" } else { throw "Checksum mismatch" }
+
+4. Run the NSIS installer only after verification succeeds.
+5. Microsoft Edge WebView2 Runtime is required.
+6. Installer code signing has not been verified. Do not disable Defender or SmartScreen.
+
+Windows automated wallet and desktop tests passed. Manual Windows installation and runtime testing remain pending.
+
+### First launch
+
+Create a test wallet, back up the recovery phrase securely,
+and choose your preferred interface language.
+
+Never share private keys, recovery phrases or wallet passwords.
+
+### Release provenance
+
+The macOS and Windows v0.1.1 installers were built from
+different source revisions. See the release notes and
+original source tags for platform-specific provenance.
+
+A matching SHA256 checksum verifies file integrity against
+the published checksum. It is not a security audit or a
+digital signature from the publisher.
 
 ## Security and privacy
 
@@ -155,6 +231,24 @@ cargo tauri build --target aarch64-apple-darwin \
 
 The build produces an application bundle and a DMG. Finder/AppleScript can occasionally fail during DMG packaging even after the Rust compilation succeeds; see the build environment and retry packaging if needed.
 
+
+### Windows x64 build
+
+Windows builds require Rust, the MSVC C++ toolchain,
+Windows SDK, WebView2 Runtime and Tauri CLI.
+
+Use the repository revisions pinned in the
+[Windows build workflow](.github/workflows/windows-build.yml).
+
+The workflow also preserves LF source line endings
+and configures the curve25519-dalek serial backend
+as a platform-specific security precaution.
+
+Refer to the workflow for the complete tested configuration.
+Do not omit its security-related compiler settings.
+
+[Windows build status](https://github.com/wqy2706113/zecmail/actions/workflows/windows-build.yml)
+
 ### Development and testing
 
 ```sh
@@ -171,13 +265,46 @@ Earlier alpha validation recorded 166 passing wallet-core tests and 55 passing d
 
 ## Roadmap
 
-The following are directions for future development, not release commitments.
+### Implemented in the current alpha
 
-- Improve multilingual coverage and usability, including native-dialog and backend-error localization.
-- Improve message search, drafts and read-state management.
-- Evaluate additional message encryption and key-management safeguards before activating HPKE transport.
-- Expand platform validation and improve the macOS signing and notarization workflow.
-- Strengthen automated integration tests and invite independent security review.
+- [x] Orchard shielded messaging
+- [x] Integrated self-custodial wallet
+- [x] Ed25519 signed message envelopes
+- [x] Public identity cards and fingerprints
+- [x] Local contact management
+- [x] Encrypted local records
+- [x] Inbox and outgoing message history
+- [x] English, Simplified Chinese and Korean
+- [x] Persistent language preferences
+- [x] macOS Apple Silicon installer
+- [x] Windows x64 NSIS installer
+- [x] Windows automated build and tests
+- [x] SHA256 release checksums
+
+### Current priorities
+
+- [ ] Manual Windows runtime and interoperability validation
+- [ ] Windows filesystem security review
+- [ ] Unified multi-platform release builds
+- [ ] Improved CI caching and build provenance
+- [ ] Complete native-dialog and backend-error localization
+- [ ] macOS code signing and notarization
+- [ ] Windows code signing
+- [ ] Independent security review
+
+### Future directions
+
+- [ ] Message search and filtering
+- [ ] Draft management
+- [ ] Read-state management
+- [ ] Linux desktop support
+- [ ] macOS Intel support
+- [ ] Windows ARM64 support
+- [ ] Additional message encryption and key-management evaluation
+- [ ] HPKE transport after security and interoperability validation
+
+The roadmap describes development priorities,
+not guaranteed features or delivery dates.
 
 ## Contributing
 
