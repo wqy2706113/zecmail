@@ -1,4 +1,4 @@
-package org.zecnero.wallet
+package app.zecmail.mobile
 
 import android.os.Bundle
 import android.view.WindowManager

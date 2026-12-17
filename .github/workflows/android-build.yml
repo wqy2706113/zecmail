@@ -1,0 +1,182 @@
+name: Android ARM64 Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/android-mobile
+
+permissions:
+  contents: read
+
+jobs:
+  android-arm64:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    env:
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - name: Checkout ZecMail
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: zecnero-wallet-gui
+          persist-credentials: false
+
+      - name: Checkout Wallet Core
+        uses: actions/checkout@v6
+        with:
+          repository: wqy2706113/zecmail-wallet
+          ref: 076f07b21201b48ffe20de1131d86504cada809f
+          path: zecnero-wallet
+          persist-credentials: false
+
+      - name: Checkout node dependencies
+        run: |
+          set -e
+          git clone https://gitlab.com/zecnero/zecnerod.git zecnerod
+          git -C zecnerod checkout --detach e5301a84218ff293fc4a1b89056e58bb61963d7c
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            pkg-config \
+            libssl-dev \
+            clang \
+            cmake \
+            curl \
+            unzip \
+            zip \
+            file
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;35.0.0" \
+            "ndk;28.2.13676358"
+
+          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+          rustup target add aarch64-linux-android
+          rustc --version
+          cargo --version
+
+      - name: Install Tauri CLI
+        run: |
+          cargo install tauri-cli \
+            --version 2.11.5 \
+            --locked
+
+      - name: Check build environment
+        run: |
+          java -version
+          cargo tauri --version
+          cargo tauri android build --help
+          echo "$ANDROID_HOME"
+          echo "$NDK_HOME"
+          df -h
+
+      - name: Test Wallet Core
+        working-directory: zecnero-wallet
+        run: cargo test --locked --lib
+
+      - name: Adapt build script for ARM64
+        working-directory: zecnero-wallet-gui
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("tools/build-android.sh")
+          s = p.read_text()
+
+          s = s.replace(
+              "for t in aarch64-linux-android x86_64-linux-android;",
+              "for t in aarch64-linux-android;"
+          )
+
+          s = s.replace(
+              "--target x86_64 aarch64",
+              "--target aarch64"
+          )
+
+          p.write_text(s)
+          PY
+
+          chmod +x tools/build-android.sh
+          chmod +x src-tauri/gen/android/gradlew
+
+      - name: Build Android ARM64 APK
+        working-directory: zecnero-wallet-gui
+        run: |
+          bash tools/build-android.sh debug
+
+      - name: Verify APK and prepare artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p dist
+
+          APK="zecnero-wallet-gui/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk"
+
+          test -f "$APK"
+
+          OUT="dist/ZecMail_0.1.1_android_arm64-debug.apk"
+
+          cp "$APK" "$OUT"
+
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+
+          "$TOOLS/apksigner" verify \
+            --verbose \
+            --print-certs \
+            "$OUT"
+
+          "$TOOLS/aapt" dump badging "$OUT"
+
+          unzip -Z1 "$OUT" > /tmp/apk-files.txt
+
+          grep '^lib/arm64-v8a/.*\.so$' \
+            /tmp/apk-files.txt
+
+          if grep -Eq '^lib/(x86|x86_64|armeabi-v7a)/' \
+            /tmp/apk-files.txt; then
+            echo "Unexpected CPU architecture"
+            exit 1
+          fi
+
+          cd dist
+          sha256sum *.apk > SHA256SUMS-Android.txt
+          sha256sum -c SHA256SUMS-Android.txt
+          ls -lh
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: ZecMail-Android-ARM64-Debug
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
