@@ -23,6 +23,7 @@
   <p>
     <img src="https://img.shields.io/badge/macOS-ARM64-555555?style=flat-square&logo=apple" alt="macOS" />
     <img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square" alt="Windows" />
+    <img src="https://img.shields.io/badge/Linux-x64-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux" />
     <img src="https://img.shields.io/badge/Rust-Tauri%202-555555?style=flat-square&logo=rust" alt="Rust" />
     <a href="#license">
       <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-555555?style=flat-square" alt="License" />
@@ -38,6 +39,16 @@
     </a>
   </p>
 
+  <p>
+    <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_amd64.AppImage">
+      <img src="https://img.shields.io/badge/Download-Linux%20AppImage-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download Linux AppImage" />
+    </a>
+    <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_amd64.deb">
+      <img src="https://img.shields.io/badge/Download-Linux%20DEB-A81D33?style=for-the-badge&logo=debian&logoColor=white" alt="Download Linux DEB" />
+    </a>
+  </p>
+  <p><sub>Linux x64 builds are experimental.</sub></p>
+  <p><strong>One application. Three platforms. Three languages.</strong></p>
   <p>English · 简体中文 · 한국어</p>
 
   <p>
@@ -54,7 +65,7 @@
 </div>
 
 > [!IMPORTANT]
-> ZecMail is software under active development and has not undergone an independent security audit. Use test wallets or small amounts only. The macOS installer is not Apple-notarized. Windows automated builds have passed, but manual Windows runtime validation is pending. Read the security limitations before use.
+> ZecMail is software under active development and has not undergone an independent security audit. Use test wallets or small amounts only. The macOS installer is not Apple-notarized. Windows and Linux automated builds have passed, but manual runtime validation for both platforms is pending. Read the security limitations before use.
 
 ## What is ZecMail?
 
@@ -87,7 +98,7 @@ ZecMail is not an SMTP/IMAP client and cannot send messages to ordinary email ad
 | 🔒 | **Encrypted local records** | Protect wallet data and local identity, contact and outgoing-message records with the wallet's encrypted storage mechanisms. |
 | 🌐 | **Network visibility** | View synchronization information, block height, peer count and transaction confirmation status when available. |
 | 🌍 | **Multilingual UI** | English, Simplified Chinese and Korean in one application, with persistent language preferences and an integrated selector. |
-| 💻 | **Cross-platform desktop** | macOS ARM64 and Windows x64 installers, with automated Windows build validation. |
+| 💻 | **Cross-platform desktop** | macOS ARM64, Windows x64 and experimental Linux x64 installers, with automated Windows and Linux builds. |
 
 ## How it works
 
@@ -142,7 +153,7 @@ flowchart TD
 | Windows | Intel / AMD x64 | [EXE](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_x64-setup.exe) | Available |
 | macOS | Intel x64 | DMG | Planned |
 | Windows | ARM64 | EXE | Planned |
-| Linux | x64 | AppImage / DEB | Planned |
+| Linux | Intel / AMD x64 | [AppImage](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_amd64.AppImage) / [DEB](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_amd64.deb) | Experimental Alpha |
 
 [View all release assets](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.1-windows-alpha.1)
 
@@ -212,6 +223,31 @@ Apple official guide:
 
 Windows automated wallet and desktop tests passed. Manual Windows installation and runtime testing remain pending.
 
+### Linux installation
+
+Linux x86_64 packages are available as experimental Public Alpha builds.
+
+Download the appropriate package and [SHA256SUMS-Linux.txt](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/SHA256SUMS-Linux.txt) from the same release.
+
+Verify the downloaded package before installation:
+
+    sha256sum --ignore-missing -c SHA256SUMS-Linux.txt
+
+**AppImage**
+
+    chmod +x ZecMail_0.1.1_amd64.AppImage
+    ./ZecMail_0.1.1_amd64.AppImage
+
+**Debian / Ubuntu**
+
+    sudo apt install ./ZecMail_0.1.1_amd64.deb
+
+The packages were built on Ubuntu 22.04. AppImage may require FUSE support, depending on the distribution.
+
+Automated Linux builds and package checksum verification have passed. Native Linux installation and runtime testing remain pending.
+
+[Linux build workflow run](https://github.com/wqy2706113/zecmail/actions/runs/50052575560)
+
 ### First launch
 
 Create a test wallet, back up the recovery phrase securely,
@@ -221,9 +257,17 @@ Never share private keys, recovery phrases or wallet passwords.
 
 ### Release provenance
 
-The macOS and Windows v0.1.1 installers were built from
-different source revisions. See the release notes and
-original source tags for platform-specific provenance.
+The macOS, Windows and Linux v0.1.1 installers were built from
+platform-specific source revisions.
+
+| Platform | Source revision |
+| :--- | :--- |
+| macOS ARM64 | [b03f39f](https://github.com/wqy2706113/zecmail/commit/b03f39fd33ce8ec20044a0b3801f8393b292fafc) |
+| Windows x64 | [7a71675](https://github.com/wqy2706113/zecmail/commit/7a7167581201f6d32031f9e63e5f45c4b4801399) |
+| Linux x64 | [5ef1d08](https://github.com/wqy2706113/zecmail/commit/5ef1d08) |
+
+Linux packages were built from the feat/linux-desktop branch.
+See the release notes for platform-specific provenance.
 
 A matching SHA256 checksum verifies file integrity against
 the published checksum. It is not a security audit or a
@@ -288,6 +332,17 @@ Do not omit its security-related compiler settings.
 
 [Windows build status](https://github.com/wqy2706113/zecmail/actions/workflows/windows-build.yml)
 
+### Linux x64 build
+
+Experimental Linux AppImage and Debian packages are built
+using Ubuntu 22.04 and Tauri 2.
+
+Refer to the [Linux build workflow](https://github.com/wqy2706113/zecmail/blob/feat/linux-desktop/.github/workflows/linux-build.yml)
+for pinned dependencies, toolchain versions and packaging instructions.
+
+The Linux build workflow is currently maintained on the
+feat/linux-desktop branch.
+
 ### Development and testing
 
 ```sh
@@ -318,11 +373,14 @@ Earlier alpha validation recorded 166 passing wallet-core tests and 55 passing d
 - [x] macOS Apple Silicon installer
 - [x] Windows x64 NSIS installer
 - [x] Windows automated build and tests
+- [x] Experimental Linux x64 AppImage and DEB packages
+- [x] Linux automated build
 - [x] SHA256 release checksums
 
 ### Current priorities
 
 - [ ] Manual Windows runtime and interoperability validation
+- [ ] Manual Linux installation, runtime and interoperability validation
 - [ ] Windows filesystem security review
 - [ ] Unified multi-platform release builds
 - [ ] Improved CI caching and build provenance
@@ -336,7 +394,6 @@ Earlier alpha validation recorded 166 passing wallet-core tests and 55 passing d
 - [ ] Message search and filtering
 - [ ] Draft management
 - [ ] Read-state management
-- [ ] Linux desktop support
 - [ ] macOS Intel support
 - [ ] Windows ARM64 support
 - [ ] Additional message encryption and key-management evaluation
