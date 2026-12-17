@@ -1,75 +1,90 @@
 <div align="center">
-  <img src="ui/assets/zecmail.svg" alt="ZecMail" width="100" />
 
-  <h1>ZecMail</h1>
+<img src="branding/zecmail.svg" alt="ZecMail" width="120">
 
-  <p><strong>Your Identity. Your Keys. Your Mail.</strong></p>
+<h1>ZecMail</h1>
 
-  <p>Open-source, self-custodial private messaging and wallet powered by the Zecnero blockchain.</p>
+<h3>Your Identity. Your Keys. Your Mail.</h3>
 
-  <p>
-    <a href="https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.1-windows-alpha.1">
-      <img src="https://img.shields.io/github/v/release/wqy2706113/zecmail?style=flat-square&color=FF681E" alt="Release" />
-    </a>
-    <a href="https://github.com/wqy2706113/zecmail/actions/workflows/windows-build.yml">
-      <img src="https://github.com/wqy2706113/zecmail/actions/workflows/windows-build.yml/badge.svg?branch=main" alt="Windows Build" />
-    </a>
-    <a href="https://github.com/wqy2706113/zecmail/stargazers">
-      <img src="https://img.shields.io/github/stars/wqy2706113/zecmail?style=flat-square" alt="GitHub Stars" />
-    </a>
-    <img src="https://img.shields.io/badge/status-released-FF681E?style=flat-square" alt="Release" />
-  </p>
+<p>Private messaging · Self-custodial wallet · Open source</p>
 
-  <p>
-    <img src="https://img.shields.io/badge/macOS-ARM64-555555?style=flat-square&logo=apple" alt="macOS" />
-    <img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square" alt="Windows" />
-    <img src="https://img.shields.io/badge/Linux-x64-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux" />
-    <img src="https://img.shields.io/badge/Rust-Tauri%202-555555?style=flat-square&logo=rust" alt="Rust" />
-    <a href="#license">
-      <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-555555?style=flat-square" alt="License" />
-    </a>
-  </p>
+<p>Powered by the Zecnero blockchain.</p>
 
-  <p>
-    <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_aarch64.dmg">
-      <img src="https://img.shields.io/badge/Download-macOS%20ARM64-FF681E?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac" />
-    </a>
-    <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_x64-setup.exe">
-      <img src="https://img.shields.io/badge/Download-Windows%20x64-0078D4?style=for-the-badge" alt="Download for Windows" />
-    </a>
-  </p>
+<p>
+<a href="https://github.com/wqy2706113/zecmail/releases">
+<img src="https://img.shields.io/badge/VERSION-0.1.1-FF681E?style=flat-square" alt="VERSION-0.1.1">
+</a>
+<img src="https://img.shields.io/badge/STATUS-PUBLIC%20ALPHA-FF681E?style=flat-square" alt="STATUS-PUBLIC%20ALPHA">
+<img src="https://img.shields.io/badge/RUST-TAURI%202-555555?style=flat-square&logo=rust" alt="RUST-TAURI%202">
+<a href="#license">
+<img src="https://img.shields.io/badge/LICENSE-MIT%20OR%20Apache--2.0-555555?style=flat-square" alt="LICENSE-MIT%20OR%20Apache--2.0">
+</a>
+<a href="https://github.com/wqy2706113/zecmail/stargazers">
+<img src="https://img.shields.io/github/stars/wqy2706113/zecmail?style=flat-square" alt="GitHub Stars">
+</a>
+</p>
 
-  <p>
-    <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_amd64.AppImage">
-      <img src="https://img.shields.io/badge/Download-Linux%20AppImage-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download Linux AppImage" />
-    </a>
-    <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_amd64.deb">
-      <img src="https://img.shields.io/badge/Download-Linux%20DEB-A81D33?style=for-the-badge&logo=debian&logoColor=white" alt="Download Linux DEB" />
-    </a>
-  </p>
-  <p><sub>Linux x64 builds are experimental.</sub></p>
-  <p><strong>One application. Three platforms. Three languages.</strong></p>
-  <p>English · 简体中文 · 한국어</p>
+<h2>One application. Four platforms. Three languages.</h2>
 
-  <p>
-    <a href="#features">Features</a> ·
-    <a href="#download-and-get-started">Download</a> ·
-    <a href="#architecture">Architecture</a> ·
-    <a href="#security-and-privacy">Security</a> ·
-    <a href="#roadmap">Roadmap</a>
-  </p>
+<p>English · 简体中文 · 한국어</p>
 
-  <img src="docs/zecmail/images/inbox.png" alt="ZecMail desktop inbox" width="100%" />
+<table>
+<tr>
+<td align="center" width="50%">
+<h3>macOS</h3>
+<p>Apple Silicon · ARM64</p>
+<a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_aarch64.dmg"><img src="https://img.shields.io/badge/Download-DMG-FF681E?style=for-the-badge&logo=apple" alt="Download-DMG"></a>
+<p><sub>Public Alpha</sub></p>
+</td>
+<td align="center" width="50%">
+<h3>Windows</h3>
+<p>Intel / AMD · x64</p>
+<a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_x64-setup.exe"><img src="https://img.shields.io/badge/Download-EXE-0078D4?style=for-the-badge" alt="Download-EXE"></a>
+<p><sub>Public Alpha</sub></p>
+</td>
+</tr>
+<tr>
+<td align="center">
+<h3>Linux</h3>
+<p>Intel / AMD · x86_64</p>
+<a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_amd64.AppImage"><img src="https://img.shields.io/badge/Download-AppImage-FCC624?style=for-the-badge&logo=linux" alt="Download-AppImage"></a>
+<br>
+<a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_amd64.deb"><img src="https://img.shields.io/badge/Download-DEB-A81D33?style=for-the-badge&logo=debian" alt="Download-DEB"></a>
+<p><sub>Experimental Alpha</sub></p>
+</td>
+<td align="center">
+<h3>Android</h3>
+<p>ARM64 · Android 7.0+</p>
+<a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_android_arm64-debug.apk"><img src="https://img.shields.io/badge/Download-APK-3DDC84?style=for-the-badge&logo=android" alt="Download-APK"></a>
+<p><sub>Experimental Debug Alpha</sub></p>
+</td>
+</tr>
+</table>
 
-  <p><sub>Actual desktop screenshot from the early v0.1.0 alpha. Current interface may differ.</sub></p>
+<p><img src="https://img.shields.io/badge/iOS-COMING%20NEXT-555555?style=flat-square&logo=apple" alt="iOS-COMING%20NEXT"></p>
+
+<p>
+<a href="#features">Features</a> ·
+<a href="#download-and-get-started">Download</a> ·
+<a href="#architecture">Architecture</a> ·
+<a href="#security-and-privacy">Security</a> ·
+<a href="#roadmap">Roadmap</a>
+</p>
+
+<img src="docs/zecmail/images/inbox.png" alt="ZecMail desktop inbox" width="100%">
+
+<p><sub>Actual desktop screenshot from the early v0.1.0 alpha. Current interface may differ.</sub></p>
+
 </div>
 
+---
+
 > [!IMPORTANT]
-> ZecMail is software under active development and has not undergone an independent security audit. Use test wallets or small amounts only. The macOS installer is not Apple-notarized. Windows and Linux automated builds have passed, but manual runtime validation for both platforms is pending. Read the security limitations before use.
+> ZecMail is software under active development and has not undergone an independent security audit. Use test wallets or small amounts only. The macOS installer is not Apple-notarized. Windows, Linux and Android automated builds have passed, but physical-device runtime validation remains pending. Android is a debug build; use test wallets only on Android. Read the security limitations before use.
 
 ## What is ZecMail?
 
-ZecMail explores a different model for private communication: a desktop mailbox built on the shielded transaction capabilities of the Zecnero blockchain, with a self-custodial wallet at its core.
+ZecMail explores a different model for private communication: a cross-platform mailbox built on the shielded transaction capabilities of the Zecnero blockchain, with a self-custodial wallet at its core.
 
 Rather than depending on a conventional email account and centralized mailbox for message delivery, ZecMail encodes signed messages into Orchard shielded transaction memos. The recipient's wallet scans the chain, decrypts the relevant memos, reconstructs the message and verifies its signature. Users manage their own wallet keys and exchange public identity cards with their contacts.
 
@@ -98,7 +113,7 @@ ZecMail is not an SMTP/IMAP client and cannot send messages to ordinary email ad
 | 🔒 | **Encrypted local records** | Protect wallet data and local identity, contact and outgoing-message records with the wallet's encrypted storage mechanisms. |
 | 🌐 | **Network visibility** | View synchronization information, block height, peer count and transaction confirmation status when available. |
 | 🌍 | **Multilingual UI** | English, Simplified Chinese and Korean in one application, with persistent language preferences and an integrated selector. |
-| 💻 | **Cross-platform desktop** | macOS ARM64, Windows x64 and experimental Linux x64 installers, with automated Windows and Linux builds. |
+| 💻 | **Cross-platform application** | macOS ARM64, Windows x64, experimental Linux x64 and Android ARM64 builds. |
 
 ## How it works
 
@@ -118,7 +133,7 @@ A valid signature proves possession of the corresponding signing key; it does no
 
 ```mermaid
 flowchart TD
-    U[ZecMail desktop UI] --> T[Tauri IPC / Rust commands]
+    U[ZecMail desktop and mobile UI] --> T[Tauri IPC / Rust commands]
     T --> W[Zecnero wallet core]
     T --> I[Identity and contacts]
     T --> M[Signed message envelope / ZMAIL1 framing]
@@ -136,7 +151,7 @@ flowchart TD
 
 | Component | Technology / responsibility |
 | :--- | :--- |
-| Desktop application | Tauri 2, Rust, HTML, CSS and JavaScript |
+| Desktop and mobile application | Tauri 2, Rust, HTML, CSS and JavaScript |
 | Wallet core | [zecmail-wallet](https://github.com/wqy2706113/zecmail-wallet) — key management, transaction construction, signing, scanning and storage |
 | Chain | [Zecnero node](https://gitlab.com/zecnero/zecnerod) — blockchain and consensus |
 | Message transport | Orchard shielded memos and the experimental ZMAIL1 framing format |
@@ -154,6 +169,8 @@ flowchart TD
 | macOS | Intel x64 | DMG | Planned |
 | Windows | ARM64 | EXE | Planned |
 | Linux | Intel / AMD x64 | [AppImage](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_amd64.AppImage) / [DEB](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_amd64.deb) | Experimental Alpha |
+| Android | ARM64 | [APK](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_android_arm64-debug.apk) | Experimental Debug Alpha |
+| iOS | ARM64 | IPA | Planned |
 
 [View all release assets](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.1-windows-alpha.1)
 
@@ -222,6 +239,32 @@ Apple official guide:
 6. Installer code signing has not been verified. Do not disable Defender or SmartScreen.
 
 Windows automated wallet and desktop tests passed. Manual Windows installation and runtime testing remain pending.
+
+### Android installation
+
+<img src="https://img.shields.io/badge/Android-ARM64-3DDC84?style=flat-square&logo=android&logoColor=black">
+<img src="https://img.shields.io/badge/STATUS-DEBUG%20ALPHA-FF681E?style=flat-square">
+
+The first Android build targets ARM64 devices with
+Android 7.0 or later (minimum SDK 24).
+
+1. Download the [APK](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/ZecMail_0.1.1_android_arm64-debug.apk).
+2. Download [SHA256SUMS-Android.txt](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.1-windows-alpha.1/SHA256SUMS-Android.txt).
+3. Verify the APK on your computer:
+
+       shasum -a 256 -c SHA256SUMS-Android.txt
+
+4. Transfer the APK to your Android device.
+5. Open it and allow installation from the selected source if prompted.
+6. Install ZecMail and create a new test wallet.
+
+> [!WARNING]
+> Android is an experimental debug build.
+> Debugging and screenshots are permitted.
+> Do not import wallets containing real funds.
+> Actual device compatibility remains unverified.
+
+[Android build record](https://github.com/wqy2706113/zecmail/actions/runs/50067530607)
 
 ### Linux installation
 
@@ -358,6 +401,51 @@ cargo test --locked --features custom-protocol
 Earlier alpha validation recorded 166 passing wallet-core tests and 55 passing desktop tests, with three ignored tests in total. These figures describe that validation run, not a live CI badge or an independent security certification. Run the test suite again for your revision.
 
 ## Roadmap
+
+<div align="center">
+
+<h3>Beyond private messaging.</h3>
+
+<img src="https://img.shields.io/badge/NEXT-iOS-555555?style=for-the-badge&logo=apple">
+<img src="https://img.shields.io/badge/PLANNED-COMMUNITY%20ALPHA-FF681E?style=for-the-badge">
+
+</div>
+
+### Cross-platform expansion
+
+| Platform | Current milestone |
+| :--- | :--- |
+| macOS | ARM64 installer available |
+| Windows | x64 installer available |
+| Linux | Experimental AppImage and DEB available |
+| Android | Experimental ARM64 Debug APK available |
+| iOS | Experimental build planned |
+
+### Community vision
+
+The planned v0.2.0 Community Alpha explores decentralized
+social interaction alongside private messaging.
+
+| | Planned capability |
+| :---: | :--- |
+| 💬 | Public posts and community feed |
+| ❤️ | Likes and bookmarks |
+| 👥 | Profiles and following |
+| 🔁 | Reposts and discovery |
+| 🖼️ | IPFS-based image sharing |
+| 💎 | Wallet-integrated tipping |
+
+These capabilities are planned, not included in v0.1.1.
+
+### Next milestones
+
+- Android physical-device validation and production signing.
+- iOS experimental build.
+- Mobile interface refinement.
+- Further privacy and security review.
+
+### Existing development roadmap
+
 
 ### Implemented in the current release
 
