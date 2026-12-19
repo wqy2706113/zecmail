@@ -1,0 +1,195 @@
+name: ZecMail v0.1.2 History 1
+on:
+  push:
+    branches: [preview-v0.1.2-history]
+    paths:
+      - '.github/workflows/publish-history.yml'
+      - '.github/workflows/ZecMail-0.1.2-History1-src.zip'
+permissions:
+  contents: read
+concurrency:
+  group: zecmail-012-history
+  cancel-in-progress: false
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_RELEASE_LTO: 'off'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+  RUSTUP_TOOLCHAIN: '1.99.1'
+  CARGO_BUILD_JOBS: '3'
+jobs:
+  sources:
+    if: github.repository == 'wqy2706113/zecmail' && github.actor == 'wqy2706113' && github.ref_name == 'preview-v0.1.2-history'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.stage.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify and publish reviewable sources on this preview branch
+        id: stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=.github/workflows/ZecMail-0.1.2-History1-src.zip
+          echo "c350f45804ec631e23b96cf69a99a68cd8766acbd79112cd05390d93c0c06dbb  $src" | sha256sum -c -
+          test "$GITHUB_REF_NAME" != main
+          test -z "$(git ls-remote --tags origin refs/tags/zecmail-v0.1.2-history.1)"
+          unzip -oq "$src" -d v012-history
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --force -- v012-history
+          if ! git diff --cached --quiet; then
+            git commit -m 'ZecMail v0.1.2 History 1 source and native packaging'
+            git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  native:
+    needs: sources
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: macos-arm64, runner: macos-15, target: aarch64-apple-darwin}
+          - {platform: macos-intel, runner: macos-15, target: x86_64-apple-darwin}
+          - {platform: linux-amd64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu}
+          - {platform: windows-x64, runner: windows-2025, target: x86_64-pc-windows-msvc}
+          - {platform: android-arm64, runner: ubuntu-24.04, target: aarch64-linux-android}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      TARGET: ${{ matrix.target }}
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    defaults:
+      run:
+        working-directory: v012-history
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.sources.outputs.sha }}
+          persist-credentials: false
+      - name: Rust target
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET" --no-self-update
+          rustc -vV
+      - name: Desktop Linux dependencies
+        if: matrix.platform == 'linux-amd64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config binutils dpkg-dev desktop-file-utils libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - name: Build and check desktop packages
+        if: matrix.platform == 'linux-amd64' || runner.os == 'macOS'
+        run: |
+          python3 -B release-desktop/package.py "$PLATFORM"
+          (cd dist && shasum -a 256 -c ./*.sha256)
+      - name: Windows portable, embedded Kubo, tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:RUSTFLAGS = '--cfg curve25519_dalek_backend="serial"'
+          $env:CARGO_TARGET_DIR = "$PWD/target"
+          $archive = "$env:RUNNER_TEMP/kubo.zip"
+          Invoke-WebRequest https://github.com/ipfs/kubo/releases/download/v0.43.2/kubo_v0.43.2_windows-amd64.zip -OutFile $archive -MaximumRetryCount 2
+          if ((Get-FileHash $archive).Hash -ne 'CCA66DEDB6BD80D5D6C7CA6B08E574F3A9C74A0F7057F8DDF18F2BB7B073F59F') { throw 'Kubo archive mismatch' }
+          Expand-Archive $archive "$env:RUNNER_TEMP/verified"
+          $env:ZECMAIL_KUBO_DIR = "$env:RUNNER_TEMP/verified/kubo"
+          if ((Get-FileHash "$env:ZECMAIL_KUBO_DIR/ipfs.exe").Hash -ne '5e58e80850d09a2574291d9b8760f5a841b87c5f0bffebe9f0b146ebf8b6f636') { throw 'Kubo mismatch' }
+          $mf = 'zecnero-wallet-gui/src-tauri/Cargo.toml'
+          cargo build --release --locked --manifest-path $mf --features bundled-kubo --bin zecnero-wallet-gui
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          cargo test --release --locked --manifest-path $mf --features bundled-kubo --bin zecnero-wallet-gui -- 'community::' --test-threads=2
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+          New-Item dist -ItemType Directory
+          Copy-Item target/release/zecnero-wallet-gui.exe dist/ZecMail-0.1.2-History1-Windows-x64.exe
+      - uses: actions/setup-java@v5
+        if: matrix.platform == 'android-arm64'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify ARM64 release APK, test signing certificate only
+        if: matrix.platform == 'android-arm64'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$sdkmanager"
+          export PATH="$(dirname "$sdkmanager"):$ANDROID_HOME/platform-tools:$PATH"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;35.0.0" "ndk;28.2.13676358"
+          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export ANDROID_NDK="$NDK_HOME" ANDROID_NDK_HOME="$NDK_HOME" ANDROID_NDK_ROOT="$NDK_HOME"
+          curl -fLsS --retry 3 https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-unknown-linux-gnu.tgz -o "$RUNNER_TEMP/cli.tgz"
+          echo "a7ce5f42f83c7c6d943b64497969a36d496ca7a10f5be1c4e231e4c29684a245  $RUNNER_TEMP/cli.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cli.tgz" -C "$RUNNER_TEMP"
+          cli="$(find "$RUNNER_TEMP" -name cargo-tauri -type f -print -quit)"
+          chmod +x "$cli"
+          export PATH="$(dirname "$cli"):$PATH"
+          cargo tauri --version
+          bash release-android/build-android.sh zecnero-wallet-gui dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: package-${{ matrix.platform }}
+          path: |
+            v012-history/dist/*.app.zip
+            v012-history/dist/*.dmg
+            v012-history/dist/*.deb
+            v012-history/dist/*.exe
+            v012-history/dist/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+  prerelease:
+    needs: [sources, native]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.sources.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+      - name: Test public history, sorting, fork recovery and browser wallet
+        run: |
+          set -euo pipefail
+          node v012-history/zecnero-wallet-gui/tools/community-model.test.cjs
+          node v012-history/release-web/history-worker.test.cjs
+          node v012-history/wasm-api/tests/smoke.cjs v012-history/wasm-core/pkg
+          cd dist
+          for f in ZecMail-0.1.2-History1-{macos-arm64.dmg,macos-arm64.app.zip,macos-intel.dmg,macos-intel.app.zip,linux-amd64.deb,Windows-x64.exe,Android-arm64-TEST.apk}; do test -s "$f"; done
+          test "$(find . -type f | wc -l)" = 7
+          for f in *.zip *.apk; do unzip -tq "$f"; done
+          dpkg-deb --info ./*.deb
+          file ./*.dmg ./*.exe
+      - name: Publish only the separate history prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ needs.sources.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cp .github/workflows/ZecMail-0.1.2-History1-src.zip dist/
+          node v012-history/release-web/build.cjs - dist/ZecMail-0.1.2-History1-Viewer.html
+          node v012-history/web-wallet/build.cjs dist/ZecMail-0.1.2-History1-Viewer.html dist/ZecMail-0.1.2-History1-Web.html
+          cd dist
+          test -s ZecMail-0.1.2-History1-Viewer.html
+          test -s ZecMail-0.1.2-History1-Web.html
+          test "$(find . -type f | wc -l)" = 10
+          sha256sum * > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          test "$GITHUB_REF_NAME" = 'preview-v0.1.2-history'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/preview-v0.1.2-history" --jq .object.sha)" = "$SOURCE"
+          gh release create zecmail-v0.1.2-history.1 --target "$SOURCE" --prerelease --latest=false --title 'ZecMail v0.1.2 历史修复版' --notes-file ../v012-history/PREVIEW.md ./*
