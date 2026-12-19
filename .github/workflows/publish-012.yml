@@ -1,7 +1,7 @@
 name: ZecMail v0.1.2 preview
 on:
   push:
-    branches-ignore: [main]
+    branches: [preview-v0.1.2]
     paths:
       - '.github/workflows/publish-012.yml'
       - '.github/workflows/ZecMail-0.1.2-src.zip'
@@ -50,9 +50,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {platform: macos-arm64, runner: macos-15, target: aarch64-apple-darwin}
-          - {platform: macos-intel, runner: macos-15, target: x86_64-apple-darwin}
-          - {platform: linux-amd64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu}
           - {platform: windows-x64, runner: windows-2025, target: x86_64-pc-windows-msvc}
           - {platform: android-arm64, runner: ubuntu-24.04, target: aarch64-linux-android}
     runs-on: ${{ matrix.runner }}
@@ -76,16 +73,6 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET" --no-self-update
           rustc -vV
-      - name: Desktop Linux dependencies
-        if: matrix.platform == 'linux-amd64'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config binutils dpkg-dev desktop-file-utils libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
-      - name: Build and check desktop packages
-        if: matrix.platform == 'linux-amd64' || runner.os == 'macOS'
-        run: |
-          python3 -B release-desktop/package.py "$PLATFORM"
-          (cd dist && shasum -a 256 -c ./*.sha256)
       - name: Windows portable, embedded Kubo, tests
         if: runner.os == 'Windows'
         shell: pwsh
@@ -94,7 +81,7 @@ jobs:
           $env:RUSTFLAGS = '--cfg curve25519_dalek_backend="serial"'
           $env:CARGO_TARGET_DIR = "$PWD/target"
           $archive = "$env:RUNNER_TEMP/kubo.zip"
-          Invoke-WebRequest https://dist.ipfs.tech/kubo/v0.43.2/kubo_v0.43.2_windows-amd64.zip -OutFile $archive -MaximumRetryCount 2
+          Invoke-WebRequest https://github.com/ipfs/kubo/releases/download/v0.43.2/kubo_v0.43.2_windows-amd64.zip -OutFile $archive -MaximumRetryCount 2
           if ((Get-FileHash $archive).Hash -ne 'CCA66DEDB6BD80D5D6C7CA6B08E574F3A9C74A0F7057F8DDF18F2BB7B073F59F') { throw 'Kubo archive mismatch' }
           Expand-Archive $archive "$env:RUNNER_TEMP/verified"
           $env:ZECMAIL_KUBO_DIR = "$env:RUNNER_TEMP/verified/kubo"
@@ -117,12 +104,19 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
-          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;28.2.13676358"
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$sdkmanager"
+          export PATH="$(dirname "$sdkmanager"):$ANDROID_HOME/platform-tools:$PATH"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;35.0.0" "ndk;28.2.13676358"
           export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export ANDROID_NDK="$NDK_HOME" ANDROID_NDK_HOME="$NDK_HOME" ANDROID_NDK_ROOT="$NDK_HOME"
           curl -fLsS --retry 3 https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-unknown-linux-gnu.tgz -o "$RUNNER_TEMP/cli.tgz"
           echo "a7ce5f42f83c7c6d943b64497969a36d496ca7a10f5be1c4e231e4c29684a245  $RUNNER_TEMP/cli.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/cli.tgz" -C "$RUNNER_TEMP"
-          export PATH="$(dirname "$(find "$RUNNER_TEMP" -name cargo-tauri -type f -print -quit)"):$PATH"
+          cli="$(find "$RUNNER_TEMP" -name cargo-tauri -type f -print -quit)"
+          chmod +x "$cli"
+          export PATH="$(dirname "$cli"):$PATH"
           cargo tauri --version
           bash release-android/build-android.sh zecnero-wallet-gui dist
       - uses: actions/upload-artifact@v6
@@ -137,31 +131,3 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-  prerelease:
-    needs: [sources, native]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.sources.outputs.sha }}
-          persist-credentials: false
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: package-*
-          path: dist
-          merge-multiple: true
-      - name: Create new v0.1.2 prerelease only
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE: ${{ needs.sources.outputs.sha }}
-        run: |
-          set -euo pipefail
-          cp .github/workflows/ZecMail-0.1.2-src.zip dist/
-          node v012/release-web/build.cjs - dist/ZecMail-0.1.2-Viewer.html
-          cd dist
-          for f in *.deb *.dmg *.app.zip *.exe *.apk *.html; do test -s "$f"; done
-          sha256sum * > SHA256SUMS.txt
-          sha256sum -c SHA256SUMS.txt
-          gh release create zecmail-v0.1.2 --target "$SOURCE" --prerelease --latest=false --title 'ZecMail v0.1.2' --notes-file ../v012/PREVIEW.md ./*
