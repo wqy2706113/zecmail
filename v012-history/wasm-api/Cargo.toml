@@ -1,0 +1,30 @@
+[package]
+name = "zecmail-web"
+version = "0.2.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+zecnero-wallet = { path = "../wasm-core" }
+wasm-bindgen = "=0.2.128"
+js-sys = "=0.3.105"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ring = "=0.17.14"
+hex = "0.4.3"
+zeroize = "1"
+rand = "0.8"
+zcash_protocol = "0.10"
+
+[patch.crates-io]
+zcash_protocol = { path = "../zecnerod/vendor/zcash_protocol" }
+
+[profile.release]
+opt-level = 2
+debug = false
+strip = "debuginfo"
+lto = false
+codegen-units = 8
