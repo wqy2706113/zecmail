@@ -1,0 +1,99 @@
+@import url("../assets/fonts.css");
+html,body{height:100%}
+body{margin:0;background:#1F1F1F;color:#F2F2F2;font-family:"IBM Plex Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:#F26822;text-decoration:none}a:hover{color:#FF8A4C}
+input::placeholder,textarea::placeholder{color:#8C8C8C}
+button:disabled{cursor:not-allowed;opacity:.55}
+.stage{height:100%;display:flex;align-items:center;justify-content:center;background:#161616;overflow:auto}
+.scroll{overflow-y:auto}
+/* Seed words must not be selectable or dragged out of the window. */
+.noselect{-webkit-user-select:none;user-select:none}
+.boot{font-family:'JetBrains Mono',monospace;font-size:13px;color:#A6A6A6}
+/* Sign-in, onboarding, restore and settings: a centered card inside the
+   full desktop window. The window never changes size between screens. */
+.stage{box-sizing:border-box;padding:24px}
+.card{width:480px;max-width:calc(100vw - 48px);height:700px;max-height:calc(100vh - 48px);border:1px solid #2E2E2E;overflow-x:hidden!important;overflow-y:auto!important}
+.card-wide{max-width:calc(100vw - 48px);max-height:calc(100vh - 48px);overflow-y:auto}
+.card>*{flex-shrink:0}
+/* Phones (the Android and iOS builds): sign-in and onboarding fill the
+   screen, and the wallet's sidebar sits above the page as one block. The
+   pages set their layout inline, so these rules need !important. */
+@media (max-width:520px){
+.stage{padding:0}
+.card{width:100vw;max-width:100vw;height:100%;max-height:100%;border:none}
+}
+@media (max-width:720px){
+.shell{flex-direction:column!important;min-width:0!important;height:100%!important}
+.side{width:auto!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important;padding:10px 12px!important;border-right:none!important;border-bottom:1px solid #2E2E2E}
+.side-logo,.side-gap{display:none!important}
+.side-nav{flex-direction:row!important;flex-wrap:wrap!important;width:100%;font-size:13px!important}
+.side-nav>button{height:40px!important;padding:0 10px!important}
+.side-btn{flex:1 1 0;height:36px!important}
+#sync-status{width:100%;box-sizing:border-box;padding:8px 10px!important;gap:4px!important}
+.main{min-height:0}
+.topbar{height:52px!important;padding:0 16px!important}
+.bar{padding:10px 16px!important}
+.pane{padding:20px 16px!important;max-width:none!important}
+.pane-row{flex-direction:column!important;gap:20px!important}
+.pane-side{width:auto!important;align-self:stretch}
+.cards{grid-template-columns:minmax(0,1fr)!important}
+.cards-main{grid-column:auto!important;padding:22px 20px!important}
+.amt{width:auto!important;white-space:nowrap}
+}
+/* Language preference is UI-only and stays outside wallet data. */
+.zecmail-language-control{display:flex;align-items:center;justify-content:space-between;gap:12px;position:relative;flex-shrink:0;padding:10px 0;margin:0 0 10px;color:#D9D9D9;font-size:14px}
+.zecmail-language-control select{min-width:124px;max-width:100%;color:#F2F2F2;background:#262626;border:1px solid #4D4D4D;border-radius:5px;padding:7px 10px;font:inherit}
+.zecmail-language-control select:focus-visible{outline:2px solid #FF681E;outline-offset:2px}
+
+
+/* ZecMail language selector - refined appearance */
+select[data-zecmail-language],
+select#mail-language,
+select:has(option[value="ko"]) {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    color-scheme: dark;
+    background-color: #262626 !important;
+    background-image:
+        linear-gradient(45deg, transparent 50%, #FF681E 50%),
+        linear-gradient(135deg, #FF681E 50%, transparent 50%) !important;
+    background-position:
+        calc(100% - 17px) 50%,
+        calc(100% - 12px) 50% !important;
+    background-size: 5px 5px !important;
+    background-repeat: no-repeat !important;
+    color: #E8E8E8 !important;
+    border: 1px solid #454545 !important;
+    border-radius: 6px !important;
+    min-width: 136px;
+    height: 40px !important;
+    padding: 0 36px 0 14px !important;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-size: 13px !important;
+    font-weight: 500;
+    box-shadow: none !important;
+    cursor: pointer;
+    transition: border-color 160ms ease,
+                background-color 160ms ease;
+}
+
+select[data-zecmail-language]:hover,
+select#mail-language:hover,
+select:has(option[value="ko"]):hover {
+    background-color: #303030 !important;
+    border-color: #FF681E !important;
+}
+
+select[data-zecmail-language]:focus-visible,
+select#mail-language:focus-visible,
+select:has(option[value="ko"]):focus-visible {
+    outline: 2px solid #FF681E !important;
+    outline-offset: 2px;
+}
+
+select[data-zecmail-language] option,
+select#mail-language option,
+select:has(option[value="ko"]) option {
+    background: #262626;
+    color: #E8E8E8;
+}

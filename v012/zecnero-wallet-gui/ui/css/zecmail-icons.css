@@ -1,0 +1,501 @@
+
+/* ZecMail Unified Icon System */
+
+.mail-navigation button > .nav-icon,
+.mail-navigation button > span {
+    display: none;
+}
+
+.mail-navigation button,
+.sidebar .wallet-link,
+.sidebar #mail-lock {
+    min-height: 44px;
+}
+
+.mail-navigation button[aria-current="page"]::before {
+    filter: brightness(1.2);
+}
+
+.side-nav button[data-zm-nav] {
+    gap: 10px;
+}
+
+
+#inbox-open {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#inbox-open::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/inbox.svg")
+                center / contain no-repeat;
+}
+
+
+#outbox-open {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#outbox-open::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/send.svg")
+                center / contain no-repeat;
+}
+
+
+#contacts-open {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#contacts-open::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/users.svg")
+                center / contain no-repeat;
+}
+
+
+#community-open {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#community-open::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/network.svg") center / contain no-repeat;
+}
+
+#identity-open {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#identity-open::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/identity.svg")
+                center / contain no-repeat;
+}
+
+
+.wallet-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.wallet-link::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/wallet.svg")
+                center / contain no-repeat;
+}
+
+
+#mail-lock {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#mail-lock::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/lock.svg")
+                center / contain no-repeat;
+}
+
+
+#compose::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/compose-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/compose-action.svg")
+          center / contain no-repeat;
+}
+
+
+#refresh::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/refresh-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/refresh-action.svg")
+          center / contain no-repeat;
+}
+
+
+.mail-reply::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/reply-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/reply-action.svg")
+          center / contain no-repeat;
+}
+
+
+#identity-copy-card::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/copy-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/copy-action.svg")
+          center / contain no-repeat;
+}
+
+
+#identity-copy-fp::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/copy-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/copy-action.svg")
+          center / contain no-repeat;
+}
+
+
+#identity-show-qr::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/qr-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/qr-action.svg")
+          center / contain no-repeat;
+}
+
+
+#identity-export::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/download-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/download-action.svg")
+          center / contain no-repeat;
+}
+
+
+#identity-create::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/plus-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/plus-action.svg")
+          center / contain no-repeat;
+}
+
+
+#contact-import::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/users-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/users-action.svg")
+          center / contain no-repeat;
+}
+
+
+#outbox-refresh::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/refresh-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/refresh-action.svg")
+          center / contain no-repeat;
+}
+
+
+#outbox-close::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/close-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/close-action.svg")
+          center / contain no-repeat;
+}
+
+
+#mail-fee-preview::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/wallet-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/wallet-action.svg")
+          center / contain no-repeat;
+}
+
+
+#mail-send-prepare::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/shield-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/shield-action.svg")
+          center / contain no-repeat;
+}
+
+
+#mail-send-confirm::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/send-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/send-action.svg")
+          center / contain no-repeat;
+}
+
+
+#mail-send-cancel::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/close-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/close-action.svg")
+          center / contain no-repeat;
+}
+
+
+#mail-compose-close::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/close-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/close-action.svg")
+          center / contain no-repeat;
+}
+
+
+#move-btn::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/shield-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/shield-action.svg")
+          center / contain no-repeat;
+}
+
+
+#shield-btn::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/shield-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/shield-action.svg")
+          center / contain no-repeat;
+}
+
+
+#new-uaddr::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/plus-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/plus-action.svg")
+          center / contain no-repeat;
+}
+
+
+#new-addr::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -3px;
+    background-color: currentColor;
+    -webkit-mask: url("../assets/icons/plus-action.svg")
+                  center / contain no-repeat;
+    mask: url("../assets/icons/plus-action.svg")
+          center / contain no-repeat;
+}
+
+
+.side-nav button[data-zm-nav="Overview" i]::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/overview.svg")
+                center / contain no-repeat;
+}
+
+
+.side-nav button[data-zm-nav="Send" i]::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/send.svg")
+                center / contain no-repeat;
+}
+
+
+.side-nav button[data-zm-nav="Receive" i]::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/receive.svg")
+                center / contain no-repeat;
+}
+
+
+.side-nav button[data-zm-nav="History" i]::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/history.svg")
+                center / contain no-repeat;
+}
+
+
+.side-nav button[data-zm-nav="Import" i]::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/key.svg")
+                center / contain no-repeat;
+}
+
+
+.side-nav button[data-zm-nav="Import key" i]::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/key.svg")
+                center / contain no-repeat;
+}
+
+
+.side-nav button[data-zm-nav="Settings" i]::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    background: url("../assets/icons/settings.svg")
+                center / contain no-repeat;
+}
