@@ -1,0 +1,968 @@
+name: Update tested v0.1.2 history downloads
+on:
+  push:
+    branches: [preview-v0.1.2-history]
+    paths: ['.github/workflows/update-protected.yml']
+concurrency:
+  group: zecmail-012-history
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'wqy2706113/zecmail' && github.actor == 'wqy2706113' && github.ref_name == 'preview-v0.1.2-history'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      manifest: ${{ steps.pack.outputs.manifest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 67291f32786020774d35b0bc12f9815c4fb85d53
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+      - name: Fetch only the pinned bundle from the successful build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17316478520/zip" > packages.zip
+          echo '352fdda6f1fa1a00b07042729d9a90187102fa59595d383cf4ac9c76519fe31f  packages.zip' | sha256sum -c -
+          unzip -q packages.zip -d dist
+      - name: Check all source files, installers, embedded UI, HTML and WASM before release
+        id: pack
+        run: |
+          set -euo pipefail
+          mkdir -p work/qa-p-ui work/qa-p-dmg work/sendprotect
+          cp .github/workflows/ZecMail-0.1.2-History1-src.zip work/sendprotect/
+          cp -r v012-history work/protect
+          cat > work/qa-p-dmg/verify.py <<'ENDCHECK'
+          """Read-only comparison of ZecMail's UDZO/HFS+ DMGs with the paired app ZIPs.
+
+          Usage: python work/qa-p-dmg/verify.py outputs/ZecMail-v0.1.2-History2
+          No mount, extraction, binary execution, networking, or nonstandard libraries.
+          """
+          import argparse
+          import hashlib
+          import json
+          import plistlib
+          import stat
+          import struct
+          import sys
+          import zipfile
+          import zlib
+          from pathlib import Path
+
+
+          MAX = 192 * 1024 * 1024
+          CPU = {"arm64": 0x0100000C, "intel": 0x01000007}
+
+
+          def check(condition, message):
+              if not condition:
+                  raise ValueError(message)
+
+
+          def fields(buf, offset, types):
+              return struct.unpack_from(">" + types, buf, offset)
+
+
+          def take(buf, off, size):
+              check(0 <= off <= off + size <= len(buf), "out-of-bounds image data")
+              return buf[off:off + size]
+
+
+          def hfs_image(path):
+              check(512 <= path.stat().st_size <= MAX, "unsupported DMG size")
+              image = path.read_bytes()
+              trailer = image[-512:]
+              check(trailer[:4] == b"koly" and fields(trailer, 4, "II") == (4, 512), "expected UDIF v4")
+              start, length = fields(trailer, 24, "QQ")
+              offset, size = fields(trailer, 216, "QQ")
+              check(start + length <= offset and size <= 4 * 1024 * 1024, "bad UDIF data range")
+              tables = plistlib.loads(take(image, offset, size))["resource-fork"]["blkx"]
+              table, = [t["Data"] for t in tables if "Apple_HFS" in t["Name"]]
+              check(table[:4] == b"mish", "missing HFS+ block map")
+              _, sectors, base = fields(table, 8, "QQQ")
+              count, = fields(table, 200, "I")
+              check(sectors * 512 <= MAX and 204 + count * 40 == len(table), "invalid HFS+ map size")
+              volume = bytearray(sectors * 512)
+              cursor = checksum = 0
+              for i in range(count):
+                  kind, _, at, n, pos, sz = fields(table, 204 + 40 * i, "IIQQQQ")
+                  if kind == 0xFFFFFFFF:
+                      check(i + 1 == count, "premature end of block map")
+                      break
+                  if kind == 0x7FFFFFFE:  # comment
+                      continue
+                  check(at == cursor and at + n <= sectors, "gap or overlap in HFS+ map")
+                  cursor += n
+                  # UDIF includes zero-filled runs in CRC32, but excludes ignored runs.
+                  if kind == 2:
+                      continue
+                  if kind == 0:
+                      checksum = zlib.crc32(memoryview(volume)[at * 512:cursor * 512], checksum)
+                      continue
+                  check(base + pos + sz <= length, "bad compressed data range")
+                  data = take(image, start + base + pos, sz)
+                  if kind == 0x80000005:  # UDZO / zlib
+                      decoder = zlib.decompressobj()
+                      data = decoder.decompress(data, n * 512 + 1)
+                      check(decoder.eof and not decoder.unused_data, "bad compressed run")
+                  else:
+                      check(kind == 1, f"unsupported block codec {kind:#x}")
+                  check(len(data) == n * 512, "unexpected extent length")
+                  volume[at * 512:cursor * 512] = data
+                  checksum = zlib.crc32(data, checksum)
+              check(cursor == sectors and kind == 0xFFFFFFFF, "incomplete block map")
+              alg, bits, crc = fields(table, 64, "III")
+              check((alg, bits) == (2, 32) and crc == checksum, "HFS+ CRC32 mismatch")
+              return volume
+
+
+          class Catalog:
+              """Read HFS+ catalog leaf records and inline extents, never follow symlinks."""
+
+              def __init__(self, volume):
+                  self.volume = volume
+                  header = take(volume, 1024, 512)
+                  check(header[:2] == b"H+", "expected HFS+ volume")
+                  self.unit, = fields(header, 40, "I")
+                  check(512 <= self.unit <= 65536, "bad HFS+ allocation size")
+                  tree = self.fork(header, 272)
+                  first, last, node_size = fields(tree, 24, "IIH")
+                  check(512 <= node_size <= 32768 and first != 0, "invalid catalog header")
+                  self.items = {}
+                  seen = set()
+                  current = first
+                  while current:
+                      check(current not in seen, "catalog leaf cycle")
+                      seen.add(current)
+                      leaf = take(tree, current * node_size, node_size)
+                      nxt, _, kind, _, total = fields(leaf, 0, "IIbBH")
+                      check(kind == -1 and 2 * (total + 1) <= node_size, "invalid catalog leaf")
+                      for i in range(total):
+                          end, start = fields(leaf, node_size - (i + 2) * 2, "HH")
+                          record = take(leaf, start, end - start)
+                          length, parent, chars = fields(record, 0, "HIH")
+                          name = take(record, 8, chars * 2).decode("utf-16-be")
+                          value = record[2 + length:]
+                          tag, = fields(value, 0, "h")
+                          if tag in (1, 2):  # directory or file, not a thread record
+                              identifier, = fields(value, 8, "I")
+                              key = (parent, name)
+                              check(key not in self.items, "duplicate catalog entry")
+                              self.items[key] = (tag, identifier, value)
+                      check(bool(nxt) or current == last, "truncated catalog")
+                      current = nxt
+
+              def fork(self, record, offset):
+                  size, = fields(record, offset, "Q")
+                  check(size <= MAX, "oversized HFS+ file")
+                  result = bytearray()
+                  for i in range(8):
+                      if len(result) >= size:
+                          break
+                      begin, count = fields(record, offset + 16 + 8 * i, "II")
+                      used = min(count * self.unit, size - len(result))
+                      result.extend(take(self.volume, begin * self.unit, used))
+                  check(len(result) == size, "requires HFS+ overflow extents")
+                  return result
+
+              def regular(self, path):
+                  parent = 2  # HFS+ root CNID
+                  parts = path.split("/")
+                  for component in parts[:-1]:
+                      tag, parent, _ = self.items[parent, component]
+                      check(tag == 1, "not a directory")
+                  tag, _, record = self.items[parent, parts[-1]]
+                  mode, = fields(record, 42, "H")
+                  check(tag == 2 and stat.S_ISREG(mode), f"not a regular file: {path}")
+                  return self.fork(record, 88), mode
+
+
+          def adhoc(binary, plist, resources):
+              """Check ad-hoc metadata, each code-page digest and bundle metadata.
+              This is not a macOS Gatekeeper or notarization assessment."""
+              ncmds, cmdsz = struct.unpack_from("<II", binary, 16)
+              pos = 32
+              signatures = []
+              for _ in range(ncmds):
+                  cmd, length = struct.unpack_from("<II", binary, pos)
+                  check(8 <= length <= 32 + cmdsz - pos, "bad Mach-O command")
+                  if cmd == 0x1D:
+                      signatures.append(struct.unpack_from("<II", binary, pos+8))
+                  pos += length
+              check(pos == 32 + cmdsz and len(signatures) == 1, "expected one LC_CODE_SIGNATURE")
+              start, length = signatures[0]
+              blob = take(binary, start, length)
+              magic, size, count = fields(blob, 0, "III")
+              check(magic == 0xfade0cc0 and size <= length and 12 + count * 8 <= size, "invalid SuperBlob")
+              slots = {}
+              for i in range(count):
+                  slot, offset = fields(blob, 12+i*8, "II")
+                  check(slot not in slots and offset >= 12 + count * 8, "bad signature slot")
+                  n, = fields(blob, offset+4, "I")
+                  slots[slot] = bytes(take(blob[:size], offset, n))
+              directory = slots[0]
+              magic, size, version, flags, hpos, ident, special, n, limit, unit, kind, _, scale = fields(directory, 0, "IIIIIIIIIBBBB")
+              check(magic == 0xfade0c02 and size == len(directory) and version >= 0x20000, "bad CodeDirectory")
+              check((flags & 2) and slots.get(0x10000, b'') in (b'', bytes.fromhex('fade0b0100000008')), "not an ad hoc signature")
+              check(directory[ident:].split(b'\0',1)[0] == b'app.zecmail.desktop', "wrong signature identifier")
+              check(kind == 2 and unit == 32 and scale in (12, 14) and limit == start, "unsupported digest or code range")
+              page = 1 << scale
+              check((n-1)*page < limit <= n*page and hpos + unit*n <= size and special >= 3, "bad page count")
+              digest = lambda b: hashlib.sha256(b).digest()
+              for i in range(n):
+                  page_data = memoryview(binary)[i*page:min(limit, (i+1)*page)]
+                  check(take(directory, hpos+i*unit, unit) == digest(page_data), f"code page digest failed at {i}")
+              for i, payload in ((1, plist),(2, slots[2]),(3,resources)):
+                  check(take(directory,hpos-i*unit,unit) == digest(payload), f"unmatched slot {i}")
+              return dict(signing="ad-hoc, no Developer ID", identifier="app.zecmail.desktop",
+                          code_pages=n, cdhash=digest(directory).hex()[:40])
+
+
+          def compare(dmg, archive, arch, revision=2):
+              catalog = Catalog(hfs_image(dmg))
+              display = "ZecMail History"
+              app = display + ".app"
+              root = app + "/Contents/"
+              with zipfile.ZipFile(archive) as z:
+                  files = [f for f in z.infolist() if not f.is_dir() and f.filename.startswith(root)]
+                  check(len({f.filename for f in files}) == len(files), "duplicate ZIP filenames")
+                  check(sum(f.file_size for f in files) <= MAX, "oversized ZIP contents")
+                  names = {f.filename for f in files}
+                  for required in ("Info.plist", "MacOS/ZecMail", "_CodeSignature/CodeResources"):
+                      check(root + required in names, "missing ZIP file " + root + required)
+                  for entry in files:
+                      actual, mode = catalog.regular(entry.filename)
+                      expected = z.read(entry)
+                      check(actual == expected, f"DMG/ZIP byte mismatch: {entry.filename}")
+                      if entry.filename == root + "Info.plist":
+                          plist = plistlib.loads(bytes(actual))
+                          check(plist["CFBundleExecutable"] == "ZecMail", "wrong executable name")
+                          check(plist["CFBundleDisplayName"] == display, "wrong display name")
+                          check(plist["CFBundleShortVersionString"] == "0.1.2", "wrong version")
+                          check(plist["CFBundleGetInfoString"] == f"ZecMail 0.1.2 History {revision}", "missing revision")
+                          check(plist["CFBundleIdentifier"] == "app.zecmail.desktop", "wrong macOS identifier")
+                      if entry.filename == root + "MacOS/ZecMail":
+                          check(mode & 0o111 and (entry.external_attr >> 16) & 0o111, "not executable")
+                          magic, cpu, _, kind = struct.unpack_from("<IIII", actual)
+                          check((magic, cpu, kind) == (0xFEEDFACF, CPU[arch], 2), "wrong Mach-O type or CPU")
+                          digest = hashlib.sha256(actual).hexdigest()
+                          size = len(actual)
+                          signing = adhoc(actual, z.read(root+"Info.plist"), z.read(root+"_CodeSignature/CodeResources"))
+                  sealed = plistlib.loads(z.read(root+"_CodeSignature/CodeResources"))["files2"]
+                  for name in sorted(names):
+                      rel = name[len(root):]
+                      if rel.startswith("Resources/"):
+                          check(sealed[rel]["hash2"] == hashlib.sha256(z.read(name)).digest(), "resource digest mismatch: " + rel)
+              return {"result": "PASS", "arch": arch, "dmg": dmg.name, "zip": archive.name,
+                      "bundle": app, "version": plist["CFBundleGetInfoString"],
+                      **signing, "matched_files": len(files), "executable_bytes": size, "executable_sha256": digest}
+
+
+          def main():
+              args = argparse.ArgumentParser(description=__doc__)
+              args.add_argument("directory", nargs="?", type=Path, default=Path(__file__).resolve().parents[2]/"outputs/ZecMail-v0.1.2-History2")
+              directory = args.parse_args().directory
+              ok = True
+              for arch in CPU:
+                  try:
+                      dmg, = directory.glob(f"*-macos-{arch}.dmg")
+                      archive = dmg.with_suffix(".app.zip")
+                      print(json.dumps(compare(dmg, archive, arch)))
+                  except Exception as exc:
+                      print(f"FAIL {arch}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                      ok = False
+              return 0 if ok else 1
+
+
+          if __name__ == "__main__":
+              sys.exit(main())
+          ENDCHECK
+          cat > work/qa-p-ui/verify.py <<'ENDCHECK'
+          """Offline checks of the ten History 2 downloads. Writes only to work/qa-p-ui.
+          Run from workspace: python -B work/qa-p-ui/verify.py [--manifest-sha256 HEX]
+          A local CI bundle may also be specified as positional directory. Do not execute
+          the downloaded binaries. Only trusted local scripts and Node built-ins run.
+          """
+          from pathlib import Path
+          from html.parser import HTMLParser
+          import argparse, hashlib, io, json, re, struct, subprocess, sys, tarfile, zipfile
+
+          BASE = Path(__file__).resolve().parent
+          WORK = BASE.parent
+          SRC = WORK / 'protect'
+          DEFAULT = WORK.parent/'outputs/ZecMail-v0.1.2-History2'
+          PREFIX = 'ZecMail-0.1.2-History1-'
+          PIN = '4a76f053a865570d9cb5d765d7f78cf8d38b335fb4ff0b18171d58b13accabfc'
+          NAMES = ('Android-arm64-TEST.apk', 'Viewer.html', 'Web.html', 'Windows-x64.exe',
+                   'linux-amd64.deb', 'macos-arm64.app.zip', 'macos-arm64.dmg',
+                   'macos-intel.app.zip', 'macos-intel.dmg', 'src.zip')
+
+
+          def check(ok, msg):
+              if not ok:
+                  raise ValueError(msg)
+
+
+          def digest(path):
+              h = hashlib.sha256()
+              with path.open('rb') as f:
+                  for part in iter(lambda:f.read(1024*1024),b''):
+                      h.update(part)
+              return h.hexdigest()
+
+
+          def run(*args):
+              subprocess.run([str(a) for a in args],check=True,cwd=BASE)
+
+
+          def manifest(release, pinned):
+              sums = release/'SHA256SUMS.txt'
+              sha = digest(sums)
+              if pinned:
+                  check(sha == pinned.lower(), 'unexpected SHA256SUMS.txt hash')
+              rows = {}
+              for row in sums.read_text(encoding='utf-8-sig').splitlines():
+                  h, name = row.split('  ')
+                  check(name not in rows and re.fullmatch(r'[0-9a-f]{64}',h), 'invalid manifest')
+                  rows[name] = h
+              names = {PREFIX+n for n in NAMES}
+              check(set(rows)==names,'missing/extra manifest entries: '+repr(sorted(set(rows)^names)))
+              for name, expected in rows.items():
+                  file = release/name
+                  check(file.is_file() and not file.is_symlink() and digest(file)==expected, 'digest mismatch: '+name)
+              print(f"PASS all {len(rows)} release hashes, manifest SHA256 {sha}", flush=True)
+
+
+          def sources(download=None):
+              local = WORK/'sendprotect'/(PREFIX+'src.zip')
+              check(digest(local)==PIN,'staged source ZIP differs from the CI pin')
+              if download is not None:
+                  check(digest(download)==PIN,'downloaded source ZIP differs from the CI pin')
+              with zipfile.ZipFile(local) as z:
+                  names = set(z.namelist())
+                  check(len(names)==len(z.namelist())==433,'expected 433 source files')
+                  wanted = {p.relative_to(SRC).as_posix() for p in SRC.rglob('*')
+                            if p.is_file() and not set(p.relative_to(SRC).parts)&{'target','node_modules','test-temp','__pycache__'}
+                            and not p.relative_to(SRC).as_posix().startswith('zecnero-wallet-gui/src-tauri/gen/schemas/')}
+                  check(names==wanted, 'local tree / ZIP file set mismatch: '+repr(sorted(names^wanted)[:20]))
+                  for n in sorted(names):
+                      check(z.read(n)==(SRC/n).read_bytes(), 'local file differs from source ZIP: '+n)
+              print('PASS',len(names),'sources equal local tree. Pinned ZIP SHA256',PIN,flush=True)
+
+
+          def archive_member(data, suffix):
+              with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+                  matches = [m for m in tar if m.name.removeprefix('./')==suffix]
+                  check(len(matches)==1 and matches[0].isfile() and matches[0].size<=128*1024*1024, 'bad tar member '+suffix)
+                  return tar.extractfile(matches[0]).read()
+
+
+          def deb(path, version='0.1.2-3'):
+              b=path.read_bytes()
+              check(b[:8]==b'!<arch>\n','invalid ar archive')
+              at=8
+              files={}
+              while at<len(b):
+                  check(at+60<=len(b) and b[at+58:at+60]==b'\x60\n','bad ar header')
+                  name=b[at:at+16].strip().decode().rstrip('/')
+                  n=int(b[at+48:at+58].strip())
+                  at+=60
+                  check(name not in files and 0<=n<=len(b)-at, 'bad ar entry')
+                  files[name]=b[at:at+n]
+                  at+=n+n%2
+              check(set(files)=={'debian-binary','control.tar.xz','data.tar.xz'} and files['debian-binary']==b'2.0\n','unexpected DEB layout/signature')
+              control=archive_member(files['control.tar.xz'],'control').decode()
+              for key in ('Package: zecmail', 'Version: '+version,'Architecture: amd64'):
+                  check(key in control.splitlines(),'missing '+key)
+              check('libwebkit2gtk-4.1' in control,'missing WebKitGTK dependency')
+              exe=archive_member(files['data.tar.xz'],'usr/bin/zecmail')
+              check(exe[:6]==b'\x7fELF\x02\x01' and struct.unpack_from('<H',exe,18)[0]==62,'wrong Linux binary')
+              print('PASS DEB zecmail',version,'amd64, no package signature')
+              return exe
+
+
+          def windows(path):
+              b=path.read_bytes()
+              check(b[:2]==b'MZ','invalid DOS header')
+              off=struct.unpack_from('<I',b,60)[0]
+              check(b[off:off+6]==b'PE\0\0\x64\x86' and b[off+24:off+26]==b'\x0b\x02','expected AMD64 PE32+')
+              check(struct.unpack_from('<II',b,off+24+112+32)==(0,0),'unexpected Windows signature directory')
+              print('PASS Windows PE32+ x64, unsigned (empty certificate directory)')
+              return b
+
+
+          def manifest_tags(xml):
+              """Walk binary Android XML string and start-element records."""
+              u16=lambda p:struct.unpack_from('<H',xml,p)[0]
+              u32=lambda p:struct.unpack_from('<I',xml,p)[0]
+              check(u16(0)==3 and u32(4)==len(xml),'bad Android manifest')
+              p=u16(2)
+              strings=[]
+              while p<len(xml):
+                  kind, head, n=struct.unpack_from('<HHI',xml,p)
+                  check(8<=head<=n<=len(xml)-p,'bad Android XML chunk')
+                  if kind==1:
+                      nstrings,_,flags,start,_=struct.unpack_from('<IIIII',xml,p+8)
+                      for i in range(nstrings):
+                          k=p+start+u32(p+head+4*i)
+                          if flags&0x100:
+                              k+=1+(xml[k]>>7)
+                              size=xml[k];k+=1
+                              if size>=128:
+                                  size=((size&127)<<8)|xml[k];k+=1
+                              strings.append(xml[k:k+size].decode())
+                          else:
+                              size=u16(k);k+=2
+                              if size>=32768:
+                                  size=((size&32767)<<16)|u16(k);k+=2
+                              strings.append(xml[k:k+2*size].decode('utf-16-le'))
+                  if kind==0x102:
+                      top=p+head
+                      name=strings[u32(top+4)]
+                      start,stride,count=struct.unpack_from('<HHH',xml,top+8)
+                      attrs={}
+                      for i in range(count):
+                          q=top+start+i*stride
+                          attr=strings[u32(q+4)]
+                          data=u32(q+16)
+                          attrs[attr]=strings[data] if xml[q+15]==3 else data
+                      yield name,attrs
+                  p+=n
+
+
+          def apk(path, app='app.zecmail.history2', label='ZecMail 0.1.2 History 2'):
+              run('node',BASE/'apk.cjs',path)
+              with zipfile.ZipFile(path) as z:
+                  check(z.testzip() is None and len(z.namelist())==len(set(z.namelist())),'bad APK CRC or duplicate entry')
+                  tags=list(manifest_tags(z.read('AndroidManifest.xml')))
+                  def records(k):
+                      return [v for t,v in tags if t==k]
+                  root,=records('manifest')
+                  sdk,=records('uses-sdk')
+                  application,=records('application')
+                  check(root['package']==app and root['versionName']=='0.1.2','wrong Android ID or version')
+                  check(sdk.get('minSdkVersion')==24 and sdk.get('targetSdkVersion')==36,'wrong SDK policy')
+                  check(application.get('allowBackup')==application.get('usesCleartextTraffic')==application.get('debuggable',0)==0,'unsafe APK flags')
+                  check(any(a.get('name')==app+'.MainActivity' for a in records('activity')),'wrong Android activity')
+                  check(any(a.get('name')=='android.permission.INTERNET' for a in records('uses-permission')),'missing Internet permission')
+                  resources=z.read('resources.arsc')
+                  check(label.encode() in resources or label.encode('utf-16-le') in resources,'missing APK revision')
+                  libs=[n for n in z.namelist() if n.endswith('.so')]
+                  main='lib/arm64-v8a/libzecnero_wallet_gui_lib.so'
+                  check(main in libs and all(n.startswith('lib/arm64-v8a/') for n in libs),'unexpected APK ABI')
+                  for name in libs:
+                      b=z.read(name)
+                      check(b[:6]==b'\x7fELF\x02\x01' and struct.unpack_from('<H',b,18)[0]==183,'invalid arm64 ELF')
+                      off=struct.unpack_from('<Q',b,32)[0]
+                      step,count=struct.unpack_from('<HH',b,54)
+                      loads=[off+i*step for i in range(count) if struct.unpack_from('<I',b,off+i*step)[0]==1]
+                      check(loads and all(struct.unpack_from('<Q',b,i+48)[0]>=16384 for i in loads),'non-aligned ARM64 ELF')
+                  print('PASS Android ARM64',app,'history label, manifest and SDK')
+                  return z.read(main)
+
+
+          def binary(name, data):
+              for token in (b'z_marker', b'z_enable_atomic',b'ZECMAIL:SALE:2:', b'zsettle2',b'atomicProtected'):
+                  check(token in data, f'{name}: missing native V2 token {token!r}')
+              (BASE/(name+'.bin')).write_bytes(data)
+              print(name,len(data),hashlib.sha256(data).hexdigest(),'PASS native V2 and atomicProtected')
+
+
+          class Tokens(HTMLParser):
+              """Tauri reserializes HTML. Compare actual markup, text and attributes,
+              allowing formatting whitespace, empty attributes and SVG self-closing tags."""
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.events=[]
+              def handle_starttag(self, tag, attrs):
+                  self.events.append((tag,tuple((k,v or '') for k,v in attrs)))
+              def handle_endtag(self, tag):
+                  self.events.append(('/'+tag,))
+              def handle_startendtag(self, tag, attrs):
+                  self.handle_starttag(tag,attrs)
+                  if tag not in ('area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'):
+                      self.handle_endtag(tag)
+              def handle_data(self, text):
+                  if text.strip():
+                      self.events.append(('#',text.strip()))
+              def handle_decl(self, decl):
+                  self.events.append(('!',decl.lower()))
+              def handle_comment(self, text):
+                  self.events.append(('comment',text))
+
+
+          def tokens(file):
+              parser=Tokens()
+              parser.feed(file.read_text(encoding='utf8'))
+              parser.close()
+              return parser.events
+
+
+          def html_ui(src, dest):
+              for f in sorted(src.glob('*.html')):
+                  a,b=tokens(f),tokens(dest/f.name)
+                  if a!=b:
+                      index=next((i for i,(x,y) in enumerate(zip(a,b)) if x!=y),min(len(a),len(b)))
+                      raise RuntimeError(f'{f.name} markup mismatch at {index}: {a[index:index+1]!r} vs {b[index:index+1]!r}')
+              print('PASS all native HTML token streams match the source')
+
+
+          def main():
+              p=argparse.ArgumentParser(description=__doc__)
+              p.add_argument('directory',type=Path,nargs='?',default=DEFAULT)
+              p.add_argument('--manifest-sha256',help='optional trusted reference for SHA256SUMS.txt')
+              p.add_argument('--source-only',action='store_true',help='check local staged archive before CI completes')
+              args=p.parse_args()
+              if args.source_only:
+                  return sources()
+              d=args.directory.resolve()
+              get=lambda n:d/(PREFIX+n)
+              manifest(d,args.manifest_sha256)
+              sources(get('src.zip'))
+              run(sys.executable,'-B',WORK/'qa-p-dmg/verify.py',d)
+              run(sys.executable,'-B',BASE/'verify-html.py',d)
+              for name in ('arm64','intel'):
+                  with zipfile.ZipFile(get('macos-'+name+'.app.zip')) as z:
+                      binary(name,z.read('ZecMail History.app/Contents/MacOS/ZecMail'))
+              binary('linux',deb(get('linux-amd64.deb')))
+              binary('windows',windows(get('Windows-x64.exe')))
+              binary('android',apk(get('Android-arm64-TEST.apk')))
+              run('node',BASE/'compare.cjs')
+              src=SRC/'zecnero-wallet-gui/ui'
+              dest=BASE/'payload/ui'
+              html_ui(src,dest)
+              for name,phrase in [('mail.html','History 2'),('wallet.html','atomic-protected'),('js/wallet.js','atomicProtected'),
+                                  ('js/z-market.js','整张 Orchard'),('js/i18n-catalog.js','历史修复版 · 锁单保护')]:
+                  check(phrase in (dest/name).read_text(encoding='utf8'),f'{name} missing {phrase}')
+              print("PASS History 2 source, all ten download checksums, five native binaries, two DMGs and two browser pages.")
+
+
+          if __name__=='__main__':
+              main()
+          ENDCHECK
+          cat > work/qa-p-ui/compare.cjs <<'ENDCHECK'
+          'use strict';
+          const fs=require('node:fs'),z=require('node:zlib'),crypto=require('node:crypto'),path=require('node:path');
+          const assert=require('node:assert/strict');
+          const base=__dirname,ref=path.join(base,'../protect/zecnero-wallet-gui/ui'),sha=buf=>crypto.createHash('sha256').update(buf).digest('hex');
+          const names=fs.readdirSync(ref,{recursive:true}).filter(n=>fs.statSync(path.join(ref,n)).isFile()).map(n=>n.replace(/\\/g,'/')).sort();
+          const data={},allSums={};
+          assert(names.length===126,"Unexpected source UI count");
+          for(const p of ['arm64','intel','windows','linux','android']){
+           const bin=fs.readFileSync(path.join(base,p+'.bin')),t=bin.indexOf('/community.html'),rb=bin.subarray(Math.max(0,t-2500000),t+2500000);
+           assert(t!==-1,'No embedded /community.html for '+p);
+           const rows=[],bads=[];
+           for(const name of names){
+            const src=fs.readFileSync(path.join(ref,name)),ishtml=name.endsWith('.html');
+            let dec=null,idx=-1,hasPath=bin.includes('/'+name);
+            const target=Buffer.from('/'+name);
+            const decode=(offset)=>{
+              try{
+                let out=z.brotliDecompressSync(rb.subarray(offset),{maxOutputLength:262144});
+                if(ishtml ? out.length>200 && out.toString().includes('<html') : out.equals(src)){dec=out;return true}
+              }catch{}
+              return false;
+            };
+            while((idx=rb.indexOf(target,idx+1))!==-1)if(decode(idx+target.length))break;
+            if(!dec&&!ishtml){
+              if(rb.includes(src))dec=src;
+              const n=src.length-1;
+              for(let h of [0x1b,0x5b,0x8b,0x0b,0x6b,0x4b]){
+                if(dec)break;
+                const key=Buffer.from([h,n&255,n>>8]);idx=-1;
+                while((idx=rb.indexOf(key,idx+1))!==-1)if(decode(idx))break;
+              }
+            }
+            const row={name,srcHash:sha(src),hasPath};
+            if(dec){
+              row.hash=sha(dec);row.size=dec.length;
+              if(p==='arm64'){
+                const to=path.join(base,'payload/ui',name);
+                fs.mkdirSync(path.dirname(to),{recursive:true});fs.writeFileSync(to,dec);
+              }
+              if(ishtml) {
+                const refs=buf=>[...buf.toString('utf-8').matchAll(/\b(?:src|href)=["']([^"']+)["']/g)].map(m=>m[1]);
+                row.sameLinks=JSON.stringify(refs(src))===JSON.stringify(refs(dec));
+              }
+            }
+            if(!row.hash || row.sameLinks===false || !hasPath)bads.push(name);
+            rows.push(row);
+           }
+           data[p]=rows;
+           allSums[p]=sha(Buffer.from(rows.map(x=>x.name+' '+x.hash).join('\n')));
+           const diff=rows.filter((x,i)=>x.hash!==data.arm64[i].hash).map(x=>x.name);
+           console.log(p,rows.filter(x=>x.hash).length,'/',names.length,' UI inventory SHA256',allSums[p]);
+           assert.deepEqual(bads,[],p+' missing or mismatched UI assets: '+bads.join(', '));
+           assert.deepEqual(diff,[],p+' UI differs from arm64: '+diff.join(', '));
+          }
+          fs.writeFileSync(path.join(base,'assets.json'),JSON.stringify({data,allSums},null,2));
+          fs.cpSync(path.join(base,'../protect/zecnero-wallet-gui/tools'),path.join(base,'payload/tools'),{recursive:true});
+          ENDCHECK
+          cat > work/qa-p-ui/verify-html.py <<'ENDCHECK'
+          """Rebuild the released HTML from verified local sources. Writes only in qa-p-ui."""
+          from pathlib import Path
+          import base64, gzip, hashlib, re, subprocess, sys
+          BASE = Path(__file__).resolve().parent
+          SRC = BASE.parent / "protect"
+          DEFAULT = BASE.parents[1]/"outputs/ZecMail-v0.1.2-History2"
+          PREFIX = "ZecMail-0.1.2-History1-"
+
+
+          def check(ok, why):
+              if not ok:
+                  raise RuntimeError(why)
+
+
+          def unpack(buf):
+              blobs = {}
+              def replace(m):
+                  name = m[1].decode("ascii")
+                  check(name not in blobs, "Duplicate packed script")
+                  blobs[name] = base64.b64decode(m[2], validate=True)
+                  return b"[" + m[1] + b"]"
+              outer = re.sub(rb'<script id="([\w-]+)" type="application/octet-stream">([a-zA-Z0-9+/=]+)</script>',replace,buf)
+              return outer, blobs
+
+
+          def main():
+              release = Path(sys.argv[1]).resolve() if len(sys.argv)>1 else DEFAULT
+              local = {n: BASE/(n+"-reference.html") for n in ("Viewer","Web")}
+              subprocess.run(["node",SRC/"release-web/build.cjs","-",local["Viewer"]],check=True,cwd=BASE)
+              subprocess.run(["node",SRC/"web-wallet/build.cjs",local["Viewer"],local["Web"]],check=True,cwd=BASE)
+              pages = {n:(release/(PREFIX+n+".html")).read_bytes() for n in local}
+              wasm = (SRC/"wasm-core/pkg/zecmail_bg.wasm").read_bytes()
+              for name, keys in (("Viewer",["history-engine","history-core"]),("Web",["reader","worker","wasm"])):
+                  built = local[name].read_bytes()
+                  a,x = unpack(built)
+                  b,y = unpack(pages[name])
+                  check(set(x)==set(y)==set(keys), f"{name}: unexpected packed content")
+                  check(a==b and b"v0.1.2" in b and b"History 2" in b, f"{name}: different page or missing History 2")
+                  check(b'id="snapshot">null</script>' in b if name=='Viewer' else '锁单保护'.encode() in b, "Incorrect revision")
+                  policy, = re.findall(rb'http-equiv="Content-Security-Policy" content="([^"]+)"',b)
+                  for tag, directive in ((b'style',b'style-src'), (b'script',b'script-src')):
+                      content, = re.findall(b'<'+tag+b'>(.*?)</'+tag+b'>',b,flags=re.S)
+                      digest = base64.b64encode(hashlib.sha256(content).digest())
+                      check(directive + b" 'sha256-" + digest + b"'" in policy, f"{name} CSP mismatch")
+                  for k in keys:
+                      if k=='history-engine':
+                          check(x[k]==y[k], f"{name}: history worker differs")
+                          continue
+                      actual = gzip.decompress(y[k])
+                      if k=='reader':
+                          check(actual==pages["Viewer"] and gzip.decompress(x[k])==local["Viewer"].read_bytes(), "wrong embedded Viewer")
+                      else:
+                          check(gzip.decompress(x[k])==actual, f"{name}: {k} mismatch")
+                          if k in ("history-core","wasm"):
+                              check(actual==wasm, f"{name}: WASM mismatch")
+                  print(f"{name} PASS. HTML, CSP, scripts, styles, packed content, embedded reader where present. Exact outer package bytes: {built==pages[name]}")
+              print("Both WASM payloads match",hashlib.sha256(wasm).hexdigest())
+
+
+          if __name__=="__main__":
+              main()
+          ENDCHECK
+          cat > work/qa-p-ui/apk.cjs <<'ENDCHECK'
+          // Verify the Android v2 + v3 test certificate and signed content.
+          // Uses built-in Node crypto. Does not install, execute or modify the APK.
+          'use strict';
+          const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+          function bytes(buf,start,n) {
+            assert(start>=0&&n>=0&&start+n<=buf.length,'out-of-bounds APK');
+            return buf.subarray(start,start+n);
+          }
+          function u32(v){const b=Buffer.alloc(4); b.writeUInt32LE(v);return b;}
+          function hash(b){return crypto.createHash('sha256').update(b).digest();}
+          function parse(b) {
+            let p=0;
+            function read(n){const x=bytes(b,p,n);p+=n;return x;}
+            function number(){return read(4).readUInt32LE(0);}
+            return {number,field(){return read(number());},end(){assert.equal(p,b.length,'unexpected trailing bytes');}};
+          }
+          function single(b) {
+            const r=parse(b),v=r.field();
+            r.end();
+            return v;
+          }
+          function record(b) {
+            const r=parse(single(b));
+            assert.equal(r.number(),0x103,'expected SHA-256 RSA PKCS#1 v1.5');
+            const value=r.field();r.end();return value;
+          }
+          function signedContent(parts) {
+            const list=[];
+            for(const section of parts) {
+              for(let p=0;p<section.length;p+=1048576) {
+                const chunk=section.subarray(p,p+1048576);
+                list.push(hash(Buffer.concat([Buffer.from([0xa5]),u32(chunk.length),chunk])));
+              }
+            }
+            return hash(Buffer.concat([Buffer.from([0x5a]),u32(list.length),...list]));
+          }
+          function verify(buf) {
+            const e=buf.lastIndexOf(Buffer.from([80,75,5,6]));
+            assert(e>=0&&e+22+buf.readUInt16LE(e+20)===buf.length,'invalid end-of-central-directory');
+            const cd=buf.readUInt32LE(e+16);
+            assert.equal(cd+buf.readUInt32LE(e+12),e);
+            assert.equal(bytes(buf,cd-16,16).toString(),'APK Sig Block 42');
+            const sz=Number(buf.readBigUInt64LE(cd-24));
+            const start=cd-sz-8;
+            assert(start>0&&sz>=24&&Number(buf.readBigUInt64LE(start))===sz);
+            const blocks=new Map();
+            let pos=start+8;
+            while(pos<cd-24) {
+              const n=Number(buf.readBigUInt64LE(pos)),key=buf.readUInt32LE(pos+8);
+              assert(n>=4&&pos+8+n<=cd-24&&!blocks.has(key));
+              blocks.set(key,bytes(buf,pos+12,n-4)); pos+=n+8;
+            }
+            assert.equal(pos,cd-24);
+            const end=Buffer.from(buf.subarray(e));
+            end.writeUInt32LE(start,16);
+            const digest=signedContent([buf.subarray(0,start),buf.subarray(cd,e),end]);
+            let fingerprint;
+            const subject='CN=ZecMail V2 disposable test build';
+            for(const [name,id] of [['v2',0x7109871a],['v3',0xf05368c0]]) {
+              assert(blocks.has(id),'missing Android scheme '+name);
+              const r=parse(single(single(blocks.get(id))));
+              const signed=r.field();
+              const sdk=name==='v3'?[r.number(),r.number()]:[];
+              const signature=record(r.field()),key=r.field();
+              r.end();
+              const data=parse(signed);
+              assert(record(data.field()).equals(digest),'APK digest mismatch for '+name);
+              const cert=new crypto.X509Certificate(single(data.field()));
+              if(sdk.length) assert.deepEqual([data.number(),data.number()],sdk);
+              data.field(); // Signed attributes. v2 can append a reserved field.
+              assert.equal(cert.subject,subject);
+              assert.equal(cert.issuer,subject);
+              assert(cert.verify(cert.publicKey),'certificate self-signature');
+              assert.equal(cert.publicKey.asymmetricKeyType,'rsa');
+              assert.equal(cert.publicKey.asymmetricKeyDetails.modulusLength,3072);
+              assert(cert.publicKey.export({type:'spki',format:'der'}).equals(key));
+              assert(crypto.verify('sha256',signed,{key:cert.publicKey,padding:crypto.constants.RSA_PKCS1_PADDING},signature),'APK signature '+name);
+              if(fingerprint)assert.equal(fingerprint,cert.fingerprint256,'different V2/V3 certificates');
+              fingerprint=cert.fingerprint256;
+            }
+            console.log('APK v2 and v3 verified, RSA 3072, '+subject+', SHA256 '+fingerprint);
+          }
+          if(require.main===module)verify(fs.readFileSync(process.argv[2]));
+          module.exports=verify;
+          ENDCHECK
+          python3 -B work/qa-p-ui/verify.py dist
+          echo "manifest=$(sha256sum dist/SHA256SUMS.txt | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+  replace:
+    needs: verify
+    if: github.repository == 'wqy2706113/zecmail' && github.actor == 'wqy2706113' && github.ref_name == 'preview-v0.1.2-history'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 67291f32786020774d35b0bc12f9815c4fb85d53
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: protected-bundle
+          run-id: '50504790472'
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Verify input hashes and replace only the previous history files
+        env:
+          VERIFIED_MANIFEST: ${{ needs.verify.outputs.manifest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          """One-time replacement of the existing, mutable history preview only."""
+          import json, hashlib, os, pathlib, urllib.request, urllib.parse, urllib.error, time
+
+          REPO='wqy2706113/zecmail'
+          TAG='zecmail-v0.1.2-history.1'
+          BRANCH='preview-v0.1.2-history'
+          TITLE='ZecMail v0.1.2 历史修复版'
+          RID=489146308
+          OLD='12ac02efbc714be6d7e80cbd53c01c257a67816b'
+          SOURCE='67291f32786020774d35b0bc12f9815c4fb85d53'
+          RUN=50504790472
+          BUILD='e0d5c255f644797f30f85c390ba02f326ecb5709'
+          ARCHIVE='4a76f053a865570d9cb5d765d7f78cf8d38b335fb4ff0b18171d58b13accabfc'
+          ORIGINAL={
+              "SHA256SUMS.txt": [
+                  906265824,
+                  "9e476e0a3b5735f01d4a608b33bfe5e86b760aa46b3e668763ebab65b9a9b108"
+              ],
+              "ZecMail-0.1.2-History1-Android-arm64-TEST.apk": [
+                  906265817,
+                  "2d19377101b00c2f985b603effa8fbce8dbe0a46c8158f1a467f91297eaeff5b"
+              ],
+              "ZecMail-0.1.2-History1-linux-amd64.deb": [
+                  906265869,
+                  "6ba49938c3e8d9c37b68261037dc17b08f1ff51c220bda90813f5af788b9db69"
+              ],
+              "ZecMail-0.1.2-History1-macos-arm64.app.zip": [
+                  906265893,
+                  "9c26d96f60bad679770057901f8f449dc4ed2b58dc264798d1b9cdf276687a01"
+              ],
+              "ZecMail-0.1.2-History1-macos-arm64.dmg": [
+                  906265904,
+                  "82c5edd3440791d27eda1ea749a1d10e24f80aa1890aed332d7cc3d949ab91fb"
+              ],
+              "ZecMail-0.1.2-History1-macos-intel.app.zip": [
+                  906265947,
+                  "48d6aa27ee4e6c9c39a1fec111b11cac3edc8d8150c8d5c721d4d2785027df3b"
+              ],
+              "ZecMail-0.1.2-History1-macos-intel.dmg": [
+                  906265974,
+                  "0929a1ce16a01c78b19123efd9b994a02a8cf46ba8f23ce67fbf69a0253911cf"
+              ],
+              "ZecMail-0.1.2-History1-src.zip": [
+                  906265982,
+                  "c350f45804ec631e23b96cf69a99a68cd8766acbd79112cd05390d93c0c06dbb"
+              ],
+              "ZecMail-0.1.2-History1-Viewer.html": [
+                  906265823,
+                  "ffc16a10ecac3bb5325623027634f6484e4d814cff3c32e575676ab74d742a3c"
+              ],
+              "ZecMail-0.1.2-History1-Web.html": [
+                  906265819,
+                  "94e1700ed7c7d0bcf1811eecfc12dd2832933b7b3888a674e23de29b2143f02e"
+              ],
+              "ZecMail-0.1.2-History1-Windows-x64.exe": [
+                  906265815,
+                  "59f35a2655dec04cb7e379e5f79b314fd28495b89266e79590a79e18e8bca9bf"
+              ]
+          }
+          PIN=os.environ['VERIFIED_MANIFEST']
+          REL='releases/'+str(RID)
+          DIST=pathlib.Path('dist')
+          MAN='SHA256SUMS.txt'
+          SRC='ZecMail-0.1.2-History1-src.zip'
+          order=sorted(ORIGINAL,key=lambda n:(n==MAN,n))
+          def check(condition,message):
+              if not condition: raise RuntimeError(message)
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          def api(path, method='GET', payload=None):
+              upload=isinstance(payload,bytes)
+              host='uploads.github.com' if upload else 'api.github.com'
+              url='https://'+host+'/repos/'+REPO+'/'+path
+              body=None if payload is None else payload if upload else json.dumps(payload).encode()
+              headers={'User-Agent':'zecmail-history-publisher','Accept':'application/vnd.github+json',
+                       'Authorization':'Bearer '+os.environ['GH_TOKEN'],
+                       'Content-Type':'application/octet-stream' if upload else 'application/json'}
+              for i in range(3):
+                  try:
+                      req=urllib.request.Request(url,data=body,headers=headers,method=method)
+                      with urllib.request.urlopen(req,timeout=150) as res:
+                          data=res.read()
+                          return json.loads(data) if data else None
+                  except (TimeoutError,urllib.error.URLError) as ex:
+                      if method=='POST' or i==2 or getattr(ex,'code',503)<500: raise
+                      time.sleep(2**i)
+          def release():
+              r=api(REL)
+              check(r['id']==RID and r['tag_name']==TAG and r['name']==TITLE and r['prerelease']
+                    and not r['draft'] and not r.get('immutable'),'Unexpected release')
+              return r
+          def assets():
+              return {a['name']:a for a in api(REL+'/assets?per_page=100')}
+          def verify(item, digest):
+              check(item['state']=='uploaded' and item['digest']=='sha256:'+digest,'Bad payload: '+item['name'])
+          def rename(i,name):
+              changed=api('releases/assets/'+str(i),'PATCH',{'name':name})
+              check(changed['id']==i and changed['name']==name,'Rename failed')
+          def ref():
+              return api('git/ref/tags/'+TAG)['object']['sha']
+          def main():
+              check(os.environ['GITHUB_REPOSITORY']==REPO and os.environ['GITHUB_REF_NAME']==BRANCH
+                    and os.environ['GITHUB_ACTOR']=='wqy2706113','Wrong source')
+              run=api('actions/runs/'+str(RUN))
+              check(run['head_sha']==BUILD and run['head_branch']==BRANCH and run['conclusion']=='success'
+                    and run['path']=='.github/workflows/publish-history.yml','Missing successful tests')
+              check(api('commits/'+SOURCE)['parents'][0]['sha']==BUILD,'Wrong build commit')
+              check(api('commits/'+os.environ['GITHUB_SHA'])['parents'][0]['sha']==SOURCE,'Unexpected branch movement')
+              check(ref()==OLD,'Tag changed')
+              before=release()
+              check({p.name for p in DIST.iterdir()}==set(ORIGINAL),'File list changed')
+              digests={n:sha((DIST/n).read_bytes()) for n in order}
+              check(digests[SRC]==ARCHIVE and digests[MAN]==PIN,'Wrong source or checksum list')
+              lines=(DIST/MAN).read_text().splitlines()
+              check(sorted(lines)==sorted(digests[n]+'  '+n for n in order if n!=MAN),'Bad checksums')
+              notes=pathlib.Path('v012-history/PREVIEW.md').read_text().strip()
+              check('History 2' in notes and TAG in notes,'Missing release notes')
+              a=assets()
+              check(set(a)==set(ORIGINAL),'Unexpected release assets')
+              for n in order:
+                  ident,checksum=ORIGINAL[n]
+                  check(a[n]['id']==ident,'Original ID changed: '+n)
+                  verify(a[n],checksum)
+              print('Verified release, original assets, tested source and complete download bundle.',flush=True)
+              fresh={}
+              pending='incoming-'+str(RUN)+'-'
+              previous='previous-'+str(RUN)+'-'
+              try:
+                  for n in order:
+                      path=REL+'/assets?'+urllib.parse.urlencode({'name':pending+n})
+                      item=api(path,'POST',(DIST/n).read_bytes())
+                      fresh[n]=item['id']
+                      check(item['name']==pending+n and item['size']==(DIST/n).stat().st_size,'Upload mismatch')
+                      verify(item,digests[n])
+                  check(ref()==OLD and release()['body']==before['body'],'Release changed during staging')
+                  print('Staged and verified all new files. Preserving originals until validation.',flush=True)
+                  for n in order:
+                      rename(ORIGINAL[n][0],previous+n)
+                      rename(fresh[n],n)
+                  current=assets()
+                  for n in order:
+                      check(current[n]['id']==fresh[n] and current[previous+n]['id']==ORIGINAL[n][0],'ID changed')
+                      verify(current[n],digests[n])
+                  check(ref()==OLD,'Tag changed during swap')
+                  api(REL,'PATCH',{'body':notes,'target_commitish':SOURCE,'prerelease':True,'make_latest':'false'})
+                  check(release()['body'].strip().replace('\r\n','\n')==notes,'Notes not saved')
+                  # Final commit point. A fast forward only, never delete or force a tag.
+                  api('git/refs/tags/'+TAG,'PATCH',{'sha':SOURCE,'force':False})
+                  check(ref()==SOURCE,'Source tag mismatch')
+              except BaseException:
+                  if ref()==OLD:
+                      print('Rolling back this run only.',flush=True)
+                      current=assets()
+                      for n in reversed(order):
+                          if current.get(n,{}).get('id')==fresh.get(n,-1):
+                              rename(fresh[n],pending+n)
+                          if current.get(previous+n,{}).get('id')==ORIGINAL[n][0]:
+                              rename(ORIGINAL[n][0],n)
+                      if release()['body'].strip().replace('\r\n','\n')==notes:
+                          api(REL,'PATCH',{'body':before['body'],'target_commitish':before['target_commitish'],'make_latest':'false'})
+                      current=assets()
+                      check(all(current[n]['id']==ORIGINAL[n][0] for n in order),'Rollback incomplete')
+                      for n,i in fresh.items():
+                          if current.get(pending+n,{}).get('id')==i:
+                              api('releases/assets/'+str(i),'DELETE')
+                  raise
+              # Remove only superseded assets with exactly the old IDs and hashes.
+              current=assets()
+              check(ref()==SOURCE and release()['tag_name']==TAG,'Unexpected release state')
+              for n in order:
+                  check(current[n]['id']==fresh[n] and current[previous+n]['id']==ORIGINAL[n][0],'Unexpected IDs')
+                  verify(current[n],digests[n])
+                  verify(current[previous+n],ORIGINAL[n][1])
+              for n in order:
+                  api('releases/assets/'+str(ORIGINAL[n][0]),'DELETE')
+              final=assets()
+              check(set(final)==set(order),'Unexpected final set')
+              for n in order: verify(final[n],digests[n])
+              print('Updated',TITLE,'in place. All 11 assets verified.',PIN)
+          if __name__=='__main__': main()
+          PY

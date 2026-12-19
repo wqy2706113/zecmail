@@ -1,0 +1,54 @@
+/* The compact entry only reports the built-in daemon, never external peer availability. */
+.ipfs-trigger { gap: 6px; color: #c5c7cd; background: #ffffff04; font: 500 12px var(--mono); letter-spacing: .04em; padding: 7px 10px; }
+.ipfs-trigger svg { width: 17px; height: 17px; }
+.ipfs-trigger:hover { border-color: #67432b; }
+.ipfs-dot { width: 6px; height: 6px; border-radius: 50%; background: #767984; flex: none; }
+.ipfs-trigger.is-running { border-color: #305244; background: #10262080; }
+.ipfs-trigger.is-running .ipfs-dot { background: #62d59a; box-shadow: 0 0 7px #62d59a75; }
+.ipfs-trigger.is-stopped .ipfs-dot { background: var(--orange); }
+.ipfs-manual .ipfs-trigger { font-family: inherit; font-size: 14px; letter-spacing: normal; padding: 11px; }
+.ipfs-manual .ipfs-trigger svg { color: var(--orange); }
+.ipfs-manual input:disabled { opacity: .56; }
+.ipfs-node, .ipfs-external { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.ipfs-node { padding: 17px; background: linear-gradient(116deg,#302016,#1f1d1c 85%); border: 1px solid #644028; border-radius: 13px; }
+.ipfs-node .row { justify-content: start; }
+.ipfs-node svg { color: #ff9b62; }
+.ipfs-value { margin-left: auto; color: #c4c6cc; font-size: 12px; }
+.ipfs-node .ipfs-value { background: #0003; padding: 4px 9px; border-radius: 6px; }
+.is-running .ipfs-value, .is-running .ipfs-node svg { color: #7ce1b2; }
+.is-running .ipfs-node { background: linear-gradient(116deg,#19322a,#17231e 85%); border-color: #305544; }
+.ipfs-description { color: #d1d1d5; font-size: 14px; }
+.ipfs-toggle[aria-busy=true] { cursor: wait; }
+.ipfs-notice { display: flex; gap: 9px; }
+.ipfs-notice svg { width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
+.ipfs-external { border-top: 1px solid var(--line); padding-top: 16px; gap: 6px; }
+.ipfs-external strong { font-size: 14px; }
+.ipfs-external code { color: var(--muted); }
+.ipfs-external .link { justify-self: start; padding-left: 0; }
+.ipfs-keep { flex-wrap: wrap; gap: 8px; }
+.ipfs-keep .keep-image { margin-left: auto; }
+.ipfs-receipt { color: #80dcb1; display: flex; gap: 7px; align-items: center; font-size: 14px; }
+.ipfs-receipt:empty { display: none; }
+.lightbox img { margin: auto; max-height: 55dvh; object-fit: contain; }
+.lightbox:has(.ipfs-keep) { min-width: min(420px,95vw); }
+.editor { container-type: inline-size; position: relative; }
+.controls .row { gap: 6px; }
+.controls progress { width: 46px; }
+@container (max-width: 458px) {
+  .controls .row { gap: 4px; }
+  .controls small { position: absolute; right: 0; bottom: 0; line-height: 18px; }
+  .editor > small { padding-inline-end: 78px; }
+  .controls .ipfs-trigger { padding-inline: 7px; }
+  .controls .primary { margin-left: auto; }
+}
+@container (max-width: 350px) {
+  .controls .ipfs-trigger svg { display: none; }
+  .controls .soft { padding-inline: 5px; }
+  .controls progress { width: 22px; }
+}
+@container (max-width: 282px) {
+  .controls .soft { width: 36px; font-size: 0; gap: 0; }
+}
+@media (max-width: 720px) {
+  .ipfs-trigger, .ipfs-toggle, .keep-image { min-height: 42px; }
+}

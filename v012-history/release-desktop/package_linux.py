@@ -1,0 +1,85 @@
+"""Ubuntu/Debian amd64 packaging. Called by package.py."""
+import filecmp
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+
+def output(*args, cwd=None):
+    return subprocess.check_output(args, text=True, cwd=cwd).strip()
+
+
+def build_deb(gui, config, binary, stage, prefix):
+    os.environ["LC_ALL"] = "C"
+    if output("dpkg", "--print-architecture") != "amd64":
+        raise SystemExit("An amd64 Debian build host is required")
+    header = output("readelf", "-h", binary)
+    if "ELF64" not in header or "X86-64" not in header:
+        raise SystemExit("Invalid amd64 ELF binary")
+    version = config["version"].replace("-", "~", 1) + "-3"
+    maintainer = os.environ.get("DEB_MAINTAINER", "ZecMail local build <builder@localhost.invalid>")
+    if not maintainer or not maintainer.isprintable():
+        raise SystemExit("Invalid DEB_MAINTAINER")
+    debian = stage / "debian"
+    package = debian / "zecmail"
+    control = package / "DEBIAN"
+    control.mkdir(parents=True)
+    share = package / "usr/share"
+    exe = package / "usr/bin/zecmail"
+    exe.parent.mkdir(parents=True)
+    shutil.copyfile(binary, exe)
+    exe.chmod(0o755)
+    for size in (32, 64, 128, 256):
+        icon = f"{size}x{size}"
+        out = share / "icons/hicolor" / icon / "apps/zecmail.png"
+        out.parent.mkdir(parents=True)
+        shutil.copyfile(gui / "icons" / f"{icon}.png", out)
+    desktop = share / "applications/zecmail.desktop"
+    desktop.parent.mkdir()
+    desktop.write_text(
+        "[Desktop Entry]\nType=Application\nName=ZecMail\n"
+        "Comment=Private blockchain messaging and community\n"
+        "Exec=/usr/bin/zecmail\nIcon=zecmail\nTerminal=false\n"
+        "Categories=Network;Email;\n", encoding="utf-8")
+    subprocess.run(["desktop-file-validate", desktop], check=True)
+    doc = share / "doc/zecmail"
+    doc.mkdir(parents=True)
+    (doc / "copyright").write_text(
+        "\n\n".join((gui.parent / name).read_text(encoding="utf-8")
+                    for name in ("LICENSE-MIT", "LICENSE-APACHE")), encoding="utf-8")
+    # Resolve versioned dependencies on the actual linked ELF, including the
+    # correct GTK/WebKit package names on t64 and pre-t64 distributions.
+    source = (
+        "Source: zecmail\nSection: net\nPriority: optional\n"
+        f"Maintainer: {maintainer}\n\nPackage: zecmail\nArchitecture: amd64\n"
+        "Description: ZecMail desktop wallet and community\n")
+    (debian / "control").write_text(source, encoding="utf-8")
+    result = output("dpkg-shlibdeps", "-O", "-e" + str(exe), cwd=stage)
+    deps = next((row.partition("=")[2] for row in result.splitlines()
+                 if row.startswith("shlibs:Depends=")), "")
+    if not deps or "libwebkit2gtk-4.1" not in deps:
+        raise SystemExit(f"Missing WebKitGTK 4.1 runtime dependency in {deps!r}")
+    size = output("du", "-sk", package).split()[0]
+    (control / "control").write_text(
+        f"Package: zecmail\nVersion: {version}\nArchitecture: amd64\n"
+        f"Section: net\nPriority: optional\nMaintainer: {maintainer}\n"
+        f"Installed-Size: {size}\nDepends: {deps}, ca-certificates\n"
+        "Description: ZecMail desktop wallet and community\n"
+        " Private mail, community reading and Z identities.\n", encoding="utf-8")
+    for directory, _, names in os.walk(package):
+        Path(directory).chmod(0o755)
+        for name in names:
+            path = Path(directory) / name
+            path.chmod(0o755 if path == exe else 0o644)
+    artifact = stage / f"{prefix}.deb"
+    subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", package, artifact], check=True)
+    for key, expected in (("Package", "zecmail"), ("Version", version), ("Architecture", "amd64")):
+        if output("dpkg-deb", "--field", artifact, key) != expected:
+            raise SystemExit(f"Invalid Debian field {key}")
+    extract = stage / "deb-check"
+    subprocess.run(["dpkg-deb", "--extract", artifact, extract], check=True)
+    installed = extract / "usr/bin/zecmail"
+    if not os.access(installed, os.X_OK) or not filecmp.cmp(installed, binary, shallow=False):
+        raise SystemExit("Executable failed package verification")
+    return artifact

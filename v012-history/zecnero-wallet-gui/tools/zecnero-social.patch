@@ -1,0 +1,351 @@
+diff --git a/src/rpc.rs b/src/rpc.rs
+index 58979cf..454e88d 100644
+--- a/src/rpc.rs
++++ b/src/rpc.rs
+@@ -231,6 +231,7 @@ pub struct Rpc {
+     batch_ok: AtomicBool,
+     next_id: AtomicU64,
+     retries: bool,
++    response_limit: Option<u64>,
+ }
+
+ /// One call's outcome inside a batch.
+@@ -248,7 +249,12 @@ impl Rpc {
+         // An unreachable own node is not transient: fail at once. A remote node may be
+         // briefly unreachable or rate-limiting; retry with backoff.
+         let retries = cfg.mode != NodeMode::OwnNode;
+-        Ok(Rpc { agent: b.build(), cfg, auth: Mutex::new(None), batch_ok: AtomicBool::new(true), next_id: AtomicU64::new(1), retries })
++        Ok(Rpc { agent: b.build(), cfg, auth: Mutex::new(None), batch_ok: AtomicBool::new(true), next_id: AtomicU64::new(1), retries, response_limit: None })
++    }
++
++    /// Opt-in bound on the decoded JSON body for clients fetching public history.
++    pub fn set_response_limit(&mut self, bytes: u64) {
++        self.response_limit = Some(bytes);
+     }
+
+     pub fn config(&self) -> &RpcConfig {
+@@ -293,6 +299,17 @@ impl Rpc {
+             }
+             let err = match req.send_json(body) {
+                 Ok(r) => {
++                    if let Some(limit) = self.response_limit {
++                        use std::io::Read;
++                        let mut buf = Vec::new();
++                        r.into_reader().take(limit.saturating_add(1)).read_to_end(&mut buf)
++                            .map_err(|_| WalletError::NodeUnreachable("incomplete RPC response".into()))?;
++                        if buf.len() as u64 > limit {
++                            return Err(WalletError::NodeUnreachable("oversized RPC response".into()));
++                        }
++                        return serde_json::from_slice(&buf)
++                            .map_err(|_| WalletError::NodeUnreachable("invalid RPC response".into()));
++                    }
+                     return r.into_json::<Value>().map_err(|e| WalletError::NodeUnreachable(format!("bad JSON from the node: {e}")));
+                 }
+                 Err(e) => e,
+diff --git a/src/wallet.rs b/src/wallet.rs
+index 9e5017e..8cdd2c5 100644
+--- a/src/wallet.rs
++++ b/src/wallet.rs
+@@ -255,7 +255,7 @@ pub struct SendPreview {
+ pub struct Payment {
+     pub to: String,
+     pub amount: Zatoshis,
+-    /// Memo text, for a Sapling recipient only.
++    /// Memo text, for a shielded recipient only.
+     #[serde(default)]
+     pub memo: Option<String>,
+ }
+@@ -2202,6 +2202,58 @@ impl Wallet {
+         Ok(preview)
+     }
+
++    /// Undo a local fee reservation only if broadcasting was never authorized.
++    pub fn discard_unpublished_social(&mut self, signed: &SignedTransaction) -> Result<()> {
++        let p = &signed.preview;
++        if p.amount != 0 || p.recipients.is_empty() || !p.recipients.iter().all(|r|
++            r.amount == 0 && r.memo.as_deref().is_some_and(|m| m.starts_with("ZSOCIAL1:"))
++        ) {
++            return Err(WalletError::PreviewStale("not a social preview".into()));
++        }
++        let i = self.data.pending.iter().position(|pending| pending.txid == signed.txid
++            && pending.amount == 0 && pending.to == p.to && pending.fee == p.fee && pending.raw_hex.is_empty())
++            .ok_or_else(|| WalletError::PreviewStale("not an unpublished social transaction".into()))?;
++        self.data.pending.remove(i);
++        self.save()
++    }
++
++    /// Preview a public ZSOCIAL1 message. The only value leaving the wallet is the
++    /// ZIP-317 fee. Use the ordinary sign_send path after explicit confirmation.
++    pub fn preview_social_memos(&mut self, payments: &[Payment]) -> Result<SendPreview> {
++        use crate::shield::{PlannedPayment, Recipient};
++        const PREFIX: &str = "ZSOCIAL1:";
++        self.require_spend("publishing requires a spending wallet")?;
++        if !(1..=40).contains(&payments.len()) {
++            return Err(WalletError::InvalidAmount("expected 1 to 40 social frames".into()));
++        }
++        let mut planned = Vec::with_capacity(payments.len());
++        for p in payments {
++            let memo = p.memo.as_deref().unwrap_or_default();
++            if p.amount != 0 || !memo.starts_with(PREFIX) || memo.len() == PREFIX.len()
++                || memo.len() > 512 || memo.contains('\0')
++            {
++                return Err(WalletError::InvalidAmount("invalid zero-value ZSOCIAL1 frame".into()));
++            }
++            let recipient = self.parse_recipient(&p.to, Some(memo))?;
++            if !matches!(recipient, Recipient::Orchard { .. }) {
++                return Err(WalletError::InvalidAddress("social frames require Orchard".into()));
++            }
++            planned.push(PlannedPayment { recipient, amount: 0 });
++        }
++        self.sync_if_auto()?;
++        self.check_send_gate()?;
++        if !self.orchard_active() {
++            return Err(self.refuse_orchard_before_nu1("social frames"));
++        }
++        // Never link a transparent input to a public message. A frame is a
++        // zero-valued Orchard output, not a payment below the dust threshold.
++        let plan = self.fund_shielded_payments(&[], &[], &self.orchard_notes_now(), planned)?;
++        let mut preview = self.make_shielded_preview(&payments[0].to, plan, "shielded", false)?;
++        preview.recipients = payments.to_vec();
++        self.previews.get_mut(&preview.id).expect("new preview").preview = preview.clone();
++        Ok(preview)
++    }
++
+     /// Shield mature coinbase (and any other spendable transparent coins) into the
+     /// wallet's own Orchard address (Sapling before NU1). This is how mined coins become
+     /// spendable under the Mainnet rule. v2.1; Orchard by default since API v4.3. Immature
+@@ -2524,12 +2576,24 @@ impl Wallet {
+         onotes: &[crate::orchard_pool::OrchardNoteRec],
+         payments: Vec<crate::shield::PlannedPayment>,
+     ) -> Result<crate::shield::ShieldedPlan> {
+-        use crate::shield::{Pool, Recipient};
+         for p in &payments {
+             if p.amount < tx::DUST {
+                 return Err(WalletError::AmountBelowDust { amount: p.amount, dust: tx::DUST });
+             }
+         }
++        self.fund_shielded_payments(coins, notes, onotes, payments)
++    }
++
++    /// Called after checking either ordinary payment dust limits or the dedicated
++    /// all-zero social frame constraints. Fee selection and change are identical.
++    fn fund_shielded_payments(
++        &self,
++        coins: &[Coin],
++        notes: &[crate::sapling::NoteRec],
++        onotes: &[crate::orchard_pool::OrchardNoteRec],
++        payments: Vec<crate::shield::PlannedPayment>,
++    ) -> Result<crate::shield::ShieldedPlan> {
++        use crate::shield::{Pool, Recipient};
+         // Above the supply no transaction can carry it, and adding the fee could overflow.
+         let amount = payments
+             .iter()
+@@ -3778,6 +3842,132 @@ pub(crate) mod tests {
+         crate::shield::zip317_fee(Network::Regtest, 121, &p.shape()).unwrap()
+     }
+
++    /// Synthetic Regtest commitment and witness. This root has never been mined.
++    fn social_test_wallet(dir: &std::path::Path) -> Wallet {
++        use crate::orchard_pool::{self, OrchardNoteRec, OrchardTree, OrchardWitness};
++        use orchard::note::{NoteVersion, RandomSeed, Rho};
++        use orchard::tree::MerkleHashOrchard;
++        use orchard::value::NoteValue;
++
++        let mut w = wallet_before_nu2(dir);
++        with_coins(&mut w, 200, &[]);
++        let keys = w.orchard_keys.as_ref().unwrap();
++        let rho = Rho::from_bytes(&[1; 32]).unwrap();
++        let rseed = (0u8..=255).find_map(|b| RandomSeed::from_bytes([b; 32], &rho).into_option()).unwrap();
++        let note = orchard::Note::from_parts(
++            keys.address(0).unwrap(), NoteValue::from_raw(5_000_000), rho, rseed, NoteVersion::V2,
++        ).unwrap();
++        let mut tree = OrchardTree::empty();
++        tree.append(MerkleHashOrchard::from_cmx(&note.commitment().into())).unwrap();
++        let mut rec = OrchardNoteRec::new(
++            "ab".repeat(32), 0, 100, &note, false, note.nullifier(&keys.fvk).to_bytes(), &[0; 512],
++        );
++        rec.witness = orchard_pool::witness_hex(&OrchardWitness::from_tree(tree.clone()).unwrap());
++        let tip = w.data.sapling.as_mut().unwrap().tip.as_mut().unwrap();
++        tip.tree = "000000".into();
++        tip.orchard_tree = orchard_pool::tree_hex(&tree);
++        tip.orchard_notes.push(rec);
++        w
++    }
++
++    #[test]
++    fn social_frames_require_zero_value_orchard_and_leave_dust_rules_intact() {
++        let _g = crate::params::REGTEST_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
++        let dir = tempfile::tempdir().unwrap();
++        let mut w = social_test_wallet(dir.path());
++        let valid = Payment {
++            to: w.unified_address().unwrap().address,
++            amount: 0,
++            memo: Some(format!("ZSOCIAL1:{}", "x".repeat(503))),
++        };
++        assert!(w.preview_social_memos(&[]).is_err());
++        assert!(w.preview_social_memos(&vec![valid.clone(); 41]).is_err());
++        for invalid in [
++            Payment { amount: tx::DUST, ..valid.clone() },
++            Payment { to: w.addresses()[0].address.clone(), ..valid.clone() },
++            Payment { memo: None, ..valid.clone() },
++            Payment { memo: Some("ZSOCIAL1:".into()), ..valid.clone() },
++            Payment { memo: Some("ZMAIL1:private".into()), ..valid.clone() },
++            Payment { memo: Some("ZSOCIAL1:a\0".into()), ..valid.clone() },
++            Payment { memo: Some(format!("ZSOCIAL1:{}", "字".repeat(168))), ..valid.clone() },
++        ] {
++            assert!(w.preview_social_memos(&[valid.clone(), invalid]).is_err());
++        }
++        assert!(matches!(
++            w.preview_send_many_shielded(std::slice::from_ref(&valid)),
++            Err(WalletError::AmountBelowDust { .. })
++        ));
++        let mut p = w.preview_social_memos(&vec![valid.clone(); 40]).unwrap();
++        assert_eq!(p.recipients.len(), 40);
++        assert_eq!((p.inputs, p.orchard_notes, p.amount), (0, 1, 0));
++        assert_eq!(p.total_in, p.change + p.fee);
++        p.recipients[39].memo = Some("ZSOCIAL1:tampered".into());
++        assert!(matches!(w.sign_send(&p), Err(WalletError::PreviewStale(_))));
++        with_coins(&mut w, 200, &[100_000_000]);
++        assert!(matches!(
++            w.preview_social_memos(&[valid]),
++            Err(WalletError::InsufficientFunds { spendable: 0, .. })
++        ));
++        crate::params::set_regtest_nu1_height(None);
++        crate::params::set_regtest_nu2_height(None);
++    }
++
++    #[test]
++    fn social_sign_and_recover_zero_value_frames_offline() {
++        use crate::orchard_pool::{encode_orchard_only, OrchardKeys};
++        use zcash_primitives::transaction::Transaction;
++        use zcash_protocol::consensus::BranchId;
++
++        let _g = crate::params::REGTEST_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
++        let dir = tempfile::tempdir().unwrap();
++        let mut w = social_test_wallet(dir.path());
++        let receiver = OrchardKeys::from_seed(Network::Regtest, &[9; 64]).unwrap();
++        let address = receiver.address(0).unwrap();
++        let to = encode_orchard_only(Network::Regtest, &address);
++        let frames = ["ZSOCIAL1:1/2:社区", "ZSOCIAL1:2/2:end"];
++        let payments = frames.map(|memo| Payment { to: to.clone(), amount: 0, memo: Some(memo.into()) });
++        let p = w.preview_social_memos(&payments).unwrap();
++        assert_eq!(p.total_in - p.change, p.fee);
++        let signed = w.sign_send(&p).unwrap();
++        let raw = hex::decode(&signed.raw_hex).unwrap();
++        let tx = Transaction::read(&raw[..], BranchId::Nu6).unwrap();
++        assert!(tx.transparent_bundle().is_none() && tx.sapling_bundle().is_none());
++        let ivk = receiver.fvk.to_ivk(orchard::keys::Scope::External);
++        let mut recovered = vec![];
++        for (_, _, note, addr, bytes) in tx.orchard_bundle().unwrap().decrypt_outputs_with_keys(&[ivk]) {
++            assert_eq!(addr, address);
++            assert_eq!(note.value().inner(), 0);
++            recovered.push(crate::sapling::memo_text(&hex::encode(bytes)).unwrap());
++        }
++        recovered.sort();
++        assert_eq!(recovered, frames);
++        w.discard_unpublished_social(&signed).unwrap();
++        assert!(w.discard_unpublished_social(&signed).is_err());
++        assert!(w.preview_social_memos(&payments).is_ok());
++        crate::params::set_regtest_nu1_height(None);
++        crate::params::set_regtest_nu2_height(None);
++    }
++
++    /// Opt-in interoperability test. Only a newly created, offline Regtest wallet
++    /// and a synthetic note can be used here. No broadcast or live input lookup.
++    #[test]
++    #[ignore = "requires a JSON payment array and an unused transaction output path"]
++    fn social_fixture_offline() {
++        use std::io::Write;
++        let input = std::env::var_os("ZSOCIAL_TEST_PAYMENTS").unwrap();
++        let output = std::env::var_os("ZSOCIAL_TEST_TX").unwrap();
++        let payments: Vec<Payment> = serde_json::from_slice(&std::fs::read(input).unwrap()).unwrap();
++        let _g = crate::params::REGTEST_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
++        let dir = tempfile::tempdir().unwrap();
++        let mut w = social_test_wallet(dir.path());
++        let p = w.preview_social_memos(&payments).unwrap();
++        let signed = w.sign_send(&p).unwrap();
++        std::fs::OpenOptions::new().write(true).create_new(true).open(output).unwrap()
++            .write_all(signed.raw_hex.as_bytes()).unwrap();
++        crate::params::set_regtest_nu1_height(None);
++        crate::params::set_regtest_nu2_height(None);
++    }
++
+     /// A remainder below the dust limit is never added to the fee: a shielded send keeps it as
+     /// a change note, however small (notes have no dust rule), to Orchard with NU2 ahead, and
+     /// the fee is exactly ZIP-317. Fails if the remainder is paid as fee.
+diff --git a/src/shield.rs b/src/shield.rs
+index 6afb5d9..b9b7a91 100644
+--- a/src/shield.rs
++++ b/src/shield.rs
+@@ -572,14 +572,15 @@ fn verify(
+         }
+     }
+
+-    // Expected shielded outputs, (receiver bytes, value), per pool.
+-    type Outs = Vec<([u8; 43], u64)>;
+-    let (mut want_z, mut want_o): (Outs, Outs) = (vec![], vec![]);
++    // Include the complete Orchard memo: zero-value public frames to the same
++    // receiver must survive proving, including multiplicity and padding bytes.
++    let mut want_z = vec![];
++    let mut want_o = vec![];
+     let own_z = keys.change_address().to_bytes();
+     let own_o = okeys.change_address().to_raw_address_bytes();
+     let mut push_own = |v: u64| match plan.own_pool {
+         Pool::Sapling => want_z.push((own_z, v)),
+-        Pool::Orchard => want_o.push((own_o, v)),
++        Pool::Orchard => want_o.push((own_o, v, *MemoBytes::empty().as_array())),
+     };
+     if plan.recipient.is_none() {
+         push_own(plan.amount);
+@@ -595,9 +596,11 @@ fn verify(
+                     .to_bytes(),
+                 p.amount,
+             )),
+-            Recipient::Orchard { address, .. } => {
+-                want_o.push((orchard_receiver(network, address)?.to_raw_address_bytes(), p.amount))
+-            }
++            Recipient::Orchard { address, memo_hex } => want_o.push((
++                orchard_receiver(network, address)?.to_raw_address_bytes(),
++                p.amount,
++                *memo_of(memo_hex)?.as_array(),
++            )),
+             Recipient::Transparent(_) => {}
+         }
+     }
+@@ -634,10 +637,10 @@ fn verify(
+                 return Err(WalletError::Internal("unexpected Orchard bundle".into()));
+             }
+             let ovks = [okeys.ovk(orchard::keys::Scope::External), okeys.ovk(orchard::keys::Scope::Internal)];
+-            for (a, v, _) in crate::orchard_pool::recover_outputs(b, &ovks).into_iter().flatten() {
+-                if v > 0 {
+-                    got_o.push((a.to_raw_address_bytes(), v));
+-                }
++            // Dummy actions carry no wallet OVK. A recoverable zero-value note
++            // is a real output and must match a planned recipient and memo.
++            for (a, v, memo) in crate::orchard_pool::recover_outputs(b, &ovks).into_iter().flatten() {
++                got_o.push((a.to_raw_address_bytes(), v, memo));
+             }
+             let nfs: Vec<String> = b.actions().iter().map(|a| hex::encode(a.nullifier().to_bytes())).collect();
+             if !plan.orchard_notes.iter().all(|k| nfs.contains(&k.nullifier)) {
+@@ -652,12 +655,15 @@ fn verify(
+         }
+         None => {}
+     }
+-    for (mut w, mut g, pool) in [(want_z, got_z, "Sapling"), (want_o, got_o, "Orchard")] {
+-        w.sort();
+-        g.sort();
+-        if w != g {
+-            return Err(WalletError::Internal(format!("{pool} outputs differ from the plan")));
+-        }
++    want_z.sort_unstable();
++    got_z.sort_unstable();
++    if want_z != got_z {
++        return Err(WalletError::Internal("Sapling outputs differ from the plan".into()));
++    }
++    want_o.sort_unstable();
++    got_o.sort_unstable();
++    if want_o != got_o {
++        return Err(WalletError::Internal("Orchard outputs differ from the plan".into()));
+     }
+     // Value balance: fee = transparent in - transparent out + Sapling and Orchard value balances.
+     let sapling_vb: i64 = tx.sapling_bundle().map(|b| i64::from(*b.value_balance())).unwrap_or(0);

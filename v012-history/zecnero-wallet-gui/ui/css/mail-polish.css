@@ -1,0 +1,245 @@
+
+/* ZecMail Genesis — Visual Polish */
+
+:root {
+    --brand-orange: #ff681e;
+    --brand-muted: #969696;
+    --brand-line: #303030;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont,
+        "PingFang SC", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.privacy-overview {
+    margin: 18px 0 24px;
+    padding: 26px 28px;
+    background:
+        radial-gradient(
+            ellipse at top right,
+            #38251b 0%,
+            transparent 60%
+        ),
+        #1c1c1c;
+    border: 1px solid #39322e;
+    border-radius: 14px;
+}
+
+.privacy-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 22px;
+}
+
+.privacy-heading .eyebrow {
+    color: #ff9462;
+    font-size: 10px;
+    letter-spacing: 2px;
+    font-weight: 600;
+}
+
+.privacy-heading h2 {
+    font-size: clamp(20px, 2.5vw, 32px);
+    font-weight: 650;
+    line-height: 1.35;
+    letter-spacing: -.8px;
+    color: #f5f5f5;
+    margin: 10px 0;
+}
+
+.privacy-heading h2 span {
+    color: #ff681e;
+}
+
+.privacy-heading p {
+    color: #aaa;
+    font-size: 13px;
+    margin: 0;
+}
+
+.privacy-heading img {
+    width: 68px;
+    height: 68px;
+    flex-shrink: 0;
+}
+
+.privacy-features {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    padding: 18px 0;
+    margin-top: 20px;
+    border-top: 1px solid #353535;
+    border-bottom: 1px solid #353535;
+}
+
+.privacy-features > div {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.privacy-features strong {
+    color: #ff9462;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.privacy-features span {
+    color: #aaa;
+    font-size: 12px;
+}
+
+.privacy-details {
+    margin-top: 16px;
+}
+
+.privacy-details summary {
+    cursor: pointer;
+    color: #c5c5c5;
+    font-size: 13px;
+}
+
+.privacy-diagram {
+    display: block;
+    width: 100%;
+    margin: 20px 0;
+    border-radius: 12px;
+}
+
+.privacy-description {
+    color: #b5b5b5;
+    font-size: 13px;
+    line-height: 1.9;
+}
+
+.privacy-comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin: 18px 0;
+}
+
+.privacy-comparison > div {
+    padding: 18px;
+    border-radius: 10px;
+    background: #191919;
+    border: 1px solid #333;
+}
+
+.privacy-comparison h3 {
+    color: #ddd;
+    font-size: 14px;
+    margin: 0 0 14px;
+}
+
+.privacy-comparison > div:first-child h3 {
+    color: #8fc4a4;
+}
+
+.privacy-comparison p {
+    color: #aaa;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.privacy-disclaimer {
+    color: #999;
+    font-size: 12px;
+    line-height: 1.8;
+}
+
+.nav-icon {
+    width: 19px;
+    height: 19px;
+    flex-shrink: 0;
+}
+
+.mail-navigation button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+}
+
+.mail-navigation button,
+.sidebar button,
+.sidebar a {
+    transition: background-color 140ms ease,
+                color 140ms ease;
+}
+
+.mail-layout {
+    border-radius: 13px;
+    border-color: #333;
+}
+
+.mail-list-item {
+    padding: 20px 16px;
+}
+
+.mail-reader .message {
+    padding: 30px;
+}
+
+.mail-reader .body {
+    line-height: 1.95;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.mail-signature {
+    font-size: 12px;
+    line-height: 1.7;
+    color: #8fc4a4;
+}
+
+.compose-panel {
+    border-radius: 13px;
+    border-color: #343434;
+}
+
+.compose-panel input:focus,
+.compose-panel textarea:focus {
+    outline: 1px solid #ff681e;
+    outline-offset: 1px;
+}
+
+.sent-message {
+    background: #202020;
+    border: 1px solid #353535;
+    border-radius: 12px;
+}
+
+.sent-confirmed,
+.sent-pending {
+    width: fit-content;
+    max-width: 100%;
+    padding: 7px 10px;
+    border-radius: 6px;
+}
+
+.sent-confirmed {
+    background: #26352c;
+    color: #9bc8a9;
+}
+
+.sent-pending {
+    background: #34261e;
+    color: #ffab79;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mail-navigation button,
+    .sidebar button,
+    .sidebar a {
+        transition: none;
+    }
+}
