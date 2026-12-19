@@ -2,11 +2,11 @@
 
 Keep `release-desktop/`, `zecnero-wallet-gui/`, `zecnero-wallet/` and `zecnerod/` alongside one another. Run commands from their common parent. Use the V2 wallet and GUI from the same checkout, including `src/wallet/atomic.rs`, the GUI Cargo lockfile, and the node's vendored `zcash_protocol`. No running node, wallet, Tauri CLI, JavaScript toolchain or Kubo executable is needed to package the app.
 
-The workflow in `desktop.yml` can be placed under `.github/workflows/` in that combined repository. It builds three independent targets when manually dispatched. It only attaches the packages to Actions when `upload_packages` is selected. It always attaches checksums and build records. It does not publish a release.
+The [manual rebuild workflow](../docs/rebuild-012.yml) is for a checkout with this source tree under `v012/`. It uploads build artifacts and does not create a release.
 
 ## Prepare the checkout
 
-The original desktop entry point probes Microsoft WebView2 on every desktop platform and exits with Windows installation advice if the probe fails. The included patch restricts that probe to Windows. Apply it once for a local build. The workflow performs this step in its disposable checkout.
+The original desktop entry point probes Microsoft WebView2 on every desktop platform and exits with Windows installation advice if the probe fails. The included patch restricts that probe to Windows. The v0.1.2 source archive already includes the fix. For an older checkout use the following steps.
 
 ```sh
 if ! git apply --reverse --check release-desktop/windows-webview2.patch 2>/dev/null

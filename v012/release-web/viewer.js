@@ -34,7 +34,7 @@
   }
   const pressed=(button,on)=>{button.setAttribute('aria-pressed',String(on));return button;};
   const params=new URLSearchParams(location.search);
-  let english=params.get('lang')==='en', tab='community', board='all', query='', sort='new',scope='all',limit=18;
+  let english=params.get('lang')==='en'||location.hash.endsWith('?lang=en'), tab='community', board='all', query='', sort='new',scope='all',limit=18;
   const tr=(zh,en)=>english?en:zh;
   const label=k=>({
     community:tr('社区','Community'),market:tr('身份市场','Z Market'),studio:tr('像素画室','Pixel studio'),
@@ -94,7 +94,7 @@
   });
   const pages=['community','market','studio'];
   const embedded=()=>params.get('embed')==='1'||location.hash.startsWith('#embed/');
-  const route=()=>location.hash.replace(/^#(?:embed\/)?/,'');
+  const route=()=>location.hash.split('?')[0].replace(/^#(?:embed\/)?/,'');
   function navigate(name) {
     if(!pages.includes(name))return;
     const hash='#'+(embedded()?'embed/':'')+name;
@@ -102,9 +102,11 @@
     else render();
   }
   function showRoute() {
+    if(embedded())english=params.get('lang')==='en'||location.hash.endsWith('?lang=en');
     const name=route();
     tab=pages.includes(name)?name:model.posts.size?'community':assets.length?'market':'studio';
     render();
+    window.dispatchEvent(new Event('zecmail-language-change'));
   }
   function language() {
     english=!english;render();

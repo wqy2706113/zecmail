@@ -10,7 +10,7 @@
 python3 release-android/build_android.py zecnero-wallet-gui --check
 ```
 
-在 Ubuntu 24.04 x64 构建机上使用 JDK 17、Rust 1.99.1、cargo-tauri 2.13.1、Android SDK Platform 36、Build Tools 35.0.0 和 NDK 28.2.13676358。设置 `JAVA_HOME`、`ANDROID_HOME` 并将 SDK 命令行工具加入 PATH。环境准备示例见 [android-job.yml](android-job.yml)。独立使用时可将该文件置于仓库的 `.github/workflows/`，仅手动触发。已有统一打包工作流时直接使用其中的 Android 作业即可。
+在 Ubuntu 24.04 x64 构建机上使用 JDK 17、Rust 1.99.1、cargo-tauri 2.13.1、Android SDK Platform 36、Build Tools 35.0.0 和 NDK 28.2.13676358。设置 `JAVA_HOME`、`ANDROID_HOME` 并将 SDK 命令行工具加入 PATH。可按 [重建工作流](../docs/rebuild-012.yml) 中的 Android 步骤准备 SDK。
 
 ```sh
 export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
@@ -22,8 +22,8 @@ bash release-android/build-android.sh zecnero-wallet-gui dist/android
 
 ## 测试范围与签名
 
-- 应用标识为 `app.zecmail.preview`。最低系统 Android 7.0，处理器 ARM64。安装包名为 `ZecMail-0.1.2-Android-arm64-TEST.apk`。安装前应核对 `SHA256SUMS.txt` 和 `BUILD.txt` 内的签名证书指纹。
+- 应用标识为 `app.zecmail.preview`。最低系统 Android 7.0，处理器 ARM64。安装包名为 `ZecMail-0.1.2-Android-arm64-TEST.apk`。安装前应核对发布页的 `SHA256SUMS.txt` 。本地构建还会生成含签名证书指纹的 `BUILD.txt`。
 - 每次构建在临时目录生成一次性测试证书。构建完成后删除私钥。新的测试包无法覆盖安装在已有测试包上。卸载会删除本机数据，先确认测试钱包与邮件身份已经另行备份。
-- 此包用于验收。建议使用新建测试网钱包，避免导入真实助记词。真机需另验收启动、屏幕安全区域、中英文输入、锁屏、恢复、同步、收发与交易确认。源码校验不覆盖编译、安装或真机测试。
+- 此包用于验收。建议使用新建的空钱包，避免导入真实助记词。真机需另验收启动、屏幕安全区域、中英文输入、锁屏、恢复、同步、收发与交易确认。源码校验不覆盖编译、安装或真机测试。
 - 正式发布应使用独立应用标识和受控的长期签名，发布密钥不应进入此测试流程。签名前对齐 APK，再用 Android SDK 校验。[Android 签名工具](https://developer.android.com/tools/apksigner) [Android 对齐工具](https://developer.android.com/tools/zipalign)
 - Gradle 文件与校验值可在官方发布页核对。构建补丁按 AGP 8.11 和 Gradle 8.14 选择 Kotlin 2.2.21。[Gradle 校验值](https://gradle.org/release-checksums/) [Kotlin 构建兼容表](https://kotlinlang.org/docs/gradle-configure-project.html) [Tauri Android 构建命令](https://v2.tauri.app/reference/cli/#android-build)
