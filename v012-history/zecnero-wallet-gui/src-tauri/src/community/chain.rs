@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use zecnero_wallet::{
     params::{EXPIRY_DELTA, REGTEST_GENESIS_HASH},
     rpc::Rpc,
-    SendPreview, WalletError,
+    SendPreview, Wallet, WalletError,
 };
 use zsocial::{Event, MAX_BYTES, MAX_EVENTS};
 
@@ -389,7 +389,7 @@ pub(super) fn confirm(
     refuse_during_setup(app)?;
     // Epoch and single-use ID are checked again under both locks after the sync.
     app.worker.fresh_round(ROUND_WAIT);
-    let (signed, rpc, epoch, event_id) = {
+    let (signed, rpc, epoch, event_id, is_hold) = {
         let mut guard = lock_for(&app.wallet, WALLET_WAIT)?;
         let w = guard
             .as_mut()
@@ -413,13 +413,27 @@ pub(super) fn confirm(
         // No bytes may be sent until both encrypted stores have been saved.
         let mut next = v.chain.clone();
         let event_id = event.id.clone();
+        let is_hold = event.kind == "zhold2";
+        if is_hold {
+            // Persist the binding before ANY network submission, including
+            // recovery by the background rebroadcaster after a crash.
+            if let Err(e) = protect_hold(w, &event, signed.expiry_height) {
+                let _ = w.discard_unpublished_social(&signed);
+                fill_view(&mut lock(&app.view), w);
+                return Err(e);
+            }
+        }
         next.reserve(event, signed.expiry_height);
         if let Err(e) = v
             .save_index(&next)
             .and_then(|_| w.prepare_broadcast(&signed).map_err(msg))
         {
-            let _ = w.discard_unpublished_social(&signed);
-            let _ = v.save_index(&v.chain);
+            if w.discard_unpublished_social(&signed).is_ok()
+                && v.save_index(&v.chain).is_ok()
+                && is_hold
+            {
+                let _ = w.release_atomic_order(&event_id);
+            }
             fill_view(&mut lock(&app.view), w);
             return Err(e);
         }
@@ -430,6 +444,7 @@ pub(super) fn confirm(
             w.rpc_config().clone(),
             app.mail_epoch.load(super::Ordering::SeqCst),
             event_id,
+            is_hold,
         )
     };
     let result = signed.send(&rpc);
@@ -445,6 +460,9 @@ pub(super) fn confirm(
         let w = guard.as_mut().ok_or(UNCERTAIN)?;
         w.record_broadcast(&signed, &result)
             .map_err(|_| UNCERTAIN)?;
+        if is_hold {
+            w.release_atomic_order(&event_id).map_err(|_| UNCERTAIN)?;
+        }
         fill_view(&mut lock(&app.view), w);
         let mut session = lock(&app.social.vault);
         if let Some(v) = session.as_mut().filter(|v| v.generation == generation) {
@@ -693,6 +711,64 @@ fn fetch_page(
     Ok(out)
 }
 
+fn protect_hold(w: &mut Wallet, e: &Event, last_inclusion: u32) -> Result<(), String> {
+    let (listing, marker) = e.text.split_once('|').ok_or(STALE)?;
+    let deadline = last_inclusion.saturating_add(super::zid::hold_window(&e.network));
+    w.protect_atomic_order(&e.id, listing, marker, deadline).map_err(msg)
+}
+
+// Also covers migration from a client that only saved the signed hold
+// in its encrypted community index. Never bind an unrelated user's funds.
+pub(super) fn reconcile(w: &mut Wallet, v: &Vault, index: &Index) -> Result<(), String> {
+    if w.is_watch_only() || !index.entries.iter().any(|r| r.event.kind == "zhold2")
+        && !v.chain.entries.iter().any(|r| r.event.kind == "zhold2")
+    {
+        return Ok(());
+    }
+    let active = super::zid::active_holds(index, &v.network);
+    for row in &index.entries {
+        let e = &row.event;
+        if e.kind != "zhold2" || e.network != v.network {
+            continue;
+        }
+        if let Some(h) = row.height {
+            if let Some(ids) = &active {
+                if !ids.contains(&e.id) {
+                    if w.has_atomic_order(&e.id) {
+                        w.release_atomic_order(&e.id).map_err(msg)?;
+                    }
+                    continue;
+                }
+                // A restored spending wallet may have a different community
+                // key. Only bind a foreign hold if its marker matches locally.
+                if e.author == v.me || e.text.split_once('|')
+                    .is_some_and(|(l,m)| w.owns_atomic_marker(l, m))
+                {
+                    protect_hold(w, e, h)?;
+                }
+            } else if e.author == v.me && e.verify(&v.network, row.included.max(e.created)).is_ok() {
+                protect_hold(w, e, h)?;
+            }
+        } else if e.author == v.me {
+            if let Some(expiry) = row.expiry {
+                protect_hold(w, e, expiry)?;
+            }
+        }
+    }
+    // Retire an unmined attempt only after the entire possible inclusion
+    // range has been scanned. A reset by itself proves nothing.
+    for old in &v.chain.entries {
+        if old.event.kind == "zhold2" && old.height.is_none() && old.event.author == v.me
+            && old.expiry.is_some_and(|t| index.height() > t && index.first() > 0
+                && index.first() <= t.saturating_sub(EXPIRY_DELTA).max(FIRST_BLOCK))
+            && !index.limited() && !index.entries.iter().any(|r| r.event.id == old.event.id)
+        {
+            w.release_atomic_order(&old.event.id).map_err(msg)?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn scan(
     app: &App,
     network: Network,
@@ -708,6 +784,9 @@ pub(super) fn scan(
         return Err(LOCKED.into());
     }
     let peer_hint = super::peers::probe(app, network, rpc.config());
+    // Same order as confirm. Never hold a wallet mutex during node I/O.
+    let mut wallet = lock_for(&app.wallet, WALLET_WAIT)?;
+    let w = wallet.as_mut().filter(|w| w.network() == network).ok_or(LOCKED)?;
     let mut guard = lock(&app.social.vault);
     let v = guard
         .as_mut()
@@ -720,6 +799,11 @@ pub(super) fn scan(
     if batch.cursor != v.chain.cursor || batch.tip != v.chain.tip || batch.reset {
         let (next, count) = v.chain.advance(batch, &v.me)?;
         received = count;
+        let was = w.atomic_protected_value();
+        reconcile(w, v, &next)?;
+        if was != w.atomic_protected_value() {
+            fill_view(&mut lock(&app.view), w);
+        }
         v.save_index(&next)?;
         v.chain = next;
     }

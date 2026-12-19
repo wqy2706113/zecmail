@@ -15,7 +15,7 @@ import tempfile
 from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
-APP = "app.zecmail.history"
+APP = "app.zecmail.history2"
 NAME = "ZecMail-0.1.2-History1-Android-arm64-TEST"
 NDK = "28.2.13676358"
 RUST_TARGET = "aarch64-linux-android"
@@ -104,7 +104,7 @@ def stage(src, tmp):
             "unexpected Android identity")
     for item in ("index.html", "wallet.html", "community.html", "mail.html"):
         require((gui / "ui" / item).is_file(), "missing " + item)
-    main_activity = main / "java/app/zecmail/history/MainActivity.kt"
+    main_activity = main / "java/app/zecmail/history2/MainActivity.kt"
     gradle = (android / "app/build.gradle.kts").read_text()
     require(f'namespace = "{APP}"' in gradle and f'applicationId = "{APP}"' in gradle and
             main_activity.read_text().startswith("package " + APP + "\n") and
@@ -153,7 +153,7 @@ def inspect_apk(apk, tools):
             data = z.read(lib)
             elf_check(data)
             if lib == main:
-                for token in (b"Java_app_zecmail_history_Rust_create", b"ZECMAIL:SALE:2:", b"zsettle2"):
+                for token in (b"Java_app_zecmail_history2_Rust_create", b"ZECMAIL:SALE:2:", b"zsettle2"):
                     require(token in data, "missing native JNI or V2 handler: " + token.decode())
                 require(b"setWebContentsDebuggingEnabled" not in data, "WebView debugging detected")
     return next(line for line in badging.splitlines() if line.startswith("package:"))

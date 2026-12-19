@@ -90,10 +90,10 @@
         } catch (e) {
             if (current !== revision || panel.hidden) return;
 
-            const error = window.ZecI18n.display(e.message || String(e));
+            const error = e.message || String(e);
 
             const funds = error.match(
-                /needs\s+([\d.]+)\s+ZMR including the fee,\s+([\d.]+)\s+ZMR is spendable/i
+                /^Not enough spendable funds: this needs ([\d.,]+) ZMR including the fee, ([\d.,]+) ZMR is spendable\.$/
             );
 
             if (funds) {
@@ -104,6 +104,7 @@
                     window.ZecI18n.t('Spendable balance:') + ' ' + funds[2] + ' ZMR',
                     '',
                     window.ZecI18n.t('Insufficient Orchard balance.'),
+                    window.ZecI18n.t('Any funds protected for V2 orders are excluded. Check available funds in the wallet overview.'),
                     window.ZecI18n.t('Add spendable funds and estimate again.'),
                     window.ZecI18n.t('No transaction has been signed or broadcast.')
                 ].join('\n');

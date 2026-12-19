@@ -84,12 +84,15 @@ impl Session {
             .orchard_notes()
             .iter()
             .filter(|n| {
-                n.value > 0 && n.spent_in.is_none() && !locked.contains(n.nullifier.as_str())
+                n.value > 0
+                    && n.spent_in.is_none()
+                    && !locked.contains(n.nullifier.as_str())
+                    && self.orders.deadline(&n.nullifier).is_none()
             })
             .cloned()
             .collect()
     }
-    fn target(&self, r: &Value) -> Result<u32> {
+    pub(super) fn check_tip(&self, r: &Value) -> Result<u32> {
         let tip = &r["tip"];
         require(tip["chain"] == NET.node_chain_name(), "Mainnet only")?;
         let h = height(tip, "blocks")?;
@@ -97,8 +100,13 @@ impl Session {
         let scan = self.disk.scan.tip.as_ref().ok_or("Sync before sending")?;
         require(
             scan.height == h && hex_id(hash) && hash == scan.block_hash,
-            "Sync to the current block before sending",
+            "ZSYNC",
         )?;
+        Ok(h)
+    }
+    fn target(&self, r: &Value) -> Result<u32> {
+        let h = self.check_tip(r)?;
+        require(self.guarded(), "ZSYNC")?;
         require(NET.orchard_at(h + 1), "Orchard is not active")?;
         Ok(h + 1)
     }
@@ -140,6 +148,15 @@ impl Session {
             }
             require(plan.fee <= tx::FEE_CAP, "Fee exceeds wallet cap")?;
             return Ok(plan);
+        }
+        if self
+            .disk
+            .scan
+            .orchard_notes()
+            .iter()
+            .any(|n| n.spent_in.is_none() && self.orders.deadline(&n.nullifier).is_some())
+        {
+            return Err("ZHELD".into());
         }
         Err("Insufficient spendable Orchard funds including fees".into())
     }
@@ -255,6 +272,13 @@ impl Session {
             "Pending transaction expired",
         )?;
         require(
+            p.plan
+                .orchard_notes
+                .iter()
+                .all(|k| self.orders.deadline(&k.nullifier).is_none()),
+            "ZHELD",
+        )?;
+        require(
             p.plan.orchard_notes.iter().all(|k| {
                 self.disk.scan.orchard_notes().iter().any(|n| {
                     n.spent_in.is_none() && n.nullifier == k.nullifier && n.value == k.value
@@ -263,8 +287,16 @@ impl Session {
             "One or more pending inputs are unavailable",
         )?;
         let bytes = hex::decode(&p.raw).map_err(|_| "Invalid pending transaction")?;
-        let (txid, expiry) = shield::web_verify(NET, p.target, &bytes, &p.plan, &self.sk, &self.ok)
-            .map_err(|_| "Pending transaction verification failed")?;
+        let (txid, expiry) = shield::web_verify(
+            NET,
+            p.target,
+            &bytes,
+            &p.plan,
+            &self.sk,
+            &self.ok,
+            &self.orders,
+        )
+        .map_err(|_| "Pending transaction verification failed")?;
         require(
             txid == id && expiry == p.expiry,
             "Pending transaction mismatch",

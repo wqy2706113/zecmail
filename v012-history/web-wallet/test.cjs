@@ -14,10 +14,15 @@ function simulatedBackend(){
   const hash='2'.repeat(64),txid='9'.repeat(64),raw='05000080'+'aa'.repeat(64),address='nu1'+'q'.repeat(100);
   const words=Array.from({length:24},(_,i)=>'fixture'+i).join(' ');
   self.fetch=async(url,opt)=>{
-    const {id,method,params}=JSON.parse(opt.body);
+    const input=JSON.parse(opt.body);
+    if(Array.isArray(input)){
+      if(!input.length||input.length>12||input.some(q=>q.method!=='getblock'||q.params[1]!==0))throw Error('Unexpected batch');
+      return new Response(JSON.stringify(input.reverse().map(q=>({id:q.id,result:'aa'.repeat(32)}))));
+    }
+    const {id,method,params}=input;
     if(new URL(url).hostname!=='rpc.zecnero.org')throw Error('Unexpected node');
     let result;
-    if(method==='getblockchaininfo')result={chain:'main',blocks:100,bestblockhash:hash};
+    if(method==='getblockchaininfo')result={chain:'main',blocks:8371,bestblockhash:hash};
     else if(method==='getblockhash')result=params[0]===0?'a958c0b223f80f8569abce5693a21f5c38ab5143bc49e169c8a1443ed6ee0195':hash;
     else if(method==='z_gettreestate')result={height:Number(params[0]),hash};
     else if(method==='getblock')result='aa'.repeat(32);
@@ -34,7 +39,15 @@ function simulatedBackend(){
         snapshot={address,secret:'FIXTURE_OPAQUE_DATA',height:null,hash:null,birthday:req.birthday,identity:null,
           pending:[],history:[],inbox:[],balance:'0.04000000',spendable:'0.04000000',locked:'0.00000000'};
         result={phrase:words,view:snapshot};break;
-      case 'unlock':result=snapshot=JSON.parse(req.data);break;
+      case 'unlock':result=snapshot=JSON.parse(req.data);snapshot.protection={ready:false};break;
+      case 'guard_begin':case 'guard_reset':
+        snapshot.protection={ready:false,height:8355};result={height:8355,hash};break;
+      case 'guard_block':
+        if(req.height!==snapshot.protection.height+1)throw Error('Skipped reservation history');
+        snapshot.protection.height=req.height;result={height:req.height,hash};break;
+      case 'guard_check':
+        if(snapshot.protection.height!==req.tip.blocks)throw Error('Incomplete reservation history');
+        result=snapshot.protection={ready:true,height:req.tip.blocks,reserved:'0.01000000',until:8480};break;
       case 'save':result=JSON.stringify(snapshot);break;
       case 'view':result=snapshot;break;
       case 'init':snapshot.height=req.tree.height;snapshot.hash=hash;result=snapshot;break;
@@ -42,13 +55,13 @@ function simulatedBackend(){
       case 'identity':snapshot.identity={alias:req.alias,address,fingerprint:'fingerprint',card:'card'};result=snapshot;break;
       case 'preview':case 'mail_preview':
         result=quote={id:'test',kind:req.op==='preview'?'send':'mail',to:req.to,amount:'0.01000000',fee:'0.00010000',
-          total:'0.01010000',memo:req.memo,subject:req.subject,body:req.body,expiry:125,parts:1};
+          total:'0.01010000',memo:req.memo,subject:req.subject,body:req.body,expiry:8396,parts:1};
         if(req.op==='mail_preview')Object.assign(result,{amount:'0.00000054',total:'0.00010054'});
         break;
       case 'cancel':result=true;quote=null;break;
       case 'confirm':
         if(req.approved!==true||req.id!==quote.id)throw Error('Invalid authorization');
-        result={txid,raw,expiry:125};snapshot.pending.push({...quote,txid});quote=null;break;
+        result={txid,raw,expiry:8396};snapshot.pending.push({...quote,txid});quote=null;break;
       default:throw Error('Unexpected test op');
     }
     return JSON.stringify({ok:true,result});
@@ -98,7 +111,7 @@ async function test(){
     const reader=page.frameLocator('iframe');
     await reader.locator('.zp-plane').waitFor();
     await click('#go-home');
-    await click('summary');await type('#birth','99');
+    await click('summary');await type('#birth','8370');
     const pwd='test-only-password-123';
     await type('#pass',pwd);await type('#repeat',pwd);
     assert.equal(await page.locator('#unlock').isDisabled(),true);
@@ -132,7 +145,9 @@ async function test(){
     assert.equal(await page.locator('#body').inputValue(),'Test draft');
     await click('#go-home');
     if(!useReal){
-      await click('#sync');await page.getByText('已扫描至 100 / 100').waitFor();
+      await click('#go-send');assert.equal(await page.locator('#preview').isDisabled(),true);
+      await click('#go-home');await click('#sync');await page.getByText('已扫描至 8371 / 8371').waitFor();
+      await page.getByText('锁单保留（已计入锁定）').waitFor();
       await click('#go-send');await type('#to','nu1'+'y'.repeat(90));await type('#amount','0.01');
       await click('#preview');await wait('#confirm');
       assert.equal(await page.locator('#confirm').isDisabled(),true);
@@ -140,6 +155,7 @@ async function test(){
       await click('#dialog .consent input');await click('#confirm');await page.getByText('节点已接收').waitFor();
       await press('关闭');await page.getByText('待确认交易').waitFor();
       await click('#lock');await type('#pass',pwd);await click('#unlock');await page.getByText('待确认交易').waitFor();
+      await click('#sync');await page.getByText('已核对链上 Z 身份锁单至区块 8371').waitFor();
       await click('#go-mail');await press('写邮件');await type('#to','nu1'+'z'.repeat(90));
       await type('#subject','Offline');await type('#body','Local test');
       assert.equal(await page.locator('#preview').isDisabled(),true);

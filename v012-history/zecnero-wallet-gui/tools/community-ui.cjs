@@ -611,6 +611,9 @@ async function screenshots(page){
           if(window.mined)chain.chain_ids.push(...chain.chain_pending.splice(0));
           return {sent:0,received:0,errors:[]};
         }
+        if(req.op==='chain_preview'&&window.limitedFunds) {
+          throw Error('Not enough spendable funds: this needs 0.00020000 ZMR including the fee, 0.00010000 ZMR is spendable.');
+        }
         if(req.op.startsWith('chain_'))window.attempts.push(req);
         if(req.op==='chain_preview'){
           const event={author:me,network:'regtest',created:1700000000,id:'chain-'+chain.events.length,seq:chain.events.length+1,media:[],text:'',target:'',...req};
@@ -683,6 +686,17 @@ async function screenshots(page){
     await page.fill('#composer textarea',draft);
     await page.selectOption('#post-board','midnight');
     const destination=await page.locator('#post-board option:checked').textContent();
+    // Protected funds cannot be used for posting. A rejected preview must
+    // preserve the draft and must not offer a confirmation.
+    await page.evaluate(()=>{window.limitedFunds=true});
+    await btn('Review fee').click();
+    await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('protected for V2'));
+    assert.equal(await page.locator('#composer textarea').inputValue(),draft);
+    assert.equal(await page.locator('#post-board').inputValue(),'midnight');
+    assert.equal(await btn('Review fee').isDisabled(),false);
+    assert.equal(await btn('Confirm and broadcast').count(),0);
+    assert.deepEqual(await page.evaluate(()=>window.attempts),[]);
+    await page.evaluate(()=>{window.limitedFunds=false});
     // Changing just the board in the signing response must fail closed.
     await page.evaluate(()=>{window.tamperBoard=true});
     await btn('Review fee').click();

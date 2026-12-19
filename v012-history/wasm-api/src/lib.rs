@@ -15,6 +15,7 @@ use zecnero_wallet::{
     mail_message::{self, MailPayload, SignedMail},
     orchard_pool::{self, OrchardKeys, OrchardNoteRec},
     params, parse_zmr,
+    reservations::Reservations,
     sapling::{self, SaplingKeys, SaplingState},
     shield::{self, Pool, Recipient, ShieldedPlan},
     tx,
@@ -25,9 +26,9 @@ use zeroize::{Zeroize, Zeroizing};
 
 mod mail;
 mod pay;
-mod public;
 #[path = "../../zecnero-wallet-gui/src-tauri/src/mail/protocol.rs"]
 mod protocol;
+mod public;
 
 type Result<T> = std::result::Result<T, String>;
 const NET: Network = Network::Mainnet;
@@ -92,6 +93,9 @@ struct Session {
     address: String,
     mailseed: Zeroizing<[u8; 32]>,
     preview: Option<pay::Preview>,
+    // Never load protection state from a backup, forum cache or UI message.
+    orders: Reservations,
+    checked: bool,
 }
 
 impl Session {
@@ -128,7 +132,26 @@ impl Session {
             address,
             mailseed,
             preview: None,
+            orders: Reservations::default(),
+            checked: false,
         })
+    }
+    fn invalidate(&mut self) {
+        self.checked = false;
+        self.preview = None;
+    }
+    fn guarded(&self) -> bool {
+        self.checked
+            && self
+                .disk
+                .scan
+                .tip
+                .as_ref()
+                .is_some_and(|t| self.orders.current(t.height, &t.block_hash))
+    }
+    fn guard_cursor(&self) -> Value {
+        let (height, hash) = self.orders.cursor();
+        json!({"height":height,"hash":hash,"ready":self.guarded()})
     }
     fn cursor(&self) -> Value {
         match &self.disk.scan.tip {
@@ -173,13 +196,19 @@ impl Session {
         let locked = self.locked();
         let mut balance = 0u64;
         let mut available = 0u64;
+        let ready = self.guarded();
+        let mut reserved = 0;
+        let mut until = None::<u32>;
         for n in state
             .orchard_notes()
             .iter()
             .filter(|n| n.spent_in.is_none())
         {
             balance = balance.checked_add(n.value).ok_or("Invalid amount")?;
-            if !locked.contains(n.nullifier.as_str()) {
+            if let Some(deadline) = self.orders.deadline(&n.nullifier) {
+                reserved += n.value;
+                until = Some(until.unwrap_or_default().max(deadline));
+            } else if !locked.contains(n.nullifier.as_str()) {
                 available += n.value;
             }
         }
@@ -195,7 +224,10 @@ impl Session {
             .map(|p| p.row())
             .collect();
         Ok(json!({"address":self.address,"balance":format_zmr(balance),
-            "locked":format_zmr(balance-available),"spendable":format_zmr(available),
+            "locked":format_zmr(balance-available),
+            "spendable":format_zmr(if ready { available } else { 0 }),
+            "protection":{"ready":ready,"height":self.orders.cursor().0,
+                "reserved":format_zmr(reserved),"until":until},
             "birthday":state.birthday,"height":cursor["height"],"hash":cursor["hash"],
             "history":self.history(),"inbox":self.inbox(),"identity":self.identity()?,
             "pending":pending}))
@@ -207,6 +239,48 @@ impl Session {
                 .map(Value::String)
                 .map_err(|_| "Wallet serialization failed".into()),
             "view" => self.view(),
+            "guard_begin" | "guard_reset" => {
+                self.invalidate();
+                if op == "guard_reset" {
+                    self.orders = Reservations::default();
+                }
+                Ok(self.guard_cursor())
+            }
+            "guard_block" => {
+                self.invalidate();
+                let h = height(r, "height")?;
+                require(
+                    self.disk.scan.scanned_height().is_some_and(|n| h <= n),
+                    "ZSYNC",
+                )?;
+                let raw = text(r, "raw")?;
+                require(raw.len() <= 4_000_000, "ZSYNC")?;
+                let bytes = hex::decode(raw).map_err(|_| "ZSYNC")?;
+                self.orders.push(h, &bytes).map_err(|_| "ZSYNC")?;
+                Ok(self.guard_cursor())
+            }
+            "guard_check" => {
+                self.invalidate();
+                let h = self.check_tip(r)?;
+                require(self.orders.current(h, text(&r["tip"], "hash")?), "ZSYNC")?;
+                // A restored note's claimed nullifier cannot be used to hide
+                // a reservation, even temporarily when computing a quote.
+                for n in self
+                    .disk
+                    .scan
+                    .orchard_notes()
+                    .iter()
+                    .filter(|n| n.spent_in.is_none() && n.value != 0)
+                {
+                    let note = n.note().map_err(|_| "ZNOTE")?;
+                    require(
+                        hex::encode(note.nullifier(&self.ok.fvk).to_bytes()) == n.nullifier,
+                        "ZNOTE",
+                    )?;
+                }
+                self.checked = true;
+                Ok(self.guard_cursor())
+            }
             "init" => {
                 require(self.disk.scan.tip.is_none(), "Scan already initialized")?;
                 let h = self.disk.scan.birthday - 1;
@@ -223,10 +297,11 @@ impl Session {
                 )?;
                 self.disk.scan =
                     sapling::web_init(h + 1, hash, tree).map_err(|_| "Invalid initial tree")?;
-                self.preview = None;
+                self.invalidate();
                 Ok(self.cursor())
             }
             "block" => {
+                self.invalidate();
                 let h = height(r, "height")?;
                 require(
                     self.disk
@@ -244,7 +319,6 @@ impl Session {
                 self.disk
                     .pending
                     .retain(|p| h <= p.expiry.saturating_add(sapling::REORG_DEPTH));
-                self.preview = None;
                 Ok(self.cursor())
             }
             "rewind" => {
@@ -257,12 +331,14 @@ impl Session {
                 } else {
                     *scan = SaplingState::new(scan.birthday);
                 }
-                self.preview = None;
+                self.orders = Reservations::default();
+                self.invalidate();
                 Ok(self.cursor())
             }
             "rescan" => {
                 self.disk.scan = SaplingState::new(birthday(r)?);
-                self.preview = None;
+                self.orders = Reservations::default();
+                self.invalidate();
                 self.view()
             }
             "identity" => {

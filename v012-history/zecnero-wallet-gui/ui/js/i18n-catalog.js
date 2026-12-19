@@ -1,5 +1,53 @@
 /* English source strings with Simplified Chinese and Korean UI translations. */
 window.ZecMailLocaleCatalog = {
+  "ZecMail v0.1.2 · History 2": [
+    "ZecMail v0.1.2 · History 2（历史修复版 · 锁单保护）",
+    "ZecMail v0.1.2 · History 2 (기록 수정판 · 예약 보호)"
+  ],
+  "V2 reservation protection": [
+    "V2 锁单保护",
+    "V2 예약 보호"
+  ],
+  "Available to spend": [
+    "可用余额",
+    "사용 가능 잔액"
+  ],
+  "Available shielded funds": [
+    "可用屏蔽资金",
+    "사용 가능한 차폐 자금"
+  ],
+  "This wallet protects the entire Orchard note reserved for each order. Its value can exceed the price. Other transactions can use only the remaining funds. Protection ends automatically after settlement or expiry once synced.": [
+    "本钱包会保护每笔锁单绑定的整张 Orchard 资金票据，保护金额可能高于售价。其他操作只能使用剩余可用余额。成交或到期并同步后，保护自动解除。",
+    "이 지갑은 주문에 연결된 Orchard 노트 전체를 보호하므로 보호 금액이 판매가보다 클 수 있습니다. 다른 거래에는 남은 잔액만 사용할 수 있습니다. 거래가 완료되거나 예약이 만료되면 동기화 후 보호가 자동으로 해제됩니다."
+  ],
+  "Do not spend from an older or unsynced wallet. This update cannot restore a note already spent elsewhere.": [
+    "请勿用旧版或未同步的钱包花费这笔资金。升级无法恢复已在其他钱包花费的票据。",
+    "구버전이나 동기화되지 않은 지갑에서 이 자금을 사용하지 마세요. 다른 지갑에서 이미 사용한 노트는 업데이트해도 복구할 수 없습니다."
+  ],
+  "V2 reservation protection applies to whole Orchard notes. Only the remaining balance is available, including for fees.": [
+    "V2 锁单保护整张 Orchard 资金票据。转账和手续费只能使用剩余可用余额。",
+    "V2 예약은 Orchard 노트 전체를 보호합니다. 송금액과 수수료에는 남은 잔액만 사용할 수 있습니다."
+  ],
+  "No shielded funds are available. Wait for settlement or expiry, then sync your wallet.": [
+    "当前无可用屏蔽资金。请等待成交或到期后同步钱包。",
+    "사용 가능한 차폐 자금이 없습니다. 거래가 완료되거나 예약이 만료되면 지갑을 동기화하세요."
+  ],
+  "Any funds protected for V2 orders are excluded. Check available funds in the wallet overview.": [
+    "可用余额不含 V2 锁单保护的资金。请在钱包概览中核对。",
+    "사용 가능 잔액에는 V2 예약 보호 자금이 포함되지 않습니다. 지갑 개요에서 확인하세요."
+  ],
+  "The original V2 funding note is unavailable. Sync the wallet that reserved the order. A note already spent in an older wallet cannot be restored. Never pay the seller directly.": [
+    "原锁单资金票据不可用。请同步锁单时使用的钱包。旧版钱包已花费的票据无法恢复。切勿直接向卖家转账。",
+    "V2 예약에 연결된 원래 노트를 사용할 수 없습니다. 예약한 지갑을 동기화하세요. 구버전 지갑에서 이미 사용한 노트는 복구할 수 없습니다. 판매자에게 직접 송금하지 마세요."
+  ],
+  "The funds for this preview are no longer available. Sync and review again. V2 reservations can protect entire Orchard notes.": [
+    "该预览使用的资金已不可用。请同步后重新预览。V2 锁单可能保护了整张 Orchard 资金票据。",
+    "미리보기에 사용된 자금을 더 이상 사용할 수 없습니다. 동기화한 후 다시 검토하세요. V2 예약으로 Orchard 노트 전체가 보호될 수 있습니다."
+  ],
+  "This preview is no longer valid. Review the send again.": [
+    "该预览已失效，请重新核对交易。",
+    "미리보기가 만료되었습니다. 거래를 다시 검토하세요."
+  ],
   "Community": [
     "社区",
     "커뮤니티"

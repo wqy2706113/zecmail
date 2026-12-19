@@ -21,13 +21,25 @@
   // Unknown backend errors remain intact, rather than being hidden or guessed.
   function display(value) {
     if (typeof value !== 'string' || !value) return value;
+    if (value === 'Atomic funding note unavailable' || value === 'Atomic funding unavailable') {
+      return t('The original V2 funding note is unavailable. Sync the wallet that reserved the order. A note already spent in an older wallet cannot be restored. Never pay the seller directly.');
+    }
+    if (/^Preview is stale: (?:a shielded note (?:was spent or )?is no longer spendable|an Orchard note is no longer spendable); preview again$/i.test(value)) {
+      return t('The funds for this preview are no longer available. Sync and review again. V2 reservations can protect entire Orchard notes.');
+    }
+    const funds = value.match(/^Not enough spendable funds: this needs ([\d.,]+) ZMR including the fee, ([\d.,]+) ZMR is spendable\.$/);
+    if (funds) {
+      const detail = lang === 'zh-CN' ? '可用余额不足。含手续费需要 ' + funds[1] + ' ZMR，可用 ' + funds[2] + ' ZMR。'
+        : lang === 'ko' ? '사용 가능 잔액이 부족합니다. 수수료 포함 ' + funds[1] + ' ZMR이 필요하며 ' + funds[2] + ' ZMR을 사용할 수 있습니다.'
+        : value;
+      return detail + ' ' + t('Any funds protected for V2 orders are excluded. Check available funds in the wallet overview.');
+    }
     if (lang === 'en') return value.replace(/^Broadcast outcome requires verification\. Do not resend\.Transaction expiry height:(\d+)$/, 'Broadcast outcome requires verification. Do not resend. Transaction expiry height: $1');
     const exact = t(value);
     if (exact !== value) return exact;
     const z = lang === 'zh-CN';
     let m;
     if ((m = value.match(/^Use a passphrase of at least (\d+) characters\.$/))) return z ? `钱包密码至少需要 ${m[1]} 个字符。` : `지갑 암호는 최소 ${m[1]}자여야 합니다.`;
-    if ((m = value.match(/^Not enough spendable funds: this needs ([\d.,]+) ZMR including the fee, ([\d.,]+) ZMR is spendable\.$/))) return z ? `可支配余额不足：含手续费需要 ${m[1]} ZMR，可支配 ${m[2]} ZMR。` : `사용 가능 잔액 부족: 수수료 포함 ${m[1]} ZMR 필요, ${m[2]} ZMR 사용 가능.`;
     if ((m = value.match(/^Amount is too small to send; the minimum is ([\d.,]+) ZMR\.$/))) return z ? `金额过小，最低为 ${m[1]} ZMR。` : `금액이 너무 적습니다. 최소 ${m[1]} ZMR입니다.`;
     if ((m = value.match(/^The fee would be ([\d.,]+) ZMR, above the ([\d.,]+) ZMR safety cap\. Nothing was sent\.$/))) return z ? `手续费 ${m[1]} ZMR 超过安全上限 ${m[2]} ZMR。未发送任何交易。` : `수수료 ${m[1]} ZMR가 안전 한도 ${m[2]} ZMR를 초과합니다. 전송되지 않았습니다.`;
     if ((m = value.match(/^Broadcast outcome requires verification\. Do not resend\.\s*Transaction expiry height:\s*(\d+)$/))) return z ? `广播结果需要核查，请勿重复发送。交易截止高度：${m[1]}` : `브로드캐스트 결과를 확인해야 합니다. 다시 보내지 마세요. 거래 만료 높이: ${m[1]}`;

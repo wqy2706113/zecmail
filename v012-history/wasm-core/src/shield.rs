@@ -719,13 +719,20 @@ fn verify(
 
 /// Recheck the complete stored transaction before permitting a rebroadcast.
 pub fn web_verify(network:Network, target:u32, raw:&[u8], plan:&ShieldedPlan,
-                  keys:&SaplingKeys, okeys:&OrchardKeys) -> Result<(String,u32)> {
+                  keys:&SaplingKeys, okeys:&OrchardKeys,
+                  orders:&crate::reservations::Reservations) -> Result<(String,u32)> {
     verify(network,target,false,raw,plan,keys,okeys,None)?;
     let mut bytes = raw;
     let tx = Transaction::read(&mut bytes, BranchId::Nu6)
         .map_err(|e| WalletError::Internal(format!("reparse: {e}")))?;
     if !bytes.is_empty() || tx.transparent_bundle().is_some() || tx.orchard_bundle().is_none() {
         return Err(WalletError::Refused("Unexpected data in saved Orchard transaction".into()));
+    }
+    // Check every action in the stored transaction as well as the supplied
+    // plan. A backup must not hide a protected input by omitting its row.
+    if tx.orchard_bundle().is_some_and(|b| b.actions().iter().any(|a|
+        orders.deadline(&hex::encode(a.nullifier().to_bytes())).is_some())) {
+        return Err(WalletError::Refused("Reserved Orchard input".into()));
     }
     Ok((tx.txid().to_string(), u32::from(tx.expiry_height())))
 }

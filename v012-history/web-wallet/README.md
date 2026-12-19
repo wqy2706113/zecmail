@@ -1,4 +1,4 @@
-# ZecMail v0.1.2 · History 1 for browsers
+# ZecMail v0.1.2 · History 2 for browsers
 
 Both HTML files are standalone. Use a current desktop Edge or Chromium browser with WebAssembly, secure random numbers, Web Crypto, DecompressionStream, workers and IndexedDB. Verify the release checksums and open the file locally. The HTML embeds executable code. Keep a separate test wallet and encrypted backup. Storage can disappear if you clear browser data, move the file or change profiles. Never type a recovery phrase into an unverified page.
 
@@ -8,8 +8,8 @@ Run the following from the source root with Node.js 22 or later. The packaged We
 
 ```sh
 node wasm-api/tests/smoke.cjs wasm-core/pkg
-node release-web/build.cjs - dist/ZecMail-0.1.2-History1-Viewer.html
-node web-wallet/build.cjs dist/ZecMail-0.1.2-History1-Viewer.html dist/ZecMail-0.1.2-History1-Web.html
+node release-web/build.cjs - dist/ZecMail-0.1.2-History2-Viewer.html
+node web-wallet/build.cjs dist/ZecMail-0.1.2-History2-Viewer.html dist/ZecMail-0.1.2-History2-Web.html
 ```
 
 ## Read public posts without a wallet
@@ -27,13 +27,23 @@ The same reader runs in a sandbox in Web.html. A dedicated public worker has no 
 The browser regression test uses Playwright and an existing directory of local binary block fixtures.
 
 ```sh
-node release-web/history.test.cjs /path/to/blocks dist/ZecMail-0.1.2-History1-Viewer.html dist/ZecMail-0.1.2-History1-Web.html
+node release-web/history.test.cjs /path/to/blocks dist/ZecMail-0.1.2-History2-Viewer.html dist/ZecMail-0.1.2-History2-Web.html
 ```
 
 ## Wallet boundaries
+
+网页钱包每次解锁后，请先同步钱包。它从主网第 8356 块起核验 Z 身份历史，与钱包核对到同一区块后才允许转账、发信和重新广播。有效锁单对应的整笔 Orchard 收款将保留至锁单上链高度加 144 的区块结束。此后再次同步，仍未花费的部分恢复可用。钱包核验与论坛缓存和导入的快照无关。
+
+网页无法获知其他设备上尚未上链的订单或本地保留。用同一助记词在其他设备下单时，请在原设备完成交易或等订单过期后再同步并使用网页钱包。阅读版只提供查阅功能，不处理订单或保留资金。
+
+After each unlock, sync before sending ZMR, sending mail or rebroadcasting. The wallet independently replays mainnet Z identity actions from block 8356 to the current wallet tip. It reserves each matching Orchard note in full through the block at the hold height plus 144. A subsequent sync releases any remaining unspent notes. The wallet ignores forum caches and imported snapshots for this check.
+
+This browser cannot see unmined orders or local reservations on another device. If you use the same recovery phrase elsewhere, complete the transaction on that device or wait for expiry before syncing and spending here. The viewer cannot place orders or protect wallet funds.
+
+To test replay without network access, run `node web-wallet/protection.test.cjs PATH_TO_BLOCKS` with local mainnet binary blocks 8356 through 8575 named by height. The test opens only a disposable in-memory wallet.
 
 Web.html is an experimental mainnet Orchard wallet. Signing and ZMAIL1 mail handling run in a dedicated local worker. The file contains the browser signing engine. It never requires installing the desktop app. The encrypted backup belongs to the browser version. Back up the recovery phrase independently and record the wallet birthday. Restoring an old wallet with a later birthday can hide earlier payments. For testing, create a fresh wallet instead of importing an active one.
 
 Use a trusted HTTPS endpoint that permits CORS from local files. The endpoint sees the network address, heights queried and any signed transactions you explicitly broadcast. The browser checks the network, genesis, block linkage and transaction roots, and relies on the node for chain data. It does not independently validate consensus. Confirm the recipient, amount, fee and total. Mail is a real shielded transaction with a small amount per fragment plus a fee. If the broadcast result is uncertain, synchronize and inspect the pending transaction before trying again.
 
-Offline tests used synthetic funds and blocks. Edge performed a live read-only sync with a disposable wallet. No real-value payment or mail was sent for the release. This preview has not had an independent audit.
+Offline tests used synthetic funds and locally saved public mainnet blocks. The test wallet sent no real-value payment or mail. This preview has not had an independent audit.

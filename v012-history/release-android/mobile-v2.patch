@@ -19,11 +19,11 @@ diff --git a/src-tauri/gen/android/app/build.gradle.kts b/src-tauri/gen/android/
      compileSdk = 36
 -    namespace = "org.zecnero.wallet"
 +    ndkVersion = "28.2.13676358"
-+    namespace = "app.zecmail.history"
++    namespace = "app.zecmail.history2"
      defaultConfig {
          manifestPlaceholders["usesCleartextTraffic"] = "false"
 -        applicationId = "org.zecnero.wallet"
-+        applicationId = "app.zecmail.history"
++        applicationId = "app.zecmail.history2"
          minSdk = 24
          targetSdk = 36
          versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
@@ -34,8 +34,8 @@ diff --git a/src-tauri/gen/android/app/src/main/res/values/strings.xml b/src-tau
  <resources>
 -    <string name="app_name">"Zecnero Wallet"</string>
 -    <string name="main_activity_title">"Zecnero Wallet"</string>
-+    <string name="app_name">ZecMail 0.1.2 History</string>
-+    <string name="main_activity_title">ZecMail 0.1.2 History</string>
++    <string name="app_name">ZecMail 0.1.2 History 2</string>
++    <string name="main_activity_title">ZecMail 0.1.2 History 2</string>
  </resources>
 \ No newline at end of file
 diff --git a/src-tauri/gen/android/app/src/main/AndroidManifest.xml b/src-tauri/gen/android/app/src/main/AndroidManifest.xml
@@ -73,12 +73,12 @@ deleted file mode 100644
 -    }
 -  }
 -}
-diff --git a/src-tauri/gen/android/app/src/main/java/app/zecmail/history/MainActivity.kt b/src-tauri/gen/android/app/src/main/java/app/zecmail/history/MainActivity.kt
+diff --git a/src-tauri/gen/android/app/src/main/java/app/zecmail/history2/MainActivity.kt b/src-tauri/gen/android/app/src/main/java/app/zecmail/history2/MainActivity.kt
 new file mode 100644
 --- /dev/null
-+++ b/src-tauri/gen/android/app/src/main/java/app/zecmail/history/MainActivity.kt
++++ b/src-tauri/gen/android/app/src/main/java/app/zecmail/history2/MainActivity.kt
 @@ -0,0 +1,28 @@
-+package app.zecmail.history
++package app.zecmail.history2
 +
 +import android.os.Bundle
 +import android.view.View
@@ -112,8 +112,8 @@ new file mode 100644
 +++ b/src-tauri/tauri.android.conf.json
 @@ -0,0 +1,9 @@
 +{
-+  "identifier": "app.zecmail.history",
-+  "productName": "ZecMail 0.1.2 History",
++  "identifier": "app.zecmail.history2",
++  "productName": "ZecMail 0.1.2 History 2",
 +  "bundle": {
 +    "android": {
 +      "minSdkVersion": 24

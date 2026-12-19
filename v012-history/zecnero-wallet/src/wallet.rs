@@ -103,6 +103,10 @@ pub(crate) struct WalletData {
     labels: BTreeMap<String, String>,
     #[serde(default)]
     pub(crate) pending: Vec<PendingTx>,
+    /// Local V2 holds survive restarts even if Community is closed. This
+    /// registry is encrypted with the wallet and never sent to a node.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    atomic_orders: BTreeMap<String, atomic::Protection>,
     #[serde(default)]
     coinbase_cache: BTreeMap<String, bool>,
     /// Sapling scan state (absent in v1 files: created on open with birthday 1).
@@ -182,9 +186,12 @@ pub struct Balance {
     pub shielded_spendable: Zatoshis,
     /// Sapling change of our own unconfirmed sends (v2.1).
     pub shielded_pending: Zatoshis,
-    /// Orchard notes with at least one confirmation, not locked by a pending send (v4).
+    /// Confirmed Orchard funds available for ordinary sends, excluding V2 holds.
     #[serde(default)]
     pub orchard_spendable: Zatoshis,
+    /// Confirmed Orchard funds reserved for V2 settlement, excluding pending inputs.
+    #[serde(default)]
+    pub atomic_protected: Zatoshis,
     /// Orchard change (and shielded amounts) of our own unconfirmed sends (v4).
     #[serde(default)]
     pub orchard_pending: Zatoshis,
@@ -518,6 +525,7 @@ impl Wallet {
             imported: vec![],
             labels: BTreeMap::new(),
             pending: vec![],
+            atomic_orders: BTreeMap::new(),
             coinbase_cache: BTreeMap::new(),
             sapling: None,
             transparent: TransparentState::default(),
@@ -574,6 +582,7 @@ impl Wallet {
             imported: vec![],
             labels: BTreeMap::new(),
             pending: vec![],
+            atomic_orders: BTreeMap::new(),
             coinbase_cache: BTreeMap::new(),
             sapling: Some(crate::sapling::SaplingState::new(birthday.max(1))),
             transparent: TransparentState::default(),
@@ -1437,6 +1446,11 @@ impl Wallet {
             }
         }
         self.data.pending = keep;
+        // Expiry takes effect immediately after the deadline. Keep the
+        // binding for a short rollback, then retire it during normal sync.
+        let prior = self.data.atomic_orders.len();
+        self.data.atomic_orders.retain(|_, h| h.until.saturating_add(crate::sapling::REORG_DEPTH) >= settled_at.min(tip));
+        changed |= self.data.atomic_orders.len() != prior;
         if self.data.pending.len() != before || new_addresses > 0 {
             changed = true;
         }
@@ -1491,7 +1505,8 @@ impl Wallet {
         self.data.pending.iter().flat_map(|p| p.nullifiers.iter().cloned()).collect()
     }
 
-    fn spendable_orchard_notes(&self) -> Vec<crate::orchard_pool::OrchardNoteRec> {
+    // Only the order-aware selector may promote these to spendable funds.
+    fn unlocked_orchard_notes(&self) -> Vec<crate::orchard_pool::OrchardNoteRec> {
         let locked = self.locked_nullifiers();
         let Some(st) = &self.data.sapling else { return vec![] };
         let Some(h) = st.scanned_height() else { return vec![] };
@@ -1500,6 +1515,10 @@ impl Wallet {
             .filter(|n| n.spent_in.is_none() && !locked.contains(&n.nullifier) && n.height <= h)
             .cloned()
             .collect()
+    }
+
+    fn spendable_orchard_notes(&self) -> Vec<crate::orchard_pool::OrchardNoteRec> {
+        self.orchard_funds().0
     }
 
     /// Sapling notes a payment built now may spend: none where the network has no Sapling.
@@ -1779,7 +1798,9 @@ impl Wallet {
             b.sapling_frozen = sapling;
         }
         b.shielded_pending = self.data.pending.iter().filter(z_pending).map(|p| p.shielded_change).sum();
-        b.orchard_spendable = self.spendable_orchard_notes().iter().map(|n| n.value).sum();
+        let (available, protected) = self.orchard_funds();
+        b.orchard_spendable = available.iter().map(|n| n.value).sum();
+        b.atomic_protected = protected;
         b.orchard_pending = self.data.pending.iter().filter(z_pending).map(|p| p.orchard_change).sum();
         b.total = b.spendable
             + b.immature
@@ -1788,6 +1809,7 @@ impl Wallet {
             + b.shielded_spendable
             + b.shielded_pending
             + b.orchard_spendable
+            + b.atomic_protected
             + b.orchard_pending;
         b
     }
@@ -2949,7 +2971,13 @@ impl Wallet {
                     return Err(WalletError::PreviewStale("an input was spent or is no longer spendable".into()));
                 }
                 let notes = self.spendable_notes();
-                let onotes = self.spendable_orchard_notes();
+                // Recheck live reservations even for previews made before a
+                // hold. The sole exception comes from a private sale plan,
+                // never from the supplied memo or preview kind.
+                let onotes = match &st.atomic {
+                    Some(sale) => sale.notes_for_signing(self)?,
+                    None => self.spendable_orchard_notes(),
+                };
                 if let Some(nf) = st.reserved_nf.as_deref() {
                     if !onotes.iter().any(|n| n.nullifier == nf)
                         || plan.orchard_notes.iter().any(|n| n.nullifier == nf)

@@ -1,4 +1,5 @@
-//! Tauri boundary. Social data never enters the wallet file. The only
+//! Tauri boundary. Only opaque order identifiers, funding commitments
+//! and deadlines enter the encrypted wallet for V2 protection. The only
 //! permitted public link to mail is an explicitly selected signed public card.
 mod chain;
 mod ipfs;
@@ -550,6 +551,19 @@ pub(super) fn run(app: &App, mut req: Request) -> Result<Value, String> {
                 return Err("Community already open".into());
             }
             let v = Vault::open(&path, network, &password)?;
+            // Reconcile existing orders on upgrade, before accepting any
+            // community action. Keep the wallet -> vault lock order.
+            drop(guard);
+            let mut wallet = super::lock_for(&app.wallet, super::WALLET_WAIT)?;
+            let mut guard = lock(&session.vault);
+            if app.mail_epoch.load(Ordering::SeqCst) != epoch
+                || !app.unlocked.load(Ordering::SeqCst) || guard.is_some()
+            {
+                return Err(LOCKED.into());
+            }
+            let w = wallet.as_mut().filter(|w| w.network() == state.network).ok_or(LOCKED)?;
+            chain::reconcile(w, &v, &v.chain)?;
+            super::fill_view(&mut lock(&app.view), w);
             let result = v.snapshot();
             *guard = Some(v);
             return Ok(result);

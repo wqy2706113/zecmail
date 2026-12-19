@@ -46,7 +46,7 @@
   const date=sec=>sec?new Date(sec*1000).toISOString().slice(0,16).replace('T',' ')+' UTC':'—';
   const pair=(key,value)=>el('div','pair',el('span','dim',key),el('code','',String(value)));
   const more=()=>tr('显示更多','Show more');
-  const edition=()=>tr('v0.1.2 历史修复版','v0.1.2 · History 1');
+  const edition=()=>tr('v0.1.2 历史修复版 · 只读社区','v0.1.2 · History 2 · Viewer');
   let toastID;
   function notify(s) {
     clearTimeout(toastID);const bar=$('notice');bar.textContent=s;bar.hidden=false;
@@ -414,7 +414,7 @@
     draw();
     side.append(el('section','box',el('h2','mini',icon('market'),tr('行情说明','Price history')),
       el('p','dim',tr('小时、日线与周线基于快照收录的实际成交。单笔挂单不会生成 K 线。','Hourly, daily and weekly candles use completed sales in the snapshot. Listings do not create candles.')),
-      el('p','gold',tr('行情只供查阅。请勿向挂单地址直接转账。','Read-only history. Never pay a listing directly.'))),studioPromo());
+      el('p','gold',tr('此市场只读，不能下单、核对或保留钱包资金。请在原设备处理订单，勿向挂单地址直接转账。','This market is read-only. It cannot place orders, check or reserve wallet funds. Manage orders on the original device. Never pay a listing directly.'))),studioPromo());
   }
   function save(blob,name) {
     const link=document.createElement('a'),url=URL.createObjectURL(blob);

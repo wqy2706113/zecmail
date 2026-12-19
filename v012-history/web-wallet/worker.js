@@ -45,6 +45,8 @@
   }
   const view=()=>run('view');
   async function sync(client) {
+    stopped=false;
+    let guard=run('guard_begin');
     const tip=await probe(client);
     let {height,hash,birthday}=view();
     if(!validHeight(birthday)||birthday<1||birthday>tip.blocks+1)fail('BIRTHDAY');
@@ -58,8 +60,28 @@
       ({height,hash}=first);await persist();
     }
     if(!validHeight(height)||!key(hash)||height>tip.blocks||await client('getblockhash',[height])!==hash)fail('HASH');
+    if(!validHeight(guard?.height)||!key(guard.hash)||tip.blocks<8356)fail('ZSYNC');
+    if(guard.height>8355&&(guard.height>height||await client('getblockhash',[guard.height])!==guard.hash)){
+      guard=run('guard_reset');
+    }
+    function protect(n,raw){
+      const next=run('guard_block',{height:n,raw});
+      if(next.height!==n||!key(next.hash))fail('ZSYNC');
+      guard=next;
+    }
+    // Replaying the same seed can start after a hold. Ignore local forum
+    // snapshots and validate the original bytes from the registry origin.
+    while(!stopped&&guard.height<height){
+      postMessage({kind:'progress',phase:'reservations',height:guard.height,total:height});
+      const batch=await client.blocks(guard.height+1,Math.min(12,height-guard.height));
+      for(const raw of batch){
+        if(stopped)break;
+        protect(guard.height+1,raw);
+      }
+      if(!stopped&&guard.height<height)await new Promise(resolve=>setTimeout(resolve,180));
+    }
+    if(!stopped&&guard.height===height&&guard.hash!==hash)fail('ZSYNC');
     const start=height;
-    stopped=false;
     const progress=()=>postMessage({kind:'progress',height,total:tip.blocks,start});
     progress();
     while(!stopped&&height<tip.blocks) {
@@ -69,6 +91,10 @@
       if(typeof raw!=='string'||raw.length%2||!/^[a-fA-F0-9]+$/.test(raw))fail('NETWORK');
       const next=run('block',{height:blockHeight,raw});
       if(next.height!==blockHeight||!key(next.hash))fail('HASH');
+      if(blockHeight>guard.height){
+        protect(blockHeight,raw);
+        if(guard.hash!==next.hash)fail('ZSYNC');
+      }
       ({height,hash}=next);
       if((height-start)%25===0||height===tip.blocks){
         if(await client('getblockhash',[height])!==hash)fail('HASH');
@@ -77,6 +103,10 @@
       progress();
     }
     if(stopped&&height<tip.blocks&&(height-start)%25!==0)await persist();
+    if(!stopped){
+      const latest=await probe(client);
+      if(latest.blocks!==height||latest.hash!==hash||run('guard_check',{tip:latest}).ready!==true)fail('ZSYNC');
+    }
     return {view:view(),tip,stopped};
   }
   async function preview(req){
@@ -125,6 +155,12 @@
     const {raw,txid,expiry}=signed;
     if(typeof raw!=='string'||!/^[0-9a-fA-F]+$/.test(raw)||!key(txid)||!validHeight(expiry)||expiry<=tip.blocks||
       (again&&txid!==req.txid))fail('PREVIEW');
+    // Generating an Orchard proof can take minutes. Keep the signed pending
+    // record but do not broadcast against a tip we have not checked.
+    const latest=await probe(client);
+    if(latest.blocks!==tip.blocks||latest.hash!==tip.hash){
+      run('guard_begin');fail('ZSTALE');
+    }
     let accepted=false;
     try{accepted=await client('sendrawtransaction',[raw])===txid;}catch(_){/* May have reached the node. */}
     return {txid,accepted,view:view()};

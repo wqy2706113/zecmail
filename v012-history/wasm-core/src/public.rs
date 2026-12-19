@@ -331,7 +331,7 @@ pub(crate) fn valid_tip_address(network: Network, address: &str) -> bool {
             .is_ok_and(|ua| ua.is_some_and(|r| r.orchard.is_some()))
 }
 
-fn valid_binding(e: &Event) -> bool {
+pub(crate) fn valid_binding(e: &Event) -> bool {
     if e.kind != "zbind" || e.profile.is_some() || !e.media.is_empty() || e.text.len() > 256 {
         return false;
     }
@@ -358,4 +358,4 @@ pub fn atomic_sale_key(order: &str) -> [u8; 32] {
 }
 
 }
-use recovery::{atomic_marker_hash, atomic_sale_key};
+pub(crate) use recovery::{atomic_marker_hash, atomic_sale_key};

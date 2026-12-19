@@ -17,7 +17,7 @@ def build_deb(gui, config, binary, stage, prefix):
     header = output("readelf", "-h", binary)
     if "ELF64" not in header or "X86-64" not in header:
         raise SystemExit("Invalid amd64 ELF binary")
-    version = config["version"].replace("-", "~", 1) + "-2"
+    version = config["version"].replace("-", "~", 1) + "-3"
     maintainer = os.environ.get("DEB_MAINTAINER", "ZecMail local build <builder@localhost.invalid>")
     if not maintainer or not maintainer.isprintable():
         raise SystemExit("Invalid DEB_MAINTAINER")

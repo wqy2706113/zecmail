@@ -50,15 +50,207 @@ fn check_expiry(target: u32, expiry: u32) -> Result<()> {
     Ok(())
 }
 
+/// A signed hold binds the buyer to a single positive Orchard input. Store
+/// its listing-scoped marker even when a rescan hasn't found the note yet.
+/// Never infer a new binding from whichever input is largest after restart.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(super) struct Protection {
+    listing: String,
+    marker: String,
+    pub(super) until: u32,
+}
+
+impl Protection {
+    fn matches(&self, nf: &str) -> bool {
+        atomic_marker_hash(&self.listing, nf) == self.marker
+    }
+}
+
+fn unavailable() -> WalletError {
+    WalletError::Refused("Atomic funding note unavailable".into())
+}
+
+impl Wallet {
+    // A remote tip advancing ahead of our local scan cannot unlock an input.
+    fn protection_height(&self) -> u32 {
+        self.data
+            .sapling
+            .as_ref()
+            .and_then(|s| s.scanned_height())
+            .unwrap_or(0)
+            .min(self.chain_tip())
+    }
+
+    /// A hold can be active before its Orchard input has been rediscovered.
+    pub fn has_atomic_order(&self, order: &str) -> bool {
+        self.data
+            .atomic_orders
+            .get(order)
+            .is_some_and(|p| p.until >= self.protection_height())
+    }
+
+    /// Identify an existing hold after restoring a spending wallet on another
+    /// device. A pending send can still expire, so it does not erase ownership.
+    /// No unconfirmed change, viewing-only accounts or spent inputs qualify.
+    pub fn owns_atomic_marker(&self, listing: &str, marker: &str) -> bool {
+        if self.is_watch_only() || check_id(listing).is_err() || check_id(marker).is_err() {
+            return false;
+        }
+        let Some(s) = self.data.sapling.as_ref() else {
+            return false;
+        };
+        let Some(scanned) = s.scanned_height() else {
+            return false;
+        };
+        s.orchard_notes().iter().any(|n| {
+            n.value > 0
+                && n.height <= scanned
+                && n.spent_in.is_none()
+                && atomic_marker_hash(listing, &n.nullifier) == marker
+        })
+    }
+
+    /// Called for an approved, locally signed hold before preparing broadcast,
+    /// or when reconciling this buyer's verified V2 order in Community.
+    /// The same order may receive a corrected mined deadline but can never
+    /// change its listing or funding marker.
+    pub fn protect_atomic_order(
+        &mut self,
+        order: &str,
+        listing: &str,
+        marker: &str,
+        until: u32,
+    ) -> Result<()> {
+        if self.is_watch_only() {
+            return Ok(());
+        }
+        check_id(order)?;
+        check_id(listing)?;
+        check_id(marker)?;
+        if order == listing || until == 0 {
+            return Err(unavailable());
+        }
+        if let Some(old) = self.data.atomic_orders.get(order) {
+            if old.listing != listing || old.marker != marker {
+                return Err(unavailable());
+            }
+            if old.until == until {
+                return Ok(());
+            }
+        }
+        let h = self.protection_height();
+        if until < h {
+            return self.release_atomic_order(order);
+        }
+        let record = Protection {
+            listing: listing.into(),
+            marker: marker.into(),
+            until,
+        };
+        // Legacy orders can share an input. Keep every verified order so
+        // retiring one cannot unlock another. New holds are selected only
+        // from unprotected funds, including in the signing recheck.
+        self.persist_protection(order, Some(record))
+    }
+
+    /// Only called on a verified terminal state or a definitive failure.
+    /// Pending wallet spends retain their own independent input locks.
+    pub fn release_atomic_order(&mut self, order: &str) -> Result<()> {
+        check_id(order)?;
+        self.persist_protection(order, None)
+    }
+
+    fn persist_protection(&mut self, order: &str, next: Option<Protection>) -> Result<()> {
+        let old = self.data.atomic_orders.remove(order);
+        if let Some(p) = next {
+            self.data.atomic_orders.insert(order.into(), p);
+        } else if old.is_none() {
+            return Ok(());
+        }
+        if let Err(err) = self.save() {
+            self.data.atomic_orders.remove(order);
+            if let Some(p) = old {
+                self.data.atomic_orders.insert(order.into(), p);
+            }
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// Count a note at most once. Spent and pending inputs are removed before
+    /// classification, so pending change never appears alongside its input.
+    fn classify_orchard(&self, except: Option<&str>) -> (Vec<OrchardNoteRec>, u64) {
+        let mut notes = self.unlocked_orchard_notes();
+        let mut protected = 0;
+        let height = self.protection_height();
+        notes.retain(|n| {
+            let held = self.data.atomic_orders.iter().any(|(id, hold)| {
+                Some(id.as_str()) != except && height <= hold.until && hold.matches(&n.nullifier)
+            });
+            if held {
+                protected += n.value;
+            }
+            !held
+        });
+        (notes, protected)
+    }
+
+    pub(super) fn orchard_funds(&self) -> (Vec<OrchardNoteRec>, u64) {
+        self.classify_orchard(None)
+    }
+
+    pub fn atomic_protected_value(&self) -> u64 {
+        self.orchard_funds().1
+    }
+
+    /// Old clients may have made a hold before local protection existed.
+    /// Such a purchase may use ordinary unprotected funds but cannot bypass
+    /// another hold by reusing its marker or presenting the same order ID.
+    fn settlement_notes(
+        &self,
+        order: &str,
+        listing: &str,
+        marker: &str,
+        deadline: u32,
+    ) -> Result<(Vec<OrchardNoteRec>, bool)> {
+        if let Some(hold) = self.data.atomic_orders.get(order) {
+            if hold.listing != listing
+                || hold.marker != marker
+                || deadline > hold.until
+                || self.protection_height() > hold.until
+            {
+                return Err(unavailable());
+            }
+            Ok((self.classify_orchard(Some(order)).0, true))
+        } else {
+            Ok((self.spendable_orchard_notes(), false))
+        }
+    }
+}
+
 /// This value can only be created by the dedicated purchase preview. It is
 /// stored privately under the preview id and consumed once when signing.
 pub(super) struct Sale {
     order: String,
+    listing: String,
+    marker: String,
+    protected: bool,
     required_nf: String,
     deadline: u32,
 }
 
 impl Sale {
+    pub(super) fn notes_for_signing(&self, w: &Wallet) -> Result<Vec<OrchardNoteRec>> {
+        let (notes, protected) =
+            w.settlement_notes(&self.order, &self.listing, &self.marker, self.deadline)?;
+        if (self.protected && !protected)
+            || atomic_marker_hash(&self.listing, &self.required_nf) != self.marker
+        {
+            return Err(unavailable());
+        }
+        Ok(notes)
+    }
+
     pub(super) fn authorize(
         &self,
         preview: &SendPreview,
@@ -122,8 +314,8 @@ impl Wallet {
         Ok(())
     }
 
-    /// Select the largest currently spendable positive Orchard note. This
-    /// commitment does not lock it. A spend elsewhere invalidates the marker.
+    /// Select the largest unprotected positive Orchard note. Previewing
+    /// does not reserve funds. The approved hold installs the protection.
     pub fn atomic_marker(&self, listing: &str) -> Result<String> {
         check_id(listing)?;
         self.check_atomic_wallet()?;
@@ -244,7 +436,7 @@ impl Wallet {
         );
         self.sync_if_auto()?;
         self.check_atomic_wallet()?;
-        let notes = self.orchard_notes_now();
+        let (notes, protected) = self.settlement_notes(order, listing, marker, deadline)?;
         let required = find_marker(&notes, listing, marker)?;
         let plan = self.fund_with_constraints(&[], &[], &notes, planned, Some(required), 0)?;
         let target = self.chain_tip() + 1;
@@ -259,6 +451,9 @@ impl Wallet {
         state.preview = p.clone();
         state.atomic = Some(Sale {
             order: order.into(),
+            listing: listing.into(),
+            marker: marker.into(),
+            protected,
             required_nf: required.into(),
             deadline,
         });
@@ -308,6 +503,350 @@ mod tests {
         assert!(check_expiry(201, 205).is_ok());
         assert!(check_expiry(202, 205).is_err());
         assert!(check_expiry(209, 205).is_err());
+    }
+
+    fn add_note(w: &mut Wallet, i: u8, value: u64) {
+        w.data
+            .sapling
+            .as_mut()
+            .unwrap()
+            .tip
+            .as_mut()
+            .unwrap()
+            .orchard_notes
+            .push(orchard_note(i, value, 100));
+    }
+
+    #[test]
+    fn atomic_protection_survives_encrypted_restart_and_expires_after_local_deadline() {
+        let _g = crate::params::REGTEST_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = social_test_wallet(dir.path());
+        let path = w.path.clone();
+        let listing = "1".repeat(64);
+        let order = "2".repeat(64);
+        let marker = w.atomic_marker(&listing).unwrap();
+        assert!(w
+            .protect_atomic_order("bad", &listing, &marker, 220)
+            .is_err());
+        assert!(w
+            .protect_atomic_order(&order, &listing, &marker, 0)
+            .is_err());
+        w.protect_atomic_order(&order, &listing, &marker, 300)
+            .unwrap();
+        let sealed = std::fs::read(&path).unwrap();
+        for field in [&order, &listing, &marker] {
+            assert!(!sealed.windows(field.len()).any(|v| v == field.as_bytes()));
+        }
+        w.protect_atomic_order(&order, &listing, &marker, 300)
+            .unwrap();
+        assert_eq!(sealed, std::fs::read(&path).unwrap());
+        assert!(w
+            .protect_atomic_order(&order, &listing, &"4".repeat(64), 220)
+            .is_err());
+        assert!(w
+            .protect_atomic_order(&order, &"5".repeat(64), &marker, 220)
+            .is_err());
+        // Replace the initial worst-case hold with its actual mined deadline.
+        w.protect_atomic_order(&order, &listing, &marker, 220)
+            .unwrap();
+        drop(w);
+        let mut w = Wallet::open(&path, "pw").unwrap();
+        assert!(w.has_atomic_order(&order));
+        assert_eq!(w.atomic_protected_value(), 5_000_000);
+        let b = w.local_balance();
+        assert_eq!(
+            (b.atomic_protected, b.orchard_spendable, b.total),
+            (5_000_000, 0, 5_000_000)
+        );
+        w.data.transparent.height = 221;
+        w.data
+            .sapling
+            .as_mut()
+            .unwrap()
+            .tip
+            .as_mut()
+            .unwrap()
+            .height = 220;
+        assert!(w.has_atomic_order(&order));
+        assert_eq!(w.local_balance().orchard_spendable, 0);
+        w.data
+            .sapling
+            .as_mut()
+            .unwrap()
+            .tip
+            .as_mut()
+            .unwrap()
+            .height = 221;
+        assert!(!w.has_atomic_order(&order));
+        assert_eq!(w.atomic_protected_value(), 0);
+        assert_eq!(w.local_balance().orchard_spendable, 5_000_000);
+        // A short rollback across the deadline restores protection.
+        w.data
+            .sapling
+            .as_mut()
+            .unwrap()
+            .tip
+            .as_mut()
+            .unwrap()
+            .height = 220;
+        assert_eq!(w.atomic_protected_value(), 5_000_000);
+        w.release_atomic_order(&order).unwrap();
+        w.release_atomic_order(&order).unwrap();
+        drop(w);
+        // Empty registries are omitted, mirroring an older wallet file.
+        let w = Wallet::open(&path, "pw").unwrap();
+        assert!(!w.has_atomic_order(&order));
+        assert_eq!(w.local_balance().orchard_spendable, 5_000_000);
+        crate::params::set_regtest_nu1_height(None);
+        crate::params::set_regtest_nu2_height(None);
+    }
+
+    #[test]
+    fn atomic_protection_blocks_ordinary_sends_and_preexisting_previews() {
+        let _g = crate::params::REGTEST_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = social_test_wallet(dir.path());
+        let listing = "1".repeat(64);
+        let order = "2".repeat(64);
+        let marker = w.atomic_marker(&listing).unwrap();
+        let (sale, frames) = payments(&order);
+        let mail = ["ZMAIL1:test".to_string()];
+        let prior = [
+            w.preview_social_memos(&frames).unwrap(),
+            w.mail_preview_transaction(&sale.to, &mail).unwrap(),
+            w.preview_send_shielded(&sale.to, sale.amount, None)
+                .unwrap(),
+            w.preview_send_many_shielded(std::slice::from_ref(&sale))
+                .unwrap(),
+            w.preview_atomic_split().unwrap(),
+        ];
+        w.protect_atomic_order(&order, &listing, &marker, 220)
+            .unwrap();
+        for p in prior {
+            assert!(matches!(w.sign_send(&p), Err(WalletError::PreviewStale(_))));
+        }
+        assert!(w.data.pending.is_empty());
+        assert!(w.preview_social_memos(&frames).is_err());
+        assert!(w.mail_preview_transaction(&sale.to, &mail).is_err());
+        assert!(w
+            .preview_send_shielded(&sale.to, sale.amount, None)
+            .is_err());
+        assert!(w
+            .preview_send_many_shielded(std::slice::from_ref(&sale))
+            .is_err());
+        assert!(w.preview_atomic_split().is_err());
+        assert!(w.atomic_marker(&listing).is_err());
+        assert!(w
+            .preview_atomic_reservation(&frames, &listing, &marker)
+            .is_err());
+        // New receipts remain usable. No blanket ban on posts or payments.
+        add_note(&mut w, 42, 700_000);
+        let b = w.local_balance();
+        assert_eq!(
+            (b.orchard_spendable, b.atomic_protected, b.total),
+            (700_000, 5_000_000, 5_700_000)
+        );
+        for p in [
+            w.preview_social_memos(&frames).unwrap(),
+            w.mail_preview_transaction(&sale.to, &mail).unwrap(),
+            w.preview_send_shielded(&sale.to, sale.amount, None)
+                .unwrap(),
+            w.preview_send_many_shielded(std::slice::from_ref(&sale))
+                .unwrap(),
+            w.preview_atomic_split().unwrap(),
+        ] {
+            assert_eq!(p.total_in, 700_000);
+        }
+        assert_ne!(marker, w.atomic_marker(&listing).unwrap());
+        assert!(w
+            .preview_atomic_reservation(&frames, &listing, &marker)
+            .is_err());
+        let p = w
+            .preview_atomic_purchase(&sale, &frames, &listing, &marker, &order, 220)
+            .unwrap();
+        assert_eq!(p.total_in, 5_000_000);
+        w.release_atomic_order(&order).unwrap();
+        assert!(w.sign_send(&p).is_err());
+        assert!(w.data.pending.is_empty());
+        crate::params::set_regtest_nu1_height(None);
+        crate::params::set_regtest_nu2_height(None);
+    }
+
+    #[test]
+    fn atomic_protection_binds_exact_order_and_prevents_cross_order_supplemental_spends() {
+        let _g = crate::params::REGTEST_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = social_test_wallet(dir.path());
+        let (listing, order) = ("1".repeat(64), "2".repeat(64));
+        let (other_listing, other_order) = ("3".repeat(64), "4".repeat(64));
+        let marker = w.atomic_marker(&listing).unwrap();
+        let same_input = w.atomic_marker(&other_listing).unwrap();
+        let (mut sale, frames) = payments(&order);
+        let (other_sale, _) = payments(&other_order);
+        let legacy = w
+            .preview_atomic_purchase(
+                &other_sale,
+                &frames,
+                &other_listing,
+                &same_input,
+                &other_order,
+                220,
+            )
+            .unwrap();
+        w.protect_atomic_order(&order, &listing, &marker, 220)
+            .unwrap();
+        assert!(w.sign_send(&legacy).is_err());
+        assert!(w
+            .preview_atomic_purchase(
+                &other_sale,
+                &frames,
+                &other_listing,
+                &same_input,
+                &other_order,
+                220
+            )
+            .is_err());
+        assert!(w
+            .preview_atomic_purchase(&other_sale, &frames, &listing, &marker, &other_order, 220)
+            .is_err());
+        assert!(w
+            .preview_atomic_purchase(&sale, &frames, &other_listing, &same_input, &order, 220)
+            .is_err());
+        assert!(w
+            .preview_atomic_purchase(&sale, &frames, &listing, &marker, &order, 221)
+            .is_err());
+        add_note(&mut w, 42, 6_000_000);
+        let other_marker = w.atomic_marker(&other_listing).unwrap();
+        let wrong = w.atomic_marker(&listing).unwrap();
+        assert!(w
+            .preview_atomic_purchase(&sale, &frames, &listing, &wrong, &order, 220)
+            .is_err());
+        sale.amount = 5_100_000;
+        let old = w
+            .preview_atomic_purchase(&sale, &frames, &listing, &marker, &order, 220)
+            .unwrap();
+        assert_eq!(old.total_in, 11_000_000);
+        w.protect_atomic_order(&other_order, &other_listing, &other_marker, 220)
+            .unwrap();
+        assert!(w.sign_send(&old).is_err());
+        assert!(w
+            .preview_atomic_purchase(&sale, &frames, &listing, &marker, &order, 220)
+            .is_err());
+        add_note(&mut w, 43, 300_000);
+        let p = w
+            .preview_atomic_purchase(&sale, &frames, &listing, &marker, &order, 220)
+            .unwrap();
+        assert_eq!((p.orchard_notes, p.total_in), (2, 5_300_000));
+        assert_eq!(w.atomic_protected_value(), 11_000_000);
+        assert_eq!(w.local_balance().orchard_spendable, 300_000);
+        assert!(w.data.pending.is_empty());
+        crate::params::set_regtest_nu1_height(None);
+        crate::params::set_regtest_nu2_height(None);
+    }
+
+    #[test]
+    fn atomic_legacy_holds_sharing_one_note_do_not_double_count_or_unlock_each_other() {
+        let _g = crate::params::REGTEST_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = social_test_wallet(dir.path());
+        let (listing, order) = ("1".repeat(64), "2".repeat(64));
+        let (other_listing, other_order) = ("3".repeat(64), "4".repeat(64));
+        let marker = w.atomic_marker(&listing).unwrap();
+        let same_input = w.atomic_marker(&other_listing).unwrap();
+        assert!(w.owns_atomic_marker(&listing, &marker));
+        assert!(!w.owns_atomic_marker(&other_listing, &marker));
+        assert!(!w.owns_atomic_marker("bad", &marker));
+        w.protect_atomic_order(&order, &listing, &marker, 220)
+            .unwrap();
+        w.protect_atomic_order(&other_order, &other_listing, &same_input, 230)
+            .unwrap();
+        assert!(w.has_atomic_order(&order) && w.has_atomic_order(&other_order));
+        assert_eq!(w.local_balance().atomic_protected, 5_000_000);
+        assert_eq!(w.local_balance().total, 5_000_000);
+        assert!(w.atomic_marker(&listing).is_err());
+        w.release_atomic_order(&order).unwrap();
+        assert!(w.owns_atomic_marker(&other_listing, &same_input));
+        assert_eq!(w.local_balance().orchard_spendable, 0);
+        assert_eq!(w.atomic_protected_value(), 5_000_000);
+        w.data
+            .sapling
+            .as_mut()
+            .unwrap()
+            .tip
+            .as_mut()
+            .unwrap()
+            .orchard_notes[0]
+            .spent_in = Some("ab".repeat(32));
+        assert!(!w.owns_atomic_marker(&other_listing, &same_input));
+        assert_eq!(w.atomic_protected_value(), 0);
+        crate::params::set_regtest_nu1_height(None);
+        crate::params::set_regtest_nu2_height(None);
+    }
+
+    #[test]
+    fn atomic_protection_handles_missing_notes_and_write_failures() {
+        let _g = crate::params::REGTEST_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = social_test_wallet(dir.path());
+        let listing = "1".repeat(64);
+        let order = "2".repeat(64);
+        let marker = w.atomic_marker(&listing).unwrap();
+        let path = w.path.clone();
+        // Use a file as the would-be parent directory, forcing storage failure.
+        w.path = path.join("impossible.wallet");
+        assert!(w
+            .protect_atomic_order(&order, &listing, &marker, 220)
+            .is_err());
+        assert!(!w.has_atomic_order(&order));
+        w.path = path.clone();
+        let original = w
+            .data
+            .sapling
+            .as_mut()
+            .unwrap()
+            .tip
+            .as_mut()
+            .unwrap()
+            .orchard_notes
+            .pop()
+            .unwrap();
+        assert!(!w.owns_atomic_marker(&listing, &marker));
+        w.protect_atomic_order(&order, &listing, &marker, 220)
+            .unwrap();
+        assert!(w.has_atomic_order(&order));
+        assert_eq!(w.atomic_protected_value(), 0);
+        add_note(&mut w, 42, 7_000_000);
+        let (sale, frames) = payments(&order);
+        assert!(w
+            .preview_atomic_purchase(&sale, &frames, &listing, &marker, &order, 220)
+            .is_err());
+        w.data
+            .sapling
+            .as_mut()
+            .unwrap()
+            .tip
+            .as_mut()
+            .unwrap()
+            .orchard_notes
+            .push(original);
+        assert_eq!(w.atomic_protected_value(), 5_000_000);
+        assert_eq!(w.local_balance().orchard_spendable, 7_000_000);
+        w.path = path.join("impossible.wallet");
+        assert!(w.release_atomic_order(&order).is_err());
+        assert_eq!(w.atomic_protected_value(), 5_000_000);
+        crate::params::set_regtest_nu1_height(None);
+        crate::params::set_regtest_nu2_height(None);
     }
 
     #[test]
@@ -463,6 +1002,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut w = social_test_wallet(dir.path());
         let marker = w.atomic_marker(&listing).unwrap();
+        w.protect_atomic_order(&order, &listing, &marker, 220)
+            .unwrap();
         let p = w
             .preview_atomic_purchase(&sale, &frames, &listing, &marker, &order, 220)
             .unwrap();
@@ -472,6 +1013,10 @@ mod tests {
         assert_eq!(p.recipients[0], sale);
         assert_eq!(p.recipients[1..], frames);
         let signed = w.sign_send(&p).unwrap();
+        let b = w.local_balance();
+        assert_eq!((b.atomic_protected, b.orchard_spendable), (0, 0));
+        assert_eq!((b.orchard_pending, b.total), (p.change, p.change));
+        assert!(w.has_atomic_order(&order));
         assert!(w.sign_send(&p).is_err());
         assert!(w.discard_unpublished_social(&signed).is_err());
         let raw = hex::decode(signed.raw_hex).unwrap();

@@ -45,7 +45,7 @@ def build_app(gui, config, binary, stage, prefix, target, *, dmg):
             "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": numeric,
             "CFBundleVersion": numeric,
-            "CFBundleGetInfoString": f"ZecMail {version} History 1",
+            "CFBundleGetInfoString": f"ZecMail {version} History 2",
             "LSMinimumSystemVersion": os.environ["MACOSX_DEPLOYMENT_TARGET"],
             "NSHighResolutionCapable": True,
             "NSHumanReadableCopyright": config["bundle"]["copyright"],

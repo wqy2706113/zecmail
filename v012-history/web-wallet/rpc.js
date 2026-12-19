@@ -32,8 +32,7 @@
     }else if(!hash(x))fail();
     return x;
   };
-  async function bounded(res){
-    const max=4200000;
+  async function bounded(res,max=4200000){
     if(!res.ok||Number(res.headers.get('content-length'))>max||!res.body)fail();
     const reader=res.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
     let n=0,s='';
@@ -53,7 +52,7 @@
     try{url=new URL(endpoint)}catch{fail()}
     if(url.username||url.password||url.hash||url.search||
        !(url.protocol==='https:'||url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)))fail();
-    let seq=0,connected=false;
+    let seq=0,connected=false,batches=true;
     async function rpc(method,params=[]){
       if(!valid(method,params)||method==='sendrawtransaction'&&!connected)fail();
       const id=++seq,ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),method==='sendrawtransaction'?90000:35000);
@@ -72,8 +71,31 @@
       if(genesis!==GENESIS)fail();
       const head=await rpc('getblockhash',[info.blocks]);
       if(info.bestblockhash!=null&&head!==info.bestblockhash)fail();
+      if(info.initialblockdownload===true||info.headers!=null&&(!height(info.headers)||info.headers>info.blocks))fail();
       connected=true;
       return {chain:'main',blocks:info.blocks,hash:head};
+    };
+    // Backfill public identity history independently of the wallet birthday.
+    // No generic batch bridge, credentials or local wallet information.
+    rpc.blocks=async(start,count)=>{
+      if(!connected||!height(start)||!start||!Number.isInteger(count)||count<1||count>12||!height(start+count-1))fail();
+      if(count===1||!batches)return [await rpc('getblock',[String(start),0])];
+      const queries=Array.from({length:count},(_,i)=>({jsonrpc:'2.0',id:++seq,method:'getblock',params:[String(start+i),0]}));
+      const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),50000);
+      try{
+        const res=await fetch(url.href,{method:'POST',credentials:'omit',mode:'cors',referrerPolicy:'no-referrer',
+          redirect:'error',cache:'no-store',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(queries)});
+        const reply=[400,405,413,415,422,501].includes(res.status)?null:await bounded(res,4200000*count);
+        if(!Array.isArray(reply)){
+          batches=false;return [await rpc('getblock',[String(start),0])];
+        }
+        if(reply.length!==count)fail();
+        return queries.map(q=>{
+          const r=reply.find(x=>x?.id===q.id);
+          if(!record(r)||r.error!=null||r.jsonrpc!==undefined&&r.jsonrpc!=='2.0')fail();
+          return verify('getblock',q.params,r.result);
+        });
+      }catch{fail()}finally{clearTimeout(timer)}
     };
     return rpc;
   }

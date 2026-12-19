@@ -23,6 +23,7 @@ const assert=require('node:assert/strict');
         if(cmd==='mail_inbox_probe')return [{...item,id:1},{...item,id:2,verified:false},
           {...item,id:3,fingerprint:'f'.repeat(64)},{...item,id:4,public_key:'c'.repeat(64)}];
         if(cmd==='mail_contacts_get')return [];
+        if(cmd==='mail_fee_probe'||cmd==='mail_send_preview')throw Error('Not enough spendable funds: this needs 0.00020000 ZMR including the fee, 0.00010000 ZMR is spendable.');
         if(cmd==='mail_network_status')return {network:'regtest',available:true,peers:2,height:10,synced:true};
         if(cmd==='mail_contact_inspect')return item;
         if(cmd==='app_state')return {unlocked:true,needsBackup:false};
@@ -30,12 +31,30 @@ const assert=require('node:assert/strict');
         throw Error('unexpected operation '+cmd);
       }}};
     });
-    for(const locale of ['zh-CN','en','ko-KR']){
+    for(const locale of ['zh-CN','en','ko']){
       await page.goto(pathToFileURL(resolve(__dirname,'../ui/mail.html')).href+'?lang='+locale);
       await page.locator('.list-sender .zi-verified').waitFor();
       assert.equal(await page.locator('.list-sender').count(),4);
       assert.equal(await page.locator('.list-sender .zi-verified').count(),1);
       assert.equal(await page.locator('.mail-reader .zi-verified').count(),1);
+      assert.equal(await page.locator('html').getAttribute('lang'),locale);
+      assert.match(await page.locator('.sidebar footer').innerText(),/ZecMail v0\.1\.2 · History 2/);
+      await page.click('#compose');
+      await page.fill('#mail-to','nuregtest1example');
+      await page.fill('#mail-subject','mock');
+      await page.fill('#mail-body','draft');
+      for(const [action,result] of [['#mail-fee-preview','#mail-fee-result'],['#mail-send-prepare','#mail-send-status']]) {
+        await page.click(action);
+        await page.waitForFunction(id=>document.querySelector(id).textContent.includes('V2'),result);
+        const content=await page.locator(result).textContent();
+        assert.match(content,({'zh-CN':/锁单保护/,ko:/예약 보호/,en:/protected for V2/})[locale]);
+        assert.match(content,/0\.00020000 ZMR/);
+        assert.match(content,/0\.00010000 ZMR/);
+        assert.equal(await page.locator('#mail-send-panel').isVisible(),false);
+        assert.equal(await page.locator('#mail-body').inputValue(),'draft');
+        assert.equal(await page.locator(action).isDisabled(),false);
+      }
+      await page.click('#mail-compose-close');
       await page.click('#contacts-open');
       await page.fill('#contact-card','{}');
       await page.locator('#contact-preview .zi-verified').waitFor();

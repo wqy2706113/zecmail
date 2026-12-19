@@ -42,6 +42,25 @@ function splitFixture() {
   return {s,a,q,calls,call,flow:new Payment(call,s,a,ownAddress)};
 }
 
+test('a buyer with an active V2 reservation cannot split or reserve a second listing',async()=>{
+  const {a,s,calls,flow}=splitFixture();
+  assert.equal(reservable(s,a),true);
+  s.zid.registry.assets[bidID]={...v2().a,id:bidID};
+  assert.equal(reservable(s,a),false);
+  await assert.rejects(flow.preview());
+  assert.deepEqual(calls,[]);
+  s.zid.registry.assets[bidID].offer.buyer=seller;
+  assert.equal(reservable(s,a),true);
+});
+test('a rejected funding preview closes without approval and permits no signing',async()=>{
+  const {a,s}=v2();
+  const calls=[];
+  const flow=new Payment(async op=>{calls.push(op); throw Error('Atomic funding note unavailable');},s,a);
+  await assert.rejects(flow.preview(),/Atomic funding note unavailable/);
+  assert.equal(flow.phase,'closed');
+  await assert.rejects(flow.confirm(true));
+  assert.deepEqual(calls,['z_pay_preview']);
+});
 test('price precision, dust and maximum supply use exact decimal strings',()=>{
   assert.equal(priceOf('0.00000054'),'54');
   assert.equal(priceOf('1.23'),'123000000');
@@ -198,14 +217,18 @@ test('offline UI exercises listing, reservation, cancellation, payment and deliv
       for(const script of ['z-pixel','z-chart','z-market']) await page.addScriptTag({path:file('js',script)});
       const mount=(s,q,focus,options={})=>page.evaluate(([snapshot,quote,focus,options])=>{
         window.instance?.destroy();
-        window.ZID={T:(en,zh)=>zh};
-        window.ZecI18n={locale:()=> 'zh-CN',display:x=>x};
+        const lang=options.lang||'zh-CN';
+        window.ZID={T:(en,zh,ko)=>lang==='zh-CN'?zh:lang==='ko-KR'?ko:en};
+        window.ZecI18n={locale:()=>lang,display:x=>x};
         window.calls=[];window.preview=null;
         window.api=async(cmd,args)=>{
           if(cmd==='receive_unified_address') return {addr:options.self||quote.address};
           const req=args.req;
           window.calls.push(req);
-          if(req.op==='z_pay_preview') return quote;
+          if(req.op==='z_pay_preview') {
+            if(options.fundingMissing) throw Error('Atomic funding note unavailable');
+            return quote;
+          }
           if(req.op==='z_enable_atomic') return {enabled:req.approved};
           if(req.op==='z_marker') return {split:!!options.split,marker:options.marker};
           if(req.op==='z_split_preview') return quote;
@@ -318,16 +341,37 @@ test('offline UI exercises listing, reservation, cancellation, payment and deliv
       await page.locator('.zmk-check').check();await click('确认向自己转账');
       assert.deepEqual((await calls()).at(-1),{op:'z_split_confirm',id:split.id,approved:true});
       await mount(main,pay,undefined,{marker});await click('查看详情');await click('准备锁单');
+      assert.match(await page.locator('.zmk-protection').innerText(),/整张 Orchard 资金票据/);
       await fits();await click('预览锁单及手续费');
       assert.deepEqual(await calls(),[{op:'z_marker',asset,listing:offerID},['zhold2',asset,offerID+'|'+marker]]);
+      const warnings=(await page.evaluate(()=>window.preview.warnings)).join(' ');
+      for(const pattern of [/整张 Orchard/,/高于售价/,/自动解除/,/旧版或未同步/,/恢复已花费/]) assert.match(warnings,pattern);
       item.offer=locked;main.me=seller;
       await mount(main,pay,asset);await fits();
       assert.equal(await page.locator('.zmk-detail button').count(),0);
+      assert.equal(await page.locator('.zmk-protection').count(),0);
+      main.me=buyer;
+      for(const [lang,info,error] of [
+        ['zh-CN',/旧版或未同步/,/已花费的票据无法恢复/],
+        ['en-US',/older or unsynced/,/cannot be restored/],
+        ['ko-KR',/구버전이나 동기화되지 않은/,/복구할 수 없습니다/]
+      ]) {
+        await mount(main,pay,undefined,{lang,fundingMissing:true});
+        await page.locator('.zmk-card button').click();
+        assert.match(await page.locator('.zmk-protection').innerText(),info);
+        await page.locator('.zmk-detail button.zmk-primary').click();
+        assert.match(await page.locator('.zmk-detail').innerText(),error);
+        assert.equal(await page.locator('.zmk-detail button.zmk-primary').count(),0);
+        assert.deepEqual(await calls(),[{op:'z_pay_preview',asset,order:locked.lock}]);
+        assert.equal(await page.locator('.zmk-check').count(),0);
+        await fits();
+      }
       main.me=buyer;main.chain_tip=29;
       await mount(main,pay);await click('查看详情');
       assert.equal(await page.locator('.zmk-detail button').count(),0);
       main.chain_tip=30;await update(main);await click('预览付款');
       assert.equal(await page.getByRole('button',{name:'确认支付主网 ZMR'}).isDisabled(),true);
+      assert.match(await page.locator('.zmk-protection').innerText(),/其他付款、发帖和邮件/);
       assert.ok((await page.locator('.zmk-detail').innerText()).includes('ZID2:'+locked.lock));
       await fits();main.chain_tip=149;await update(main);
       assert.equal(await page.getByRole('button',{name:'确认支付主网 ZMR'}).count(),0);

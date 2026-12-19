@@ -34,7 +34,9 @@
   const enabledV2=s=>available(s) && s.zid.atomic.enabled===true;
   const listed=(s,a)=>id(a?.id) && id(a.owner) && id(a.offer?.id) &&
     address(a.offer.address,s.network) && money(a.offer.price);
-  const reservable=(s,a)=>ready(s) && enabledV2(s) && listed(s,a) && a.owner!==s.me &&
+  const activeReservation=s=>Object.values(s.zid?.registry?.assets||{}).some(a=>
+    a?.offer?.atomic===true && a.offer.buyer===s.me);
+  const reservable=(s,a)=>ready(s) && enabledV2(s) && listed(s,a) && a.owner!==s.me && !activeReservation(s) &&
     a.offer.atomic===true && !a.offer.lock && !a.offer.buyer;
   const windowValid=o=>height(o.locked_at) && height(o.pay_from) && height(o.pay_until) &&
     height(o.deadline) && o.locked_at<=o.pay_from && o.pay_from<=o.pay_until && o.pay_until<o.deadline;
@@ -81,7 +83,9 @@
       if (this.phase!=='new' || !this.allowed()) throw new Error('stale');
       this.phase='loading';
       const ref=this.split ? {listing:this.a.offer.id} : {order:this.a.offer.lock};
-      const q=await this.call(this.op+'preview',{asset:this.a.id,...ref});
+      let q;
+      try {q=await this.call(this.op+'preview',{asset:this.a.id,...ref});}
+      catch(error) {this.phase='closed';throw error;}
       if (this.phase!=='loading' || !this.allowed() || !matches(q,this.s,this.a,this.splitTo)) {
         this.phase='closed';
         if (token(q?.id)) await this.call(this.op+'cancel',{id:q.id});
@@ -151,9 +155,18 @@
     reserve:['Reserve','锁单','예약'],waitDepth:['Confirmations','等待确认','승인'],settle:['Pay & transfer','付款交割','결제 및 양도'],
     policy:['Required confirmations / reservation window (blocks)','锁单确认数 / 锁定区块数','필요 승인 수 / 예약 기간(블록)'],
     listing:['Listing ID','挂单编号','판매 ID'],marker:['Funding marker','资金标记','자금 표시'],
-    reserveInfo:['The first valid reservation confirmed on-chain wins. Reservation and any self-transfer fees apply even if you lose. No seller payment yet. Use the same wallet and make no other sends before paying.',
-      '首笔在链上确认的有效锁单获得购买权。此步不向卖家付款，未抢到也需承担锁单及已发生的自转手续费。请使用原钱包，在付款前勿另行转账。',
-      '처음 확인된 유효 예약만 구매할 수 있습니다. 예약에 실패해도 예약 및 본인 송금 수수료가 듭니다. 아직 판매자에게 결제되지 않습니다. 결제 전까지 같은 지갑에서 다른 송금을 하지 마세요.'],
+    reserveInfo:['The first valid on-chain reservation wins. Reservation and any self-transfer fees apply even if you lose. This does not pay the seller. Pay later from the same wallet.',
+      '首笔在链上确认的有效锁单获得购买权。此步不向卖家付款，未抢到也需承担锁单及已发生的自转手续费。后续付款须使用原钱包。',
+      '처음 확인된 유효 예약만 구매할 수 있습니다. 예약에 실패해도 예약 및 본인 송금 수수료가 듭니다. 판매자 결제는 나중에 같은 지갑에서 진행하세요.'],
+    protection:['This wallet protects the entire Orchard note bound to the order. It may be worth more than the price. Other payments, posts and mail can use only the remaining funds. Protection ends automatically after settlement or expiry once synced.',
+      '本钱包会保护锁单绑定的整张 Orchard 资金票据，保护金额可能高于售价。其他付款、发帖和邮件只能使用剩余可用余额。成交或到期并同步后，保护自动解除。',
+      '이 지갑은 주문에 연결된 Orchard 노트 전체를 보호하므로 보호 금액이 판매가보다 클 수 있습니다. 다른 결제, 게시물, 메일에는 남은 잔액만 사용할 수 있습니다. 거래가 완료되거나 예약이 만료되면 동기화 후 보호가 자동으로 해제됩니다.'],
+    older:['Check protection in your wallet overview. Do not spend from older or unsynced wallets. This update cannot restore a note already spent.',
+      '请在钱包概览核对锁单保护。勿用旧版或未同步的钱包花费这笔资金，升级无法恢复已花费的票据。',
+      '지갑 개요에서 예약 보호 상태를 확인하세요. 구버전이나 동기화되지 않은 지갑에서 이 자금을 사용하지 마세요. 이미 사용한 노트는 업데이트해도 복구할 수 없습니다.'],
+    oneOrder:['You already have a V2 reservation. Check My requests and sync after settlement or expiry before reserving again.',
+      '你已有一笔 V2 锁单。请在「我的求购」查看，成交或到期并同步后才可再次锁单。',
+      '이미 V2 예약이 있습니다. 내 구매 요청을 확인하세요. 거래 완료 또는 예약 만료 후 동기화하면 다시 예약할 수 있습니다.'],
     start:['Prepare reservation','准备锁单','예약 준비'],hold:['Review reservation and fee','预览锁单及手续费','예약 및 수수료 검토'],
     split:['Review private self-transfer','预览屏蔽自转','비공개 본인 송금 검토'],
     splitInfo:['The wallet needs a separate Orchard note for the reservation. You can send 0.001 ZMR to yourself. Only the fee is spent. Wait for sync and retry the reservation. This does not pay the seller.',
@@ -167,15 +180,19 @@
     window:['Eligible tip heights','可付款时的链顶高度','결제 가능한 체인 높이'],
     height:['Current chain tip','当前链顶高度','현재 체인 높이'],deadline:['Reservation deadline','锁单截止高度','예약 만료 높이'],
     expiry:['Payment expiry','付款交易过期高度','결제 만료 높이'],
-    waiting:['Wait for the required confirmations. Sync the original wallet and avoid other sends.',
-      '请等待锁单确认并同步原钱包，期间勿另行转账。','예약 승인을 기다리고 원래 지갑을 동기화하세요. 다른 송금은 하지 마세요.'],
+    waiting:['Wait for the required confirmations and sync the wallet that made this reservation.',
+      '请等待锁单达到所需确认数，并同步原钱包。','필요한 승인 수를 기다리고 예약한 지갑을 동기화하세요.'],
     late:['Payment window closed. Sync to check the order. Do not send funds directly.',
       '已过可付款窗口。请同步查看订单状态，切勿直接转账。','결제 기한이 지났습니다. 동기화하여 주문을 확인하세요. 직접 송금하지 마세요.'],
     real:['Confirm mainnet payment','确认支付主网 ZMR','메인넷 결제 확인'],
     settling:['Check wallet history and sync until the order settles or expires. Do not pay again.',
       '请核对钱包历史并继续同步，等待订单交割或到期。切勿重复付款。','주문이 처리되거나 만료될 때까지 지갑 내역을 확인하고 동기화하세요. 중복 결제하지 마세요.'],
-    funding:['The original funding note is unavailable. Sync the original wallet. Do not send directly.',
-      '原锁单资金不可用。请同步原钱包，勿直接转账。','예약에 사용한 자금이 없습니다. 원래 지갑을 동기화하세요. 직접 송금하지 마세요.'],
+    funding:['The original V2 funding note is unavailable. Sync the wallet that reserved the order. A note already spent in an older wallet cannot be restored. Never pay the seller directly.',
+      '原锁单资金票据不可用。请同步锁单时使用的钱包。旧版钱包已花费的票据无法恢复。切勿直接向卖家转账。',
+      'V2 예약에 연결된 원래 노트를 사용할 수 없습니다. 예약한 지갑을 동기화하세요. 구버전 지갑에서 이미 사용한 노트는 복구할 수 없습니다. 판매자에게 직접 송금하지 마세요.'],
+    noNote:['No Orchard note is available for a new reservation. Sync your wallet and check its available balance. Protected notes cannot be reused.',
+      '没有可用于新锁单的 Orchard 资金票据。请同步钱包并核对可用余额。受保护的票据不能重复锁单。',
+      '새 예약에 사용할 수 있는 Orchard 노트가 없습니다. 지갑을 동기화하고 사용 가능 잔액을 확인하세요. 보호 중인 노트는 다시 예약할 수 없습니다.'],
     terms:['Only the avatar and its mint ID transfer. Credit, level and mail stay with the original account.',
       '只转移头像和铸造编号。信用、等级和邮箱不随交易转移。',
       '아바타와 발행 ID만 이전합니다. 신용, 레벨, 메일은 원래 계정에 남습니다.'],
@@ -228,6 +245,8 @@
     'Split Orchard funds before reserving':'splitInfo',
     'Atomic funding note unavailable':'funding',
     'Atomic order expires too soon':'late',
+    'Enable atomic orders for this session first':'off',
+    'Check wallet history before another split':'selfSent',
     'Atomic trading not enabled':'off',
     'Atomic order is not payable':'stale',
     'Atomic funding unavailable':'funding',
@@ -262,7 +281,7 @@
     if(o) rows.push(['listing',o.id]);
     if(hold) rows.push(['buyer',s.me],['marker',fields[1]]);
     return {rows:rows.map(([k,v])=>[t(k),v]),
-      warnings:[hold?'reserveInfo':'sellerInfo','automatic','disclosure','terms'].map(t)};
+      warnings:[...(hold?['reserveInfo','protection','older']:['sellerInfo']),'automatic','disclosure','terms'].map(t)};
   }
   function mount(container,{snapshot:s,publish,refresh,profileName,focus}) {
     const reg=s.zid?.registry||{}, me=s.me, net=s.network, isTest=testNet(net);
@@ -347,8 +366,12 @@
       if(o) {
         box.append(pair('listing',o.id),pair('price',format(o.price)),pair('address',o.address));
         if(o.lock) box.append(pair('order',o.lock),pair('buyer',o.buyer));
+        if(o.atomic===true && o.lock && o.buyer===me) box.append(protection());
       }
       return box;
+    }
+    function protection() {
+      return el('div','protection',el('div','sub',t('protection')),el('div','warn',t('older')));
     }
     function showPanel(...nodes) {
       panel.replaceChildren(...nodes);
@@ -365,7 +388,7 @@
       const accept=button('optIn',()=>changeMode(true),'primary');
       showPanel(el('div','detail',el('strong','title',t('v2')+' · '+net.toUpperCase()),
         el('div','warn',t(isTest?'test':'main')),el('div','sub',t('automatic')),
-        pair('policy',policy(s)),el('div','sub',t('reserveInfo')),el('div','sub',t('sellerInfo')),
+        pair('policy',policy(s)),el('div','sub',t('reserveInfo')),protection(),el('div','sub',t('sellerInfo')),
         el('div','warn',t('disclosure')),el('div','warn',t('caution')),
         check('acknowledge',accept),el('div','actions',button('cancel',list),accept)));
     }
@@ -441,9 +464,10 @@
         } else if(o.atomic) {
           box.append(el('div','sub',t('automatic')));
           if(!atomic) box.append(session());
+          else if(activeReservation(live)) box.append(el('div','warn',t('oneOrder')));
           else if(reservable(live,a)) {
             box.append(steps(0),pair('policy',policy(s)),el('div','warn',t('reserveInfo')),
-              el('div','sub',t('disclosure')),button('start',()=>prepare(a,box),'primary'));
+              protection(),el('div','sub',t('disclosure')),button('start',()=>prepare(a,box),'primary'));
           }
         } else if(isTest) {
           const bid=ownBid(o);
@@ -485,7 +509,12 @@
     }
     async function prepare(a,box) {
       if(!fresh(a) || !reservable(live,a)) throw new Error('stale');
-      const r=await ipc('z_marker',{asset:a.id,listing:a.offer.id});
+      let r;
+      try {r=await ipc('z_marker',{asset:a.id,listing:a.offer.id});}
+      catch(e) {
+        if(errors[e?.message]==='funding') throw new Error('noNote');
+        throw e;
+      }
       if(!active() || !fresh(a) || !reservable(live,a)) throw new Error('stale');
       if(r?.split===true) {
         box.lastChild.remove();
@@ -515,7 +544,20 @@
       const own=split ? (await root.api('receive_unified_address'))?.addr : undefined;
       if(!active() || !fresh(a) || (split && !address(own,net))) throw new Error('stale');
       const flow=payment=new Payment(ipc,live,a,own);
-      const quote=await flow.preview();
+      let quote;
+      try { quote=await flow.preview(); }
+      catch(e) {
+        if(!split && active() && fresh(a) && a.offer.atomic && errors[e?.message]==='funding') {
+          current=null;
+          const warning=el('div','warn',t('funding'));
+          const box=details(a);
+          box.append(warning,button('refresh',refresh));
+          showPanel(button('back',list),box);
+          warning.scrollIntoView({block:'nearest'});
+          return;
+        }
+        throw e;
+      }
       if(!active() || !fresh(a)) {await flow.cancel();return;}
       tabs.hidden=true;
       const box=split ? el('div','detail',title(a),pair('asset',a.id),pair('listing',a.offer.id)) : details(a);
@@ -524,7 +566,7 @@
       });
       const confirm=button(split?'selfConfirm':isTest?'confirm':'real',async()=>{
         confirm.disabled=cancel.disabled=true;
-        let txid;
+        let txid,fundingError=false;
         try {
           if(!fresh(a)) {await flow.cancel();throw new Error('stale');}
           txid=await flow.confirm(true);
@@ -534,10 +576,12 @@
             return;
           }
           // A failed response can still mean the wallet broadcast. Never retry.
+          fundingError=!split && errors[e?.message]==='funding';
         }
         if(!active()) return;
         current=null;
         box.replaceChildren(el('strong','warn',t(!txid?'unknown':split?'selfSent':quote.atomic?'settling':'sent')));
+        if(fundingError) box.append(el('div','warn',t('funding')));
         if(txid) box.append(pair('tx',txid));
         box.append(button('refresh',refresh));
       },'primary');

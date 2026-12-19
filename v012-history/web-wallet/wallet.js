@@ -53,6 +53,10 @@
       SEED:tr('单词不匹配，请核对备份。','The word does not match. Check the backup.'),
       NETWORK:tr('无法核对主网信息。请检查节点、网络和浏览器的跨域限制。','Cannot verify mainnet information. Check the node, network and CORS.'),
       HASH:tr('节点区块与本地记录不同。请核实节点，必要时在设置中重新扫描。','Chain data differs from local history. Verify the node before rescanning in Settings.'),
+      ZSYNC:tr('钱包和 Z 身份锁单尚未核对到同一区块。请同步钱包后再发送。','Wallet and Z reservations are not verified at the same tip. Sync the wallet before sending.'),
+      ZHELD:tr('Z 身份锁单已保留部分资金，其余资金不足或原交易使用了保留资金。请在原设备处理订单或等过期后同步。','A Z reservation protects funds needed for this transaction. Complete it on the original device or sync after expiry.'),
+      ZNOTE:tr('本地收款记录未通过核验。请在设置中重新扫描。','A local note failed validation. Rescan in Settings.'),
+      ZSTALE:tr('签名期间区块已更新。交易已保存，尚未广播。请同步后核对原交易。','The chain changed during signing. This saved transaction was not submitted. Sync and review the original.'),
       PREVIEW:tr('交易预览失效。请同步并重新核对。','Invalid preview. Sync and review again.'),
       AMOUNT:tr('请输入正数 ZMR，最多 8 位小数。','Enter a positive ZMR amount with at most eight decimals.'),
       CONFLICT:tr('其他标签页已更新钱包。请重新解锁。','Another tab updated this wallet. Unlock it again.'),
@@ -147,7 +151,7 @@
         return;
       }
       if(m.kind==='progress'){
-        if(progress)progress.textContent=tr('扫描区块 ','Scanning ')+m.height+' / '+m.total;
+        if(progress)progress.textContent=(m.phase==='reservations'?tr('核验 Z 身份锁单 ','Checking Z reservations '):tr('扫描区块 ','Scanning '))+m.height+' / '+m.total;
         return;
       }
       if(m.serial!==calling?.serial)return;
@@ -204,7 +208,7 @@
     if(!reader.isConnected)stage.replaceChildren(reader);
   }
   function render(){
-    const edition=tr('v0.1.2 历史修复版','v0.1.2 · History 1');
+    const edition=tr('v0.1.2 历史修复版 · 锁单保护','v0.1.2 · History 2 · Order protection');
     document.documentElement.lang=english?'en':'zh-CN';document.title='ZecMail '+edition+' · '+name(tab);
     const logo=el('div','brand',$('logo').content.cloneNode(true),el('div','',el('strong','','ZECMAIL'),el('small','',edition)));
     const nav=el('nav','nav');
@@ -374,13 +378,24 @@
     stopButton.addEventListener('click',()=>worker?.postMessage({op:'stop'}));
     return el('div','sync',el('div','origin',el('strong','',nodeName()),progress),row(sync,stopButton));
   }
+  const otherDevice=()=>warn(
+    '网页看不到其他设备本地保留的资金或尚未上链的锁单。同一助记词若正在其他设备下单，请先在原设备完成交易或等锁单过期，再同步并发送。',
+    'This browser cannot see local reservations on another device or unmined orders. If you used this recovery phrase to place an order elsewhere, finish it there or wait for expiry, then sync before sending.');
+  function protection(){
+    const p=wallet.protection;
+    if(!p?.ready)return warn('请同步钱包以核对已上链的 Z 身份锁单。核对完成前暂停转账、发信和重播。','Sync the wallet to check confirmed Z reservations. Transfers, outgoing mail and rebroadcasts are paused until verified.');
+    const box=el('div','entry',el('strong','',tr('已核对链上 Z 身份锁单至区块 ','Z reservations verified through block ')+p.height));
+    if(p.until)box.append(order(tr('锁单保留（已计入锁定）','Reserved for Z orders (included in locked)'),money(p.reserved)),
+      txt('保留整笔对应的 Orchard 收款，最晚截止区块 '+p.until+'。到期后同步，未花费的资金将恢复可用。','The corresponding Orchard notes are reserved in full through block '+p.until+' at the latest. Sync after expiry to release unspent notes.'));
+    return box;
+  }
   function home(stage) {
     const funds=el('div','funds',el('div','eyebrow',tr('已扫描余额','Scanned balance')),
       el('div','balance',wallet.balance,el('span','',' ZMR')),
-      el('div','fund-info',el('span','',tr('可支配 ','Spendable '),el('code','',wallet.spendable)),
-        el('span','',tr('锁定 ','Locked '),el('code','',String(wallet.locked??'—')))),
+      el('div','fund-info',el('span','',tr('可支配 ','Spendable '),el('code','',wallet.protection?.ready?wallet.spendable:'—')),
+        el('span','',tr('锁定 ','Locked '),el('code','',wallet.protection?.ready?wallet.locked:'—'))),
       row(button(name('send'),()=>go('send'),'button black','send'),button(name('receive'),()=>go('receive'),'button outline','receive')));
-    stage.append(syncControl(),funds,el('div','backup-row',txt('实验版本。转账前请核对节点并同步，妥善保存加密备份。','Experimental. Verify the node, sync before sending and keep an encrypted backup.'),exportBackup()));
+    stage.append(syncControl(),funds,protection(),el('div','backup-row',txt('实验版本。转账前请核对节点并同步，妥善保存加密备份。','Experimental. Verify the node, sync before sending and keep an encrypted backup.'),exportBackup()));
     if(wallet.pending?.length){
       const pending=panel(title('待确认交易','Pending transactions'),
         warn('记录已签名，广播结果可能不明。请先同步，切勿重新创建同一付款。','These transactions are signed and may already have been broadcast. Sync first. Never recreate the payment.'));
@@ -451,7 +466,8 @@
   }
   function sendPage(stage,isMail){
     const form=panel(title(isMail?'新邮件':'发送 ZMR',isMail?'New mail':'Send ZMR'),
-      order(tr('可支配','Spendable'),money(wallet.spendable)),field('to',isMail?tr('收件地址或 ZMAIL1 名片','Recipient address or ZMAIL1 card'):tr('主网收款地址','Mainnet recipient'),'area',isMail?draft?.to??replyTo:''));
+      order(tr('可支配','Spendable'),wallet.protection?.ready?money(wallet.spendable):'—'),protection(),
+      field('to',isMail?tr('收件地址或 ZMAIL1 名片','Recipient address or ZMAIL1 card'):tr('主网收款地址','Mainnet recipient'),'area',isMail?draft?.to??replyTo:''));
     if(isMail)form.append(field('subject',tr('主题','Subject'),'text',draft?.subject||''),field('body',tr('正文','Message'),'area',draft?.body||''),
       txt('草稿仅在本次解锁期间保留。锁定、刷新或关闭页面会清除草稿。','The draft stays in memory only. Locking, refreshing or closing the page clears it.'),
       txt('邮件通过屏蔽交易发送。分片需转出少量 ZMR，另付手续费。发送前核验收件人。','Mail uses a shielded transaction. Each part transfers a small amount of ZMR plus the transaction fee. Verify the recipient.'));
@@ -468,7 +484,7 @@
       review(q,to);
     },'button primary');
     preview.id='preview';
-    form.append(warn('请先在钱包页同步。核对交易预览后仍需单独批准交易签名和广播。','Sync on the wallet page first. Transaction signing and broadcasting require a separate approval after preview.'));
+    form.append(otherDevice());
     if(isMail){
       const grant=check(tr('同意在本机签署这封邮件，用于计算分片和费用。此步骤不广播。','Sign this message locally to calculate parts and fees. This step does not broadcast.'),preview);
       form.addEventListener('input',event=>{
@@ -478,6 +494,11 @@
         }
       });
       form.append(grant);
+    }
+    if(!wallet.protection?.ready){
+      preview.disabled=true;
+      if(preview.consent)preview.consent.disabled=true;
+      form.append(button(name('sync'),()=>go('home'),'button','sync'));
     }
     form.append(preview);
     stage.append(form);
@@ -500,16 +521,17 @@
       await broadcast('confirm',{quote:q.id,approved:true});
     },'button primary');confirm.id='confirm';
     const cancel=button(name('cancel'),async()=>{try{await call('cancel');}finally{close();}});
-    popup(...details,warn('将花费真实 ZMR。交易被确认后不可撤回。','This spends real ZMR. Confirmed payments cannot be reversed.'),
-      check(tr('我已核对完整地址、内容、总额和主网，确认此前未付款。','I checked the full address, content, total and network. I have not paid before.'),confirm),
+    popup(...details,warn('将花费真实 ZMR。交易被确认后不可撤回。','This spends real ZMR. Confirmed payments cannot be reversed.'),otherDevice(),
+      check(tr('我已核对完整地址、内容、总额和主网，确认此前未付款，且其他设备没有未完成的订单。','I checked the full address, content, total and network. I have not paid before and have no open orders on other devices.'),confirm),
       row(cancel,confirm));
   }
   function rebroadcast(tx){
+    if(!wallet.protection?.ready)fail('ZSYNC');
     const confirm=button(tr('重新广播原交易','Rebroadcast original'),()=>broadcast('rebroadcast',{txid:tx.txid,approved:true}),'button primary');
     popup(title('重新广播已签名交易','Rebroadcast signed transaction'),order('TXID',tx.txid),order(tr('收款地址','Recipient'),tx.to),
       order(tr('金额','Amount'),money(tx.amount)),order(tr('手续费','Fee'),money(tx.fee)),order(tr('过期高度','Expiry'),tx.expiry),
       warn('此操作将向节点提交原始已签名交易，可能支出真实 ZMR。','This submits the original signed transaction to the node and can spend real ZMR.'),
-      check(tr('已核对原交易，确认重新广播。','I verified the original transaction and approve rebroadcast.'),confirm),
+      otherDevice(),check(tr('我已核对原交易，确认其他设备没有未完成的订单，同意重新广播。','I verified the original transaction, have no open orders on other devices and approve rebroadcast.'),confirm),
       row(button(name('cancel'),close),confirm));
   }
   async function broadcast(op,args){

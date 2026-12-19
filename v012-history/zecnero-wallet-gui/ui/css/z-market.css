@@ -27,6 +27,8 @@
 .zmk-network { flex:none; margin-top:1px; }
 .zmk-warn { color:#f4c77a; font-size:13px; }
 .zmk-sub { font-size:13px; color:#b4b1a9; }
+.zmk-protection { display:grid; gap:6px; padding:11px 13px; background:#211e18; border-left:2px solid var(--mk-gold); }
+.zmk-protection .zmk-sub { color:#e2d9c8; }
 .zmk-terms .zmk-sub { margin-top:4px; }
 .zmk-orders, .zmk-panel, .zmk-detail, .zmk-line, .zmk-card, .zmk-input {
   display:grid;

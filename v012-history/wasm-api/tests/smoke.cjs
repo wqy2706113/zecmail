@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
-const { webcrypto, verify, createPublicKey } = require('node:crypto');
+const { webcrypto, verify, createPublicKey, createHash } = require('node:crypto');
 globalThis.crypto ??= webcrypto;
 globalThis.self = globalThis;
 globalThis.fetch = () => { throw new Error('Offline test must not perform a network request'); };
@@ -29,10 +29,25 @@ function fakeBlock(tx, parent) {
   return header.toString('hex') + '01' + tx.raw;
 }
 
+// Synthetic mainnet-format coinbase and transaction root produced by the
+// native transaction parser. No real transactions, credentials or network.
+const seedBlock = fakeBlock({
+  txid:'c81e225837138830621becf8d8653706624686677d0551523d4cdebb5f8f701c',
+  raw:'050000800a27a7265a4d520300000000a420000001'+'00'.repeat(32)+
+    'ffffffff0302a420ffffffff0100000000000000000151000000'
+}, '2cdd0faa97ec6bf4a4fcc2c4f195b219ad8ad0c9a218b0868b8dd2bc7946efd5');
+const sha = x => createHash('sha256').update(x).digest();
+const tip = {chain:'main',blocks:8356,hash:sha(sha(Buffer.from(seedBlock.slice(0,282),'hex'))).reverse().toString('hex')};
+function checked() {
+  assert.equal(run('guard_begin').ready,false);
+  assert.equal(run('guard_block',{height:8356,raw:seedBlock}).hash,tip.hash);
+  assert.equal(run('guard_check',{tip}).ready,true);
+}
+
 async function smoke() {
   await engine({ module_or_path: fs.readFileSync(path.join(pkg, 'zecmail_bg.wasm')) });
   assert.throws(() => run('view'), /locked/i);
-  const { phrase, view } = run('create', { birthday: 201 });
+  const { phrase, view } = run('create', { birthday: 8357 });
   assert.equal(phrase.split(' ').length, 24);
   assert.equal(view.balance, '0.00000000');
   assert.equal(view.height, null);
@@ -47,13 +62,18 @@ async function smoke() {
   }});
   assert.ok(verify(null, Buffer.from('ZecMail Identity Card v1\0' + JSON.stringify(card.payload)),
     pub, Buffer.from(card.signature,'hex')));
-  const tip = { chain: 'main', hash: 'ab'.repeat(32), blocks: 200 };
-  const tree = { height: 200, hash: tip.hash };
+  const tree = { height: tip.blocks, hash: tip.hash };
   assert.throws(() => run('init', { hash: '11'.repeat(32), tree }), /checkpoint/);
   run('init', { hash: tip.hash, tree });
-  assert.throws(() => run('block', { height: 201, raw: '00' }), /validation/);
-  assert.equal(run('view').height, 200);
+  assert.throws(() => run('block', { height: 8357, raw: '00' }), /validation/);
+  assert.equal(run('view').height, tip.blocks);
   const send = { tip, to: view.address, amount: '0.00020000', memo: 'test' };
+  assert.throws(() => run('preview',send),/ZSYNC/);
+  assert.throws(() => run('guard_check',{tip}),/ZSYNC/);
+  assert.throws(() => run('guard_block',{height:8356,raw:'00'}),/ZSYNC/);
+  const wrongParent=Buffer.from(seedBlock,'hex');wrongParent[4]^=1;
+  assert.throws(() => run('guard_block',{height:8356,raw:wrongParent.toString('hex')}),/ZSYNC/);
+  checked();
   assert.throws(() => run('preview', { ...send, amount: '0.00000001' }), /minimum/i);
   assert.throws(() => run('preview', { ...send, memo: '字'.repeat(171) }), /512/);
   assert.throws(() => run('preview', send), /funds/i);
@@ -66,14 +86,34 @@ async function smoke() {
   run('lock');
   assert.equal(run('unlock', { data: saved }).identity.fingerprint, identity.fingerprint);
   run('lock');
-  assert.equal(run('restore', { phrase, birthday: 201 }).address, view.address);
+  assert.equal(run('restore', { phrase, birthday: 8357 }).address, view.address);
   assert.equal(run('identity', { alias: 'web-test' }).identity.card, identity.card);
   run('lock');
   console.log('OK create, restore, encrypted-store interface, identity and negative cases');
   if (!process.argv[3]) return;
-  const data = execFileSync(path.resolve(process.argv[3]), { encoding: 'utf8' }).trim();
-  const wallet = run('unlock', { data });
+  const fixture = JSON.parse(execFileSync(path.resolve(process.argv[3]), { encoding: 'utf8' }));
+  Object.assign(fixture.scan.tip,{height:tip.blocks,block_hash:tip.hash});
+  fixture.protection={ready:true};
+  const data = JSON.stringify(fixture);
+  assert.equal(run('unlock',{data}).spendable,'0.00000000');
+  assert.throws(()=>run('preview',{...send,to:run('view').address}),/ZSYNC/);
+  checked();
+  const wallet = run('view');
   assert.equal(wallet.spendable, '0.05000000');
+  const aborted=run('preview',{...send,to:wallet.address});
+  run('guard_reset');
+  assert.throws(()=>run('confirm',{tip,id:aborted.id,approved:true}),/ZSYNC/);
+  checked();
+  assert.throws(()=>run('confirm',{tip,id:aborted.id,approved:true}),/preview/i);
+  run('lock');
+  const altered=JSON.parse(data);
+  altered.scan.tip.orchard_notes[0].nullifier='33'.repeat(32);
+  run('unlock',{data:JSON.stringify(altered)});
+  assert.throws(checked,/ZNOTE/);
+  assert.equal(run('view').spendable,'0.00000000');
+  run('lock');
+  run('unlock',{data});
+  checked();
   for (const kind of ['send', 'mail']) {
     const own = wallet.address;
     const prepare = () => kind === 'send'
@@ -98,18 +138,21 @@ async function smoke() {
     const state = run('save');
     run('lock');
     run('unlock', { data: state });
+    assert.throws(()=>run('rebroadcast', { tip, txid:signed.txid, approved:true }),/ZSYNC/);
+    checked();
     assert.deepEqual(run('rebroadcast', { tip, txid: signed.txid, approved: true }), signed);
     const tampered = JSON.parse(state);
     tampered.pending[0].raw += '00';
     run('lock');
     run('unlock', {data:JSON.stringify(tampered)});
+    checked();
     assert.throws(() => run('rebroadcast', { tip, txid: signed.txid, approved: true }), /verification/i);
     run('lock');
     run('unlock', { data: state });
     const raw = fakeBlock(signed, tip.hash);
-    assert.throws(() => run('block', { height: 201, raw: fakeBlock(signed, 'ff'.repeat(32)) }), /validation/);
-    assert.throws(() => run('block', { height: 201, raw: fakeBlock({...signed, txid:'55'.repeat(32)}, tip.hash) }), /validation/);
-    assert.equal(run('block', { height: 201, raw }).height, 201);
+    assert.throws(() => run('block', { height: 8357, raw: fakeBlock(signed, 'ff'.repeat(32)) }), /validation/);
+    assert.throws(() => run('block', { height: 8357, raw: fakeBlock({...signed, txid:'55'.repeat(32)}, tip.hash) }), /validation/);
+    assert.equal(run('block', { height: 8357, raw }).height, 8357);
     const after = run('view');
     assert.equal(after.history[0].txid, signed.txid);
     assert.equal(after.history[0].net, '-' + q.fee);
@@ -122,11 +165,13 @@ async function smoke() {
     } else {
       assert.equal(after.history[0].memo, send.memo);
     }
-    assert.equal(run('rewind').height, 200);
+    assert.equal(run('rewind').height, tip.blocks);
+    assert.equal(run('view').protection.ready,false);
     assert.equal(run('view').pending.length, 1);
     run('lock');
     console.log('OK offline ' + kind + ' proof, signing, pending, read, rewind (' + (Date.now() - t) + ' ms)');
     run('unlock', { data });
+    checked();
   }
   run('lock');
 }

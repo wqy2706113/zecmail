@@ -1,4 +1,12 @@
-### 论坛历史修复 · History 1
+### 锁单资金保护 · History 2
+本页已原位更新。下载文件沿用 History1 文件名，请重新下载并核对本页新的 SHA256SUMS.txt。应用内标识为 **History 2**。本次更新保留论坛历史修复和 V2 交易规则。
+
+- 在新版原生客户端确认 V2 买入锁单时，钱包即保护绑定的整笔 Orchard 资金，包括等待 21 次确认和之后的付款期。重启或关闭社区后保护仍保存在加密钱包中。付款仍需单独确认。
+- 钱包分别显示受保护和可用金额。发帖、发邮件和转账只能花费其余可用资金，余额不足时会被拦截。绑定金额可能高于或低于价格。请另留足差额和手续费。保护不会替你预付或托管货款。
+- **已有锁单请先同步钱包和链上社区，再进行支出。** 网页钱包在签名前重新核验已上链的有效订单。只读 Viewer 不参与签名。其他设备无法看到尚未上链的本地保护。请勿用旧版本或未同步的副本同时花费。已花掉的原票据无法恢复。
+- 完成支付或超过链上锁单截止高度后，随同步更新。付款入口会提前关闭。网络回执不明确时，请先检查订单和交易记录。
+
+### 论坛历史修复
 
 **新安装和旧版升级都可从主网补读公开帖子，无需导入快照或铸造 Z 身份。** 旧版的新安装只回看最近 1,440 块。本版从最新区块分批读到第 1 块，边读边显示。选择 **社区 → 全部板块 → 最早**，可以从已读到的最早帖子开始看。请认准文件名中的 **History1**。原版 v0.1.2 和 v0.1.1 仍单独保留。
 
@@ -21,6 +29,12 @@
 **测试版，请备份并使用空钱包测试。** 未经独立安全审计。Windows 未签名，Mac 为临时签名且未经 Apple 公证。安卓使用单独的应用标识和测试证书，不自动读取旧版数据，请保留旧版和备份。请核对 SHA256SUMS.txt。主网发帖、发邮件、交易会花费真实 ZMR。V2 交易默认关闭，旧挂单需另行授权。不要直接转账购买。
 
 ### English
+
+**History 2 replaces the downloads in place.** Filenames still contain History1. Download again, check the updated SHA256SUMS.txt and look for History 2 in the app.
+
+Native clients protect the entire Orchard note bound to a confirmed buy request locally, even before mining, across restarts and through the payment period. Other spending, including posts and mail, must use separate funds. The note can differ from the listing price. Allow for any shortfall and fees. Payment still requires approval after 21 confirmations on mainnet. This is local input protection, not escrow.
+
+Sync both wallet and on-chain Community before spending against an existing order. Web checks mined holds before signing. Viewer is read-only. Do not spend from older or unsynced copies. Unmined holds on another device are invisible and already spent notes cannot be restored. Sync after settlement or expiry. Check history before retrying if submission is uncertain.
 
 New installations can fetch public forum history all the way back to block 1. Existing on-chain profiles continue from their saved boundary. **No snapshot or Z Identity required for public posts.** Open Community, keep it visible and choose **All boards → Oldest**. Posts appear as verified batches arrive. Check the scanned range in sync details. Local and relay profiles keep their settings. Enable on-chain mode to read mainnet history.
 

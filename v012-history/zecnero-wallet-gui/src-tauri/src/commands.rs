@@ -696,6 +696,7 @@ pub struct Overview {
     shielded_note: String,
     /// Orchard spendable, and its pending change (library API v4).
     orchard: String,
+    atomic_protected: String,
     orchard_note: String,
     /// Sapling plus Orchard spendable: what "Pay from: Shielded" can spend.
     shielded_total: String,
@@ -821,6 +822,7 @@ fn transparent_total(b: &Balance) -> u64 {
         .saturating_sub(b.shielded_spendable)
         .saturating_sub(b.shielded_pending)
         .saturating_sub(b.orchard_spendable)
+        .saturating_sub(b.atomic_protected)
         .saturating_sub(b.orchard_pending)
 }
 
@@ -905,6 +907,7 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             shielded: zmr(b.shielded_spendable),
             shielded_note: if b.shielded_pending > 0 { format!("{} pending", zmr(b.shielded_pending)) } else { String::new() },
             orchard: zmr(b.orchard_spendable),
+            atomic_protected: zmr(b.atomic_protected),
             orchard_note: if b.orchard_pending > 0 { format!("{} pending", zmr(b.orchard_pending)) } else { String::new() },
             shielded_total: zmr(b.shielded_spendable + b.orchard_spendable),
             shieldable: b.spendable > 0 || b.coinbase_shield_only > 0,
@@ -928,6 +931,7 @@ pub async fn wallet_overview(app: State<'_, AppState>) -> Result<Overview, Strin
             shielded: dash(),
             shielded_note: String::new(),
             orchard: dash(),
+            atomic_protected: dash(),
             orchard_note: String::new(),
             shielded_total: dash(),
             shieldable: false,
@@ -1916,7 +1920,7 @@ mod tests {
 
     #[test]
     fn transparent_part_excludes_orchard() {
-        let b = Balance { spendable: 5, orchard_spendable: 300, orchard_pending: 20, shielded_spendable: 1, total: 326, ..Default::default() };
+        let b = Balance { spendable: 5, orchard_spendable: 300, atomic_protected: 100, orchard_pending: 20, shielded_spendable: 1, total: 426, ..Default::default() };
         assert_eq!(transparent_total(&b), 5);
     }
 

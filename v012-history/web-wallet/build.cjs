@@ -33,7 +33,7 @@ const html=[
   '<meta http-equiv="Content-Security-Policy" content="'+csp+'">',
   '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">',
   '<meta name="color-scheme" content="dark"><meta name="referrer" content="no-referrer">',
-  '<meta name="theme-color" content="#101113"><title>ZecMail v0.1.2 历史修复版 · Web</title>',
+  '<meta name="theme-color" content="#101113"><title>ZecMail v0.1.2 历史修复版 · 锁单保护 · Web</title>',
   '<link rel="icon" href="'+logo+'"><style>'+css+'</style></head><body>',
   '<noscript>请用启用 JavaScript 的现代浏览器打开。 Open this file in a browser with JavaScript enabled.</noscript>',
   '<div id="app"></div><dialog id="dialog"></dialog><div id="alert" role="status" hidden></div>',

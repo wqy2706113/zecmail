@@ -200,6 +200,9 @@ fn publish(
     )
     .unwrap();
     assert!(s["chain_pending"].as_array().unwrap().contains(id));
+    if kind == "zhold2" {
+        assert!(protected(author) > 0, "protect before the first confirmation");
+    }
     assert_eq!(rpc.raw_mempool().unwrap().len(), 1);
     mine(rpc, 1, ELSEWHERE);
     sync_clients(rpc, clients);
@@ -323,6 +326,15 @@ fn spendable(t: &Client) -> u64 {
     let state = t.state::<AppState>();
     let wallet = lock(&state.wallet);
     wallet.as_ref().unwrap().local_balance().orchard_spendable
+}
+
+fn protected(t: &Client) -> u64 {
+    let state = t.state::<AppState>();
+    let wallet = lock(&state.wallet);
+    let w = wallet.as_ref().unwrap();
+    let b = w.local_balance();
+    assert_eq!(w.atomic_protected_value(), b.atomic_protected);
+    b.atomic_protected
 }
 
 fn self_split(rpc: &Rpc, buyer: &Client, observer: &Client, asset: &str, listing: &str) {
@@ -490,6 +502,20 @@ fn z_atomic_regtest_round_trip() {
     assert_eq!(o["pay_until"], deadline - 6);
     let preview = json!({"op":"z_pay_preview","asset":key,"order":order});
     assert!(invoke(b, preview.clone()).is_err());
+    let held = protected(b);
+    assert!(held >= PRICE.parse::<u64>().unwrap());
+    assert_eq!(protected(c), 0);
+    block_on(commands::lock_wallet(b.state())).unwrap();
+    assert!(!block_on(commands::unlock(b.state(), WALLET_PASS.into())).unwrap());
+    wait_wallet(b, at);
+    assert_eq!(protected(b), held, "survives restart with community closed");
+    invoke(b, json!({"op":"open","password":SOCIAL_PASS})).unwrap();
+    // Simulate the old release, which had a signed order but no wallet guard.
+    invoke(b, json!({"op":"close"})).unwrap();
+    lock(&b.state::<AppState>().wallet).as_mut().unwrap().release_atomic_order(&order).unwrap();
+    assert_eq!(protected(b), 0);
+    invoke(b, json!({"op":"open","password":SOCIAL_PASS})).unwrap();
+    assert_eq!(protected(b), held, "reconstruct an existing order on upgrade");
     assert!(invoke(
         b,
         json!({"op":"chain_preview","kind":"zdrop","target":key,"text":order})
@@ -500,7 +526,12 @@ fn z_atomic_regtest_round_trip() {
     sync_clients(&rpc, active);
     assert!(invoke(c, preview.clone()).is_err());
     assert!(invoke(b, json!({"op":"z_pay_preview","asset":key,"order":listing})).is_err());
-    let buyer_before = spendable(b);
+    let free = spendable(b);
+    publish(&rpc, active, b, "post", "", "Regtest post while a Z order is payable");
+    assert!(spendable(b) < free);
+    assert_eq!(protected(b), held, "post used only other funds");
+    let buyer_before = spendable(b) + held;
+    eprintln!("Pending hold, restart, migration and post while payable kept the funding note intact");
     let signed_terms = format!(
         "{}|{}|{}|{}|{}|{}",
         listing,
@@ -559,6 +590,7 @@ fn z_atomic_regtest_round_trip() {
     sync_clients(&rpc, active);
     let price = PRICE.parse::<u64>().unwrap();
     assert_eq!(spendable(b) + price + fee, buyer_before);
+    assert_eq!(protected(b), 0);
     assert!(rpc.raw_mempool().unwrap().is_empty());
     assert!(invoke(b, preview).is_err());
     assert!(lock(&a.state::<AppState>().wallet).is_none());
@@ -582,7 +614,7 @@ fn z_atomic_regtest_round_trip() {
             .find(|row| row.txid == txid)
             .expect("seller receipt");
         assert!(row.orchard && !row.is_coinbase);
-        assert_eq!(row.height, Some(at + 2));
+        assert_eq!(row.height, Some(at + 3));
         assert_eq!(row.net, price as i64);
         assert_eq!(row.memos, [format!("ZID2:{order}")]);
     }
@@ -664,7 +696,9 @@ fn z_atomic_regtest_round_trip() {
     }
     let payment = json!({"op":"z_pay_preview","asset":key,"order":unpaid});
     let outstanding = invoke(a, payment.clone()).unwrap();
-    let before = spendable(a);
+    let reserved = protected(a);
+    assert!(reserved > 0);
+    let before = spendable(a) + reserved;
     let n = cutoff.checked_sub(rpc.block_count().unwrap()).unwrap() + 1;
     assert!(
         n <= 128 && end - cutoff == 6,
@@ -685,9 +719,13 @@ fn z_atomic_regtest_round_trip() {
     .is_err());
     assert!(invoke(a, payment.clone()).is_err());
     assert!(rpc.raw_mempool().unwrap().is_empty());
-    mine(&rpc, end - cutoff, ELSEWHERE);
+    mine(&rpc, end - cutoff - 1, ELSEWHERE);
+    sync_clients(&rpc, [a, b, c]);
+    assert_eq!(protected(a), reserved, "inclusive deadline");
+    mine(&rpc, 1, ELSEWHERE);
     sync_clients(&rpc, [a, b, c]);
     assert!(invoke(a, payment).is_err());
+    assert_eq!(protected(a), 0, "expired hold releases its funding note");
     assert_eq!(spendable(a), before);
     assert!(rpc.raw_mempool().unwrap().is_empty());
     for t in [a, b, c] {

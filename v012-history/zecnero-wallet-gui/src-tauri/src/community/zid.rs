@@ -31,9 +31,28 @@ pub(super) fn origin(n: Network) -> u32 {
 }
 fn ready(i: &Index, net: &str) -> bool {
     i.enabled
+        && !i.limited()
         && i.first() > 0
         && i.first() <= if net == "mainnet" { 8356 } else { 1 }
         && i.height() == i.tip
+}
+
+pub(super) fn hold_window(network: &str) -> u32 {
+    atomic::window(network)
+}
+
+// A partial chain can tell us that a local hold was mined, but cannot
+// establish that it lost a race or settled. Only a complete replay can.
+pub(super) fn active_holds(i: &Index, net: &str) -> Option<HashSet<String>> {
+    ready(i, net).then(|| {
+        Registry::load(i, net)
+            .assets
+            .into_values()
+            .filter_map(|a| a.offer)
+            .filter(|o| o.atomic && !o.lock.is_empty())
+            .map(|o| o.lock)
+            .collect()
+    })
 }
 
 #[derive(Default, Clone, Deserialize, Serialize)]

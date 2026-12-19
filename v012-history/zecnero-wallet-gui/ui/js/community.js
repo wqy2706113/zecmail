@@ -955,7 +955,7 @@
     if (state.personalized) group('Who to follow', model.suggest().map(userRow));
     area.append(el('details', 'group muted', el('summary', '', t('How ranking works')),
       el('p', '', t('Score = (1 + 2 × people + likes + 2 × replies + 3 × reposts) ÷ (2 + hours)¹·³⁵. Each key counts once per action. Self-interaction and tips are excluded. Recommendations multiply followed authors by 1.5 over 7 days.'))));
-    area.append(el('small', 'muted', 'ZecMail · v0.1.2 · ' + t('History fix')));
+    area.append(el('small', 'muted', t('ZecMail v0.1.2 · History 2')));
   }
   function render() {
     observer?.disconnect();

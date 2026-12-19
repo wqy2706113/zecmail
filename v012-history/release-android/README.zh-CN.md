@@ -22,7 +22,7 @@ bash release-android/build-android.sh zecnero-wallet-gui dist/android
 
 ## 测试范围与签名
 
-- 使用单独的测试签名和应用标识。可与旧测试版并存，不会自动读取旧版钱包或社区数据。请保留旧版和备份。应用标识为 `app.zecmail.history`。最低系统 Android 7.0，处理器 ARM64。安装包名为 `ZecMail-0.1.2-History1-Android-arm64-TEST.apk`。安装前应核对发布页的 `SHA256SUMS.txt` 。本地构建还会生成含签名证书指纹的 `BUILD.txt`。
+- 使用单独的测试签名和应用标识。可与旧测试版并存，不会自动读取旧版钱包或社区数据。请保留旧版和备份。应用标识为 `app.zecmail.history2`。最低系统 Android 7.0，处理器 ARM64。安装包名为 `ZecMail-0.1.2-History1-Android-arm64-TEST.apk`。安装前应核对发布页的 `SHA256SUMS.txt` 。本地构建还会生成含签名证书指纹的 `BUILD.txt`。
 - 每次构建在临时目录生成一次性测试证书。构建完成后删除私钥。新的测试包无法覆盖安装在已有测试包上。卸载会删除本机数据，先确认测试钱包与邮件身份已经另行备份。
 - 此包用于验收。建议使用新建的空钱包，避免导入真实助记词。真机需另验收启动、屏幕安全区域、中英文输入、锁屏、恢复、同步、收发与交易确认。源码校验不覆盖编译、安装或真机测试。
 - 正式发布应使用独立应用标识和受控的长期签名，发布密钥不应进入此测试流程。签名前对齐 APK，再用 Android SDK 校验。[Android 签名工具](https://developer.android.com/tools/apksigner) [Android 对齐工具](https://developer.android.com/tools/zipalign)

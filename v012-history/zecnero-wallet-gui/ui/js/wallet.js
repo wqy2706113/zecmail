@@ -210,6 +210,12 @@
         return item;
       });
       var sync = ov ? ov.sync : null;
+      // The wallet already excludes protected notes from spendable amounts.
+      // Only distinguish known zero from a positive display value or a dash.
+      var protectedAmount = ov && ov.atomicProtected || '—';
+      var protectedNow = /[1-9]/.test(protectedAmount);
+      var protectedSource = protectedNow && st.source === 'shielded';
+      var noShieldedFunds = protectedSource && /^0(?:\.0+)? ZMR$/.test(ov.shieldedTotal);
       return {
         accent: ACCENT, tabs: tabs, title: titles[s], banner: st.actErr || st.ovErr || '', notice: window.ZecI18n.display(st.notice || ''),
         badge: net === 'Regtest' ? 'Regtest · ' + (sapling ? window.ZecI18n.t('Sapling and Orchard') : 'Orchard') : net === 'Mainnet' ? window.ZecI18n.t(badgeFor(net)) : (sapling ? window.ZecI18n.t(badgeFor(net)) : window.ZecI18n.t('Testnet beta · Orchard')),
@@ -228,9 +234,14 @@
 
         isOverview: s === 'overview',
         total: ov ? ov.total : '—',
-        spendableLine: !ov ? '' : (ov.shieldedOnly
-          ? ov.shieldedTotal + window.ZecI18n.t(' shielded spendable (') + (sapling ? window.ZecI18n.t('Sapling and Orchard') : 'Orchard') + ')'
-          : ov.spendable + window.ZecI18n.t(' transparent spendable')),
+        atomicProtected: protectedAmount,
+        protectedNow: protectedNow,
+        protectedSource: protectedSource,
+        noShieldedFunds: noShieldedFunds,
+        noPreview: !!st.busy || noShieldedFunds,
+        spendableLabel: window.ZecI18n.t('Available to spend') + (!ov ? '' : ' · ' + (ov.shieldedOnly
+          ? (sapling ? window.ZecI18n.t('Sapling and Orchard') : 'Orchard') : window.ZecI18n.t('Transparent'))),
+        spendableLine: !ov ? '—' : (ov.shieldedOnly ? ov.shieldedTotal : ov.spendable),
         shieldedValue: ov ? ov.shielded : '—',
         shieldedNote: ov ? window.ZecI18n.display(ov.shieldedNote) : '',
         shieldedTotal: ov ? ov.shieldedTotal : '—',

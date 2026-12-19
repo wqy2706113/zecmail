@@ -33,6 +33,10 @@ Send a JSON object with an `op` field. Successful calls return `{ok:true,result}
 | identity | alias | Updated view |
 | init | tree, hash | Cursor at birthday minus one |
 | block | height, raw | Cursor after a verified parent and transaction-root check |
+| guard_begin | | Disable spending and return the in-memory Z history cursor |
+| guard_reset | | Discard the replay and restart from the block 8355 parent anchor |
+| guard_block | height, raw | Verify the next mainnet block and replay its mined Z actions |
+| guard_check | tip | Check the replay, private wallet and current node agree before enabling spending |
 | rewind | | Prior checkpoint cursor or empty cursor |
 | rescan | birthday | Reset scan, retain pending and identity |
 | preview | to, amount, memo, tip | Quote with one-use id |
@@ -42,5 +46,9 @@ Send a JSON object with an `op` field. Successful calls return `{ok:true,result}
 | rebroadcast | txid, approved, tip | Reverified, previously signed txid, raw and expiry |
 
 Use `tip = {chain:"main", blocks, hash}` from the latest node probe. Confirm requires an explicit boolean true and an unchanged scanned tip. Save encrypted state successfully before submitting raw bytes via `sendrawtransaction` once. A timeout may follow successful submission. Keep the pending record until confirmed or expired, and require fresh approval for rebroadcast.
+
+Every unlock starts with spending disabled. Begin each sync with `guard_begin`. Replay raw blocks from 8356 through the wallet cursor, including any blocks earlier than its birthday. During forward scanning, supply the same bytes to `block` and `guard_block` in that order. Recheck the node tip and call `guard_check` after the wallet catches up. A chain mismatch requires a new scan. The state is discarded on rescan, rewind or lock. The wallet never accepts a serialized reservation list or a forum snapshot as authority.
+
+`view.protection` contains `ready`, `height`, `reserved` and `until`. The last field is the latest inclusive deadline among matched local notes. Reserved amounts are part of `locked`. Show spendable and locked figures only while ready. During a long proof, a new block can arrive. If the final node check differs, keep the signed transaction pending and require a new sync and explicit rebroadcast approval.
 
 Run `node tests/smoke.cjs ../wasm-core/pkg` for the network-free API check. To exercise real proofs, also pass the path to an offline generator built from `tests/native/fixture.rs` with the native wallet dependencies. Its widely known BIP-39 test vector and fabricated Orchard commitment must only be used offline.
