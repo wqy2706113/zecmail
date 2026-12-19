@@ -18,7 +18,7 @@ env:
   CARGO_BUILD_JOBS: '3'
 jobs:
   sources:
-    if: github.repository == 'wqy2706113/zecmail' && github.actor == 'wqy2706113' && github.ref_name != 'main'
+    if: github.repository == 'wqy2706113/zecmail' && github.actor == 'wqy2706113' && github.ref_name == 'preview-v0.1.2'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           src=.github/workflows/ZecMail-0.1.2-src.zip
-          echo "fc9191699fa1c8587f0dd2e8affca788257f743450f33cf8ac101bef1297f01d  $src" | sha256sum -c -
+          echo "e7e67855db431e5f7c3a3f155861e5820db3b8fd0949bc5abe6fe60bb2ef66a8  $src" | sha256sum -c -
           test "$GITHUB_REF_NAME" != main
           test -z "$(git ls-remote --tags origin refs/tags/zecmail-v0.1.2)"
           unzip -oq "$src" -d v012
@@ -40,94 +40,81 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add --force -- v012
           if ! git diff --cached --quiet; then
-            git commit -m 'ZecMail v0.1.2 preview source and native packaging'
+            git commit -m 'Include local browser wallet, ZMAIL1 and reproducible package sources for v0.1.2'
             git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-  native:
+  prerelease:
     needs: sources
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {platform: windows-x64, runner: windows-2025, target: x86_64-pc-windows-msvc}
-          - {platform: android-arm64, runner: ubuntu-24.04, target: aarch64-linux-android}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 100
-    env:
-      PLATFORM: ${{ matrix.platform }}
-      TARGET: ${{ matrix.target }}
-      GIT_CONFIG_COUNT: '1'
-      GIT_CONFIG_KEY_0: core.autocrlf
-      GIT_CONFIG_VALUE_0: 'false'
-    defaults:
-      run:
-        working-directory: v012
-        shell: bash
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.sources.outputs.sha }}
           persist-credentials: false
-      - name: Rust target
-        run: |
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET" --no-self-update
-          rustc -vV
-      - name: Windows portable, embedded Kubo, tests
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $env:RUSTFLAGS = '--cfg curve25519_dalek_backend="serial"'
-          $env:CARGO_TARGET_DIR = "$PWD/target"
-          $archive = "$env:RUNNER_TEMP/kubo.zip"
-          Invoke-WebRequest https://github.com/ipfs/kubo/releases/download/v0.43.2/kubo_v0.43.2_windows-amd64.zip -OutFile $archive -MaximumRetryCount 2
-          if ((Get-FileHash $archive).Hash -ne 'CCA66DEDB6BD80D5D6C7CA6B08E574F3A9C74A0F7057F8DDF18F2BB7B073F59F') { throw 'Kubo archive mismatch' }
-          Expand-Archive $archive "$env:RUNNER_TEMP/verified"
-          $env:ZECMAIL_KUBO_DIR = "$env:RUNNER_TEMP/verified/kubo"
-          if ((Get-FileHash "$env:ZECMAIL_KUBO_DIR/ipfs.exe").Hash -ne '5e58e80850d09a2574291d9b8760f5a841b87c5f0bffebe9f0b146ebf8b6f636') { throw 'Kubo mismatch' }
-          $mf = 'zecnero-wallet-gui/src-tauri/Cargo.toml'
-          cargo build --release --locked --manifest-path $mf --features bundled-kubo --bin zecnero-wallet-gui
-          if ($LASTEXITCODE) { throw 'Build failed' }
-          cargo test --release --locked --manifest-path $mf --features bundled-kubo --bin zecnero-wallet-gui -- 'community::zid::tests::atomic_' 'community::wire::tests::' --test-threads=2
-          if ($LASTEXITCODE) { throw 'Tests failed' }
-          New-Item dist -ItemType Directory
-          Copy-Item target/release/zecnero-wallet-gui.exe dist/ZecMail-0.1.2-Windows-x64.exe
-      - uses: actions/setup-java@v5
-        if: matrix.platform == 'android-arm64'
+      - uses: actions/download-artifact@v7
         with:
-          distribution: temurin
-          java-version: '17'
-      - name: Verify ARM64 release APK, test signing certificate only
-        if: matrix.platform == 'android-arm64'
+          name: package-macos-arm64
+          run-id: 50487114232
+          github-token: ${{ github.token }}
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: package-macos-intel
+          run-id: 50487114232
+          github-token: ${{ github.token }}
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: package-linux-amd64
+          run-id: 50487114232
+          github-token: ${{ github.token }}
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: package-windows-x64
+          run-id: 50487986680
+          github-token: ${{ github.token }}
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: package-android-arm64
+          run-id: 50487986680
+          github-token: ${{ github.token }}
+          path: dist
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+      - name: Validate native packages and test the browser wallet offline
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
-          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
-          test -x "$sdkmanager"
-          export PATH="$(dirname "$sdkmanager"):$ANDROID_HOME/platform-tools:$PATH"
-          "$sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;35.0.0" "ndk;28.2.13676358"
-          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
-          export ANDROID_NDK="$NDK_HOME" ANDROID_NDK_HOME="$NDK_HOME" ANDROID_NDK_ROOT="$NDK_HOME"
-          curl -fLsS --retry 3 https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-unknown-linux-gnu.tgz -o "$RUNNER_TEMP/cli.tgz"
-          echo "a7ce5f42f83c7c6d943b64497969a36d496ca7a10f5be1c4e231e4c29684a245  $RUNNER_TEMP/cli.tgz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/cli.tgz" -C "$RUNNER_TEMP"
-          cli="$(find "$RUNNER_TEMP" -name cargo-tauri -type f -print -quit)"
-          chmod +x "$cli"
-          export PATH="$(dirname "$cli"):$PATH"
-          cargo tauri --version
-          bash release-android/build-android.sh zecnero-wallet-gui dist
-      - uses: actions/upload-artifact@v6
-        with:
-          name: package-${{ matrix.platform }}
-          path: |
-            v012/dist/*.app.zip
-            v012/dist/*.dmg
-            v012/dist/*.deb
-            v012/dist/*.exe
-            v012/dist/*.apk
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
+          cd dist
+          for f in ZecMail-0.1.2-{macos-arm64.dmg,macos-arm64.app.zip,macos-intel.dmg,macos-intel.app.zip,linux-amd64.deb,Windows-x64.exe,Android-arm64-TEST.apk}; do test -s "$f"; done
+          test "$(find . -type f | wc -l)" = 7
+          for f in *.zip *.apk; do unzip -tq "$f"; done
+          dpkg-deb --info ./*.deb
+          file ./*.dmg ./*.exe
+          cd ..
+          node v012/wasm-api/tests/smoke.cjs v012/wasm-core/pkg
+      - name: Create new v0.1.2 prerelease only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ needs.sources.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cp .github/workflows/ZecMail-0.1.2-src.zip dist/
+          node v012/release-web/build.cjs - dist/ZecMail-0.1.2-Viewer.html
+          node v012/web-wallet/build.cjs dist/ZecMail-0.1.2-Viewer.html dist/ZecMail-0.1.2-Web.html
+          cd dist
+          test -s ZecMail-0.1.2-Viewer.html
+          test -s ZecMail-0.1.2-Web.html
+          test "$(find . -type f | wc -l)" = 10
+          sha256sum * > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          test "$GITHUB_REF_NAME" = 'preview-v0.1.2'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/preview-v0.1.2" --jq .object.sha)" = "$SOURCE"
+          gh release create zecmail-v0.1.2 --target "$SOURCE" --prerelease --latest=false --title 'ZecMail v0.1.2' --notes-file ../v012/PREVIEW.md ./*
