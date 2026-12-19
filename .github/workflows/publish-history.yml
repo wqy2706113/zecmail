@@ -1,4 +1,4 @@
-name: ZecMail v0.1.2 History 1
+name: ZecMail v0.1.2 History 2
 on:
   push:
     branches: [preview-v0.1.2-history]
@@ -32,15 +32,15 @@ jobs:
         run: |
           set -euo pipefail
           src=.github/workflows/ZecMail-0.1.2-History1-src.zip
-          echo "c350f45804ec631e23b96cf69a99a68cd8766acbd79112cd05390d93c0c06dbb  $src" | sha256sum -c -
+          echo "4a76f053a865570d9cb5d765d7f78cf8d38b335fb4ff0b18171d58b13accabfc  $src" | sha256sum -c -
           test "$GITHUB_REF_NAME" != main
-          test -z "$(git ls-remote --tags origin refs/tags/zecmail-v0.1.2-history.1)"
+          test "$(git ls-remote --tags origin refs/tags/zecmail-v0.1.2-history.1 | cut -f1)" = 12ac02efbc714be6d7e80cbd53c01c257a67816b
           unzip -oq "$src" -d v012-history
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add --force -- v012-history
           if ! git diff --cached --quiet; then
-            git commit -m 'ZecMail v0.1.2 History 1 source and native packaging'
+            git commit -m 'ZecMail v0.1.2 History 2 source and native packaging'
             git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -104,6 +104,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Build failed' }
           cargo test --release --locked --manifest-path $mf --features bundled-kubo --bin zecnero-wallet-gui -- 'community::' --test-threads=2
           if ($LASTEXITCODE) { throw 'Tests failed' }
+          cargo test --release --locked --manifest-path zecnero-wallet/Cargo.toml --lib -- 'wallet::atomic::' --test-threads=2
+          if ($LASTEXITCODE) { throw 'Wallet protection tests failed' }
           New-Item dist -ItemType Directory
           Copy-Item target/release/zecnero-wallet-gui.exe dist/ZecMail-0.1.2-History1-Windows-x64.exe
       - uses: actions/setup-java@v5
@@ -144,11 +146,11 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-  prerelease:
+  verified-bundle:
     needs: [sources, native]
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -167,6 +169,7 @@ jobs:
         run: |
           set -euo pipefail
           node v012-history/zecnero-wallet-gui/tools/community-model.test.cjs
+          node v012-history/zecnero-wallet-gui/tools/z-market.test.cjs
           node v012-history/release-web/history-worker.test.cjs
           node v012-history/wasm-api/tests/smoke.cjs v012-history/wasm-core/pkg
           cd dist
@@ -175,7 +178,7 @@ jobs:
           for f in *.zip *.apk; do unzip -tq "$f"; done
           dpkg-deb --info ./*.deb
           file ./*.dmg ./*.exe
-      - name: Publish only the separate history prerelease
+      - name: Assemble verified bundle without modifying any release
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE: ${{ needs.sources.outputs.sha }}
@@ -192,4 +195,10 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           test "$GITHUB_REF_NAME" = 'preview-v0.1.2-history'
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/preview-v0.1.2-history" --jq .object.sha)" = "$SOURCE"
-          gh release create zecmail-v0.1.2-history.1 --target "$SOURCE" --prerelease --latest=false --title 'ZecMail v0.1.2 历史修复版' --notes-file ../v012-history/PREVIEW.md ./*
+      - uses: actions/upload-artifact@v6
+        with:
+          name: protected-bundle
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
