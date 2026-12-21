@@ -41,7 +41,7 @@ jobs:
           test "$(git ls-remote --exit-code origin "$branch" | cut -f1)" = "$GITHUB_SHA"
           archive=.github/workflows/ZecMail-0.3.0-alpha.5-src.zip
           test -f "$archive" && test ! -L "$archive"
-          echo "c91a1d776217d02d1c377184d8eea8c12b189f72ede4a068f59830cce3e778d5  $archive" | sha256sum --check -
+          echo "ce2ef0237f44ac07ff9da131239eb5d65818e8a60574fc7e337e5ab6119c4eea  $archive" | sha256sum --check -
           if [[ -e v030 || -L v030 ]]; then
             test -d v030 && test ! -L v030
             test -f v030/zecnero-wallet-gui/src-tauri/Cargo.toml
