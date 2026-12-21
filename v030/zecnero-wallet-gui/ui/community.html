@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Community</title>
+<link rel="icon" href="assets/zecmail.svg">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="css/community.css">
+<link rel="stylesheet" href="css/community-network.css">
+<link rel="stylesheet" href="css/community-tip.css">
+<link rel="stylesheet" href="css/community-ipfs.css">
+<link rel="stylesheet" href="css/community-boards.css">
+<link rel="stylesheet" href="css/community-rules.css">
+<link rel="stylesheet" href="css/z-identity.css">
+<link rel="stylesheet" href="css/z-pixel.css">
+<link rel="stylesheet" href="css/z-chart.css">
+<link rel="stylesheet" href="css/z-market.css">
+<link rel="stylesheet" href="css/markdown.css">
+<link rel="stylesheet" href="css/services.css">
+<link rel="stylesheet" href="css/circles.css">
+</head>
+<body>
+<aside class="rail">
+  <header class="brand">
+    <img src="assets/zecmail.svg" alt="">
+    <div>ZecMail<small>COMMUNITY ALPHA</small></div>
+  </header>
+  <nav id="nav" aria-label="Community"></nav>
+  <div class="rail-end">
+    <button id="menu" aria-expanded="false" aria-controls="nav" aria-label="Menu">☰</button>
+    <select id="language" data-zecmail-language aria-label="Language">
+      <option value="en">English</option>
+      <option value="zh-CN">简体中文</option>
+      <option value="ko">한국어</option>
+    </select>
+    <button id="lock">Lock Wallet</button>
+  </div>
+</aside>
+<main>
+  <header id="toolbar">
+    <h1>Community</h1>
+    <span class="network" id="network"></span>
+    <form id="search" hidden>
+      <button aria-label="Search" title="Search"></button>
+      <input type="search" placeholder="Search people, posts or #topics" aria-label="Search people, posts or #topics" maxlength="160" required>
+    </form>
+    <button id="sync" title="Sync now" aria-label="Sync now" hidden></button>
+    <button id="forum-rules" aria-haspopup="dialog" title="Community rules" aria-label="Community rules"><span>Community rules</span></button>
+  </header>
+  <section id="connection" hidden>
+    <div id="network-panel" data-stage="checking">
+      <canvas id="network-globe" aria-hidden="true"></canvas>
+      <div class="signal-heading">
+        <h2 id="node-title">Zecnero</h2>
+        <button id="node-info" aria-haspopup="dialog" title="Sync details"><span id="node-state" role="status"></span></button>
+      </div>
+      <div class="readings">
+        <div><span class="stat-label" id="height-label">Block height</span><strong id="node-height">—</strong></div>
+        <div><span class="stat-label" id="peers-label">Connected peers</span><strong id="node-peers">—</strong></div>
+        <div><span class="stat-label"><span id="pending-label">Pending</span></span><strong id="node-pending">—</strong></div>
+      </div>
+      <div class="network-foot"><span id="node-detail"></span><button id="configure" class="link"></button></div>
+      <progress id="scan-progress" hidden></progress>
+    </div>
+    <div id="network-error" role="status" hidden></div>
+  </section>
+  <div id="message" role="alert" hidden></div>
+  <section id="gate" hidden>
+    <img src="assets/zecmail.svg" alt="">
+    <h2 id="gate-title"></h2>
+    <p id="gate-text"></p>
+    <form id="gate-form">
+      <label>Community password
+        <input type="password" id="password" minlength="10" required autocomplete="off">
+      </label>
+      <label id="again">Confirm password
+        <input type="password" id="confirm-password" autocomplete="off">
+      </label>
+      <button id="open" class="primary"></button>
+    </form>
+    <p class="muted">No registration required. This password protects your social key on this device. Forum posts are public.</p>
+  </section>
+  <div id="space" hidden>
+    <div id="boards" role="group" aria-label="Forum boards"></div>
+    <div id="tabs"></div>
+    <section id="service-pins" hidden></section>
+    <section id="composer"></section>
+    <section id="timeline"></section>
+  </div>
+</main>
+<aside id="discover" hidden>
+  <section id="blocks" class="group" hidden></section>
+  <div id="explore"></div>
+</aside>
+<script src="js/i18n-catalog.js"></script>
+<script src="js/community-i18n.js"></script>
+<script src="js/community-rules.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/api.js"></script>
+<script src="vendor/marked.umd.js"></script>
+<script src="js/markdown.js"></script>
+<script src="js/private-attachments.js"></script>
+<script src="js/community-model.js"></script>
+<script src="js/community-boards.js"></script>
+<script src="js/community-reading.js"></script>
+<script src="js/community-tip.js"></script>
+<script src="js/community-globe.js"></script>
+<script src="js/community-network.js"></script>
+<script src="js/community-ipfs.js"></script>
+<script src="js/z-pixel.js"></script>
+<script src="js/z-symbols.js"></script>
+<script src="js/z-chart.js"></script>
+<script src="js/z-market.js"></script>
+<script src="js/z-common.js"></script>
+<script src="js/z-identity.js"></script>
+<script src="js/services.js"></script>
+<script src="js/circles.js"></script>
+<script src="js/community.js"></script>
+</body>
+</html>

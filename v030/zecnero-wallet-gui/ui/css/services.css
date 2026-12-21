@@ -1,0 +1,39 @@
+/* Simulation-only promotion previews and the local service lab. */
+.community-modal.sv-modal { width: min(720px, 95vw); }
+.sv-modal, #service-pins { overflow-wrap: anywhere; }
+.sv-modal .modal-error:empty, .sv-live:empty { display: none; }
+.sv-body, .sv-list, .sv-banner, .sv-seat, .sv-clock, .sv-cost, .sv-selects, .sv-selects label {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 10px;
+}
+.sv-body { gap: 16px; }
+.sv-banner, .sv-preview, .sv-clock, .sv-seat, .sv-cost, .sv-ledger {
+  border: 1px solid #343437; background: #121315; border-radius: 12px; padding: 14px;
+}
+.sv-banner, .sv-preview { border-color: #694022; background: #221a13; }
+.sv-banner strong, .sv-preview summary, .sv-live { color: #ffac71; }
+.sv-note { color: #b3b6c0; font-size: 13px; display: block; line-height: 1.55; }
+.sv-selects { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.sv-selects label { color: #d8d8da; font-size: 13px; }
+.sv-selects select { width: 100%; min-width: 0; font-size: 14px; text-overflow: ellipsis; }
+.sv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.sv-clock button { min-height: 36px; font-size: 13px; padding: 6px 12px; }
+.sv-ink, .sv-seat .sv-count { color: var(--ink, #ff924e); }
+.sv-count { margin-inline-start: auto; font-size: 14px; color: #ffb67b; font-variant-numeric: tabular-nums; }
+.sv-seat { border-inline-start: 3px solid var(--ink,#ff924e); }
+.sv-seat .sv-post { font-size: 15px; line-height: 1.45; text-align: start; color: #f6f6f7; justify-content: flex-start; }
+.sv-preview { margin: 12px var(--gutter,16px); }
+.sv-preview > * + *, .sv-ledger > * + *, .sv-receipt > * + * { margin-top: 12px; }
+.sv-modal .sv-pair { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0,1.7fr); align-items: start; font-size: 13px; }
+.sv-pair span { color: #b3b6c0; }
+.sv-pair strong { text-align: end; font: 500 13px/1.5 var(--mono); overflow-wrap: anywhere; }
+.sv-total { border-block: 1px solid #5a3926; padding-block: 12px; }
+.sv-total strong { font-size: 16px; color: #ffac71; }
+.sv-receipt { border-top: 1px solid #343437; font-size: 13px; padding-top: 10px; }
+@media (max-width: 560px) {
+  .sv-selects { grid-template-columns: minmax(0,1fr); }
+  .sv-modal .sv-pair { grid-template-columns: minmax(0,1fr) minmax(0,1.4fr); }
+  .sv-modal .sv-pair strong { font-size: 12px; }
+  .sv-modal .sv-row { gap: 8px; }
+  .sv-modal .sv-row button { flex-grow: 1; flex-shrink: 1; font-size: 13px; }
+  .sv-clock button { min-height: 44px; }
+}

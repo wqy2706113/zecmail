@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZecMail</title>
+<link rel="icon" href="assets/zecmail.svg">
+<link rel="stylesheet" href="css/mail.css">
+<link rel="stylesheet" href="css/mail-polish.css">
+<link rel="stylesheet" href="css/mail-refine.css">
+<link rel="stylesheet" href="css/zecmail-icons.css">
+<link rel="stylesheet" href="css/z-mail.css">
+<link rel="stylesheet" href="css/z-pixel.css">
+<link rel="stylesheet" href="css/markdown.css">
+<link rel="stylesheet" href="css/mail-privacy.css">
+</head>
+<body>
+
+
+<aside class="sidebar">
+    <div class="brand">
+        <img src="assets/zecmail.svg" alt="ZecMail">
+        <div>
+            <h1>ZecMail</h1>
+            <span>PRIVATE BY DESIGN</span>
+        </div>
+    </div>
+
+    <button id="compose" class="primary-action">
+        Compose
+    </button>
+
+    <nav class="mail-navigation" aria-label="Mail navigation">
+        <button id="inbox-open" aria-current="page">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 13h5l2 3h4l2-3h5"/></svg> Inbox
+        </button>
+        <button id="outbox-open">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 7 17M22 2l-5 20-5-10-10-5 20-5Z"/></svg> Sent
+        </button>
+        <button id="contacts-open">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M21 20v-2a5 5 0 0 0-4-5"/></svg> Contacts
+        </button>
+        <button id="community-open">Community</button>
+        <button id="identity-open">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="9" r="3"/><path d="M8 17h8"/></svg> My Identity
+        </button>
+        <button id="mail-privacy-open" type="button">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3.5 6v5c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V6L12 2Z"/><path d="m8 12 3 3 5-6"/></svg> Mail privacy
+        </button>
+    </nav>
+
+    <div class="sidebar-divider"></div>
+
+    <a class="wallet-link"
+       href="wallet.html?view=assets">Wallet</a>
+
+    <button id="mail-lock">Lock Wallet</button>
+
+
+<section class="chain-demo"
+         aria-label="Blockchain messaging illustration">
+    <div class="chain-title">ZECNERO NETWORK</div>
+
+    <input id="chain-pause" type="checkbox">
+    <label for="chain-pause">Pause</label>
+
+    <div class="chain-rail" aria-hidden="true">
+        <div class="chain-line"></div>
+        <div class="chain-blocks">
+<span class="chain-block">
+<svg viewBox="0 0 24 24"
+     fill="none" stroke="currentColor"
+     stroke-width="1.5"
+     stroke-linejoin="round"
+     aria-hidden="true">
+    <path d="M12 2 22 7v10l-10 5L2 17V7z
+             M2 7l10 5 10-5M12 12v10"/>
+</svg>
+</span><span class="chain-block">
+<svg viewBox="0 0 24 24"
+     fill="none" stroke="currentColor"
+     stroke-width="1.5"
+     stroke-linejoin="round"
+     aria-hidden="true">
+    <path d="M12 2 22 7v10l-10 5L2 17V7z
+             M2 7l10 5 10-5M12 12v10"/>
+</svg>
+</span><span class="chain-block">
+<svg viewBox="0 0 24 24"
+     fill="none" stroke="currentColor"
+     stroke-width="1.5"
+     stroke-linejoin="round"
+     aria-hidden="true">
+    <path d="M12 2 22 7v10l-10 5L2 17V7z
+             M2 7l10 5 10-5M12 12v10"/>
+</svg>
+</span><span class="chain-block">
+<svg viewBox="0 0 24 24"
+     fill="none" stroke="currentColor"
+     stroke-width="1.5"
+     stroke-linejoin="round"
+     aria-hidden="true">
+    <path d="M12 2 22 7v10l-10 5L2 17V7z
+             M2 7l10 5 10-5M12 12v10"/>
+</svg>
+</span>
+        </div>
+        <span class="chain-packet"></span>
+    </div>
+
+    <div class="chain-caption chain-stats">
+    <div class="chain-metrics">
+        <div>
+            <span>BLOCK HEIGHT</span>
+            <strong id="chain-height">—</strong>
+        </div>
+        <div>
+            <span>PEERS</span>
+            <strong id="chain-peers">—</strong>
+        </div>
+    </div>
+    <div id="chain-state">Connecting...</div>
+</div>
+</section>
+
+<footer>
+        <p>Orchard · ZMAIL1</p>
+        <p>ZecMail v0.3.0-alpha.1 · Masquerade</p>
+        <p>Powered by Zecnero</p>
+    </footer>
+</aside>
+
+
+<main>
+    <header>
+        <h2 id="page-title">Inbox</h2>
+        <div class="header-actions">
+        <span id="status">Loading messages</span>
+        <select id="mail-language" data-zecmail-language aria-label="Language">
+            <option value="en">English</option>
+            <option value="zh-CN">简体中文</option>
+            <option value="ko">한국어</option>
+        </select>
+        <button id="refresh">Refresh</button>
+    </div>
+    </header>
+
+    <p id="mail-language-note" role="status" hidden></p>
+    <p id="mail-feedback" role="status"></p>
+    <button id="mail-hpke-info" hidden type="button"></button>
+<section id="privacy-overview" class="privacy-overview">
+
+    <div class="privacy-heading">
+        <div>
+            <span class="eyebrow">
+                ZECMAIL / PRIVATE BY DESIGN
+            </span>
+            <h2>Your Identity. Your Keys.
+                <span>Your Mail.</span>
+            </h2>
+            <p>Your keys. Your messages.</p>
+        </div>
+        <img src="assets/zecmail.svg" alt="ZecMail">
+    </div>
+
+    <div class="privacy-features">
+        <div>
+            <strong>Orchard</strong>
+            <span>Shielded Messages</span>
+        </div>
+        <div>
+            <strong>Ed25519</strong>
+            <span>Digital Signatures</span>
+        </div>
+        <div>
+            <strong>Zecnero</strong>
+            <span>Decentralized Messaging</span>
+        </div>
+    </div>
+
+    <details class="privacy-details">
+        <summary>
+            Discover how ZecMail protects your messages
+        </summary>
+<div class="motion-intro">
+
+    <div class="motion-heading">
+        THE ENCRYPTED JOURNEY
+    </div>
+
+    <input id="journey-pause" type="checkbox">
+    <label for="journey-pause">Pause Animation</label>
+
+    <div class="journey">
+
+    <div class="journey-stage stage-0">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+            <rect class="stage-frame"
+            x="2" y="2" width="68" height="68" rx="12"/>
+            <g class="motion-glyph"><rect x="18" y="12" width="28" height="36" rx="4"/>
+       <path d="M24 21h16M24 28h16M24 35h10"/>
+       <g class="motion-sign">
+       <circle cx="47" cy="43" r="10" fill="#ff681e"/>
+       <path d="m42 43 4 4 6-8" stroke="#171717"/>
+       </g></g>
+        </svg>
+        <strong>Ed25519</strong>
+        <span>Local Signing</span>
+    </div>
+
+    <div class="journey-stage stage-1">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+            <rect class="stage-frame"
+            x="2" y="2" width="68" height="68" rx="12"/>
+            <g class="motion-glyph"><path class="motion-lock"
+       d="M24 29v-7a12 12 0 0 1 24 0v7"/>
+       <rect x="19" y="29" width="34" height="26" rx="5"/>
+       <path d="M36 38v8"/>
+       <g class="motion-cipher" font-size="6"
+       fill="#ff9462" stroke="none">
+       <text x="22" y="8">A7F9C2</text>
+       <text x="22" y="66">9E01BD</text>
+       </g></g>
+        </svg>
+        <strong>Orchard</strong>
+        <span>Message Encryption</span>
+    </div>
+
+    <div class="journey-stage stage-2">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+            <rect class="stage-frame"
+            x="2" y="2" width="68" height="68" rx="12"/>
+            <g class="motion-glyph"><g class="mesh-base">
+       <path d="M36 10 60 27 51 54 21 54 12 27 36 10
+       M12 27H60M36 10 51 54M36 10 21 54
+       M12 27 51 54M60 27 21 54"/>
+       </g>
+       <g class="mesh-flow">
+       <path d="M36 10 60 27 51 54 21 54 12 27 36 10
+       M12 27 51 54M60 27 21 54"/>
+       </g>
+       <g fill="#30241d">
+       <circle cx="36" cy="10" r="4"/>
+       <circle cx="60" cy="27" r="4"/>
+       <circle cx="51" cy="54" r="4"/>
+       <circle cx="21" cy="54" r="4"/>
+       <circle cx="12" cy="27" r="4"/>
+       </g>
+       <rect class="motion-packet"
+       x="31" y="27" width="10" height="10"
+       rx="2" fill="#ff681e"/></g>
+        </svg>
+        <strong>Zecnero</strong>
+        <span>Decentralized Delivery</span>
+    </div>
+
+    <div class="journey-stage stage-3">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+            <rect class="stage-frame"
+            x="2" y="2" width="68" height="68" rx="12"/>
+            <g class="motion-glyph"><rect x="15" y="19" width="42" height="30" rx="4"/>
+       <path d="m15 21 21 15 21-15"/>
+       <g class="motion-verify">
+       <circle cx="53" cy="46" r="10" fill="#8fc4a4"
+       stroke="#8fc4a4"/>
+       <path d="m48 46 4 4 6-8" stroke="#171717"/>
+       </g></g>
+        </svg>
+        <strong>Recipient</strong>
+        <span>Decrypt & Verify</span>
+    </div>
+
+    </div>
+
+    <div class="journey-progress"><i></i></div>
+
+    <div class="privacy-compact">
+        <div>
+            <strong>Encrypted Content</strong>
+            <p>Subject, message body and digital signature</p>
+        </div>
+        <div>
+            <strong>Public Blockchain Data</strong>
+            <p>TXID, fees and block information</p>
+        </div>
+    </div>
+
+    <p class="motion-note">
+        Illustration of message delivery, not live network monitoring.
+        This version does not provide forward secrecy or full network anonymity.
+        Holders of relevant viewing keys may decrypt messages.
+    </p>
+</div>
+</details>
+</section>
+
+
+
+
+
+<section id="contacts-panel"
+         class="compose-panel" hidden>
+
+    <h2>Contacts</h2>
+
+    <p id="contacts-status"></p>
+
+    <input id="contacts-search"
+           autocomplete="off"
+           placeholder="Search aliases or fingerprints">
+
+    <div id="contacts-list"></div>
+
+    <h2>Add Contact</h2>
+
+    <label for="contact-card">
+        Contact's Public Identity Card
+    </label>
+
+    <textarea id="contact-card"
+              rows="6"
+              maxlength="8192"
+              placeholder="Paste ZecMail Identity Card JSON"></textarea>
+
+
+    <pre id="contact-preview"
+         class="identity-preview"
+         hidden></pre>
+
+    <details class="fingerprint-options">
+        <summary>Verify fingerprint · Required for HPKE</summary>
+
+        <label for="contact-fingerprint">
+            Full fingerprint obtained through a trusted channel
+        </label>
+
+        <input id="contact-fingerprint"
+               maxlength="64"
+               autocomplete="off"
+               spellcheck="false"
+               placeholder="64 hexadecimal characters">
+
+        <p class="muted">
+            For HPKE, compare the full fingerprint through a trusted channel. A legacy card can be imported without verification.
+        </p>
+    </details>
+
+    <button id="contact-import">
+        Add Contact
+    </button>
+
+</section>
+
+
+<section id="outbox-panel"
+         class="compose-panel" hidden>
+
+    <h2>Sent Messages</h2>
+
+    <p id="outbox-status"></p>
+
+    <button id="outbox-refresh">Refresh Status</button>
+    <button id="outbox-close">Close</button>
+
+    <div id="outbox-list"></div>
+
+</section>
+
+<section id="identity-panel"
+         class="compose-panel" hidden>
+
+    <h2>My Mail Identity</h2>
+
+    <p id="identity-status">Loading identity...</p>
+
+    <div id="identity-create-form" hidden>
+        <label for="identity-alias">
+            Choose an Alias
+        </label>
+
+        <div class="alias-input">
+            <input id="identity-alias"
+                   maxlength="32"
+                   autocomplete="off"
+                   spellcheck="false"
+                   placeholder="alice">
+            <span>@zecmail</span>
+        </div>
+
+        <p class="muted">
+            Use 3–32 lowercase letters, digits,
+            underscores or hyphens. Identity creation is free.
+        </p>
+
+        <button id="identity-create">
+            Create Mail Identity
+        </button>
+    </div>
+
+    <div id="identity-details" hidden>
+        <h2 id="identity-name"></h2>
+
+        <label>FINGERPRINT</label>
+        <pre id="identity-fingerprint"></pre>
+
+        <label>ORCHARD ADDRESS</label>
+        <pre id="identity-address"></pre>
+
+        <label>PUBLIC IDENTITY CARD</label>
+        <textarea id="identity-card"
+                  rows="7"
+                  readonly></textarea>
+
+        <div class="identity-share-actions">
+            <button id="identity-copy-card">Copy Identity Card</button>
+            <button id="identity-copy-fp">Copy Fingerprint</button>
+            <button id="identity-show-qr">Show QR Code</button>
+            <button id="identity-export">Export JSON</button>
+        </div>
+
+        <div id="identity-qr-panel" hidden>
+            <canvas id="identity-qr"></canvas>
+            <p class="muted">
+                The QR code contains your public identity card. Share only with intended contacts.
+            </p>
+        </div>
+
+        <p id="identity-share-status"></p>
+
+
+
+        <p class="muted">
+            Copy your identity card to share with contacts.
+            Identity cards do not contain private keys.
+        </p>
+    </div>
+
+</section>
+<section class="compose-panel" id="compose-panel" hidden>
+    <h2>Compose</h2>
+
+    <label for="mail-to">RECIPIENT</label>
+    <input id="mail-to"
+           autocomplete="off"
+           placeholder="Contact alias or Orchard address">
+    <label id="mail-require-row" hidden>
+        <input id="mail-require-hpke" type="checkbox">
+        Require HPKE · Only send to a verified encryption card
+    </label>
+
+    <label for="mail-subject">SUBJECT</label>
+    <input id="mail-subject"
+           maxlength="128"
+           autocomplete="off"
+           placeholder="Message subject">
+
+    <label for="mail-body">MESSAGE</label>
+    <textarea id="mail-body"
+              rows="8"
+              maxlength="4096"
+              placeholder="Write a shielded message"></textarea>
+
+    <div id="mail-size">0 bytes</div>
+
+    <pre id="mail-fee-result">Awaiting fee estimate</pre>
+
+    <button id="mail-fee-preview">Estimate Fee</button>
+    <button id="mail-send-prepare">
+        Review & Send
+    </button>
+
+    <section id="mail-send-panel" hidden>
+        <h2>Review Transaction</h2>
+
+        <pre id="mail-send-summary"></pre>
+
+        <p class="muted">
+            Verify the destination address, fees and message content.
+            Blockchain transactions are irreversible.
+        </p>
+
+
+        <label id="mainnet-warning" hidden>
+            <input type="checkbox" id="mainnet-ack">
+            I have verified the destination address and actual ZMR expenditure,
+            and understand that blockchain messages cannot be recalled.
+        </label>
+
+        <button id="mail-send-confirm">
+            Confirm & Send
+        </button>
+
+        <button id="mail-send-cancel">
+            Cancel
+        </button>
+    </section>
+
+    <pre id="mail-send-status"></pre>
+
+    <button id="mail-compose-close">Close Composer</button>
+
+    <p class="muted">
+        Messages use Orchard shielded transactions. Verify the address and total cost before sending.
+    </p>
+</section>
+
+<section id="messages"></section>
+</main>
+
+<script src="js/i18n-catalog.js"></script>
+<script src="js/mail-privacy-i18n.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/api.js"></script>
+<script src="vendor/marked.umd.js"></script>
+<script src="js/markdown.js"></script>
+<script src="js/private-attachments.js"></script>
+<script src="js/z-pixel.js"></script>
+<script src="js/z-common.js"></script>
+<script src="js/mail-privacy.js"></script>
+<script src="js/mail.js"></script>
+<script src="js/compose.js"></script>
+<script src="js/identity.js"></script>
+<script src="js/contacts.js"></script>
+<script src="js/identity-share.js"></script>
+<script src="js/mail-send.js"></script>
+<script src="js/outbox.js"></script>
+<script src="js/mail-shell.js"></script>
+<script src="js/network-status.js"></script>
+</body>
+</html>

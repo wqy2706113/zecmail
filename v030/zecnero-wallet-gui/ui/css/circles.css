@@ -1,0 +1,55 @@
+.community-modal.ci-modal { width: min(960px, 96vw); overflow-wrap: anywhere; }
+.community-modal.ci-modal[open] { gap: 12px; }
+.ci-warning, .ci-panel, .ci-message {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #101113;
+}
+.ci-warning, .ci-output { border-color: #63402c; background: #211914; }
+.ci-warning strong, .ci-output .ci-note, .ci-panel summary { color: #ffa36c; }
+.ci-panel summary { font-weight: 500; }
+.ci-panel > :not(:first-child) { margin-top: 10px; }
+.ci-panel ol { padding-inline-start: 21px; }
+.ci-panel li + li { margin-top: 8px; }
+.ci-root, .ci-stack, .ci-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+.ci-layout { grid-template-columns: minmax(150px, 24%) minmax(0, 1fr); gap: 16px; }
+.ci-groups:empty + .ci-detail { grid-column: 1 / -1; }
+.ci-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ci-info, .ci-note { margin: 0; font-size: 13px; }
+.ci-info:not(.warn) { color: #87d8c1; }
+.ci-note { color: #b8babf; }
+.ci-info:empty, .ci-stack:empty, .ci-note:empty { display: none; }
+.ci-key, .ci-imports textarea, .ci-output textarea {
+  display: block;
+  font: 12px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.ci-group { justify-content: flex-start; text-align: start; flex-wrap: wrap; }
+.ci-root button[aria-pressed=true] { border-color: #bc6838; color: #ff994f; background: #302017; }
+.ci-badge { border-radius: 12px; padding: 1px 7px; color: #1b0c04; background: var(--orange); }
+.ci-history { max-height: min(42vh, 440px); overflow-y: auto; overscroll-behavior: contain; }
+.ci-message bdi { color: #ffad75; font: 13px var(--mono); }
+.ci-reply { margin-inline-start: auto; }
+.ci-quote {
+  margin: 8px 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--orange);
+  color: #b8babf;
+}
+.ci-compose .ci-row { justify-content: space-between; }
+@media (max-width: 680px) {
+  .ci-layout { grid-template-columns: minmax(0, 1fr); }
+  .ci-groups { grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); }
+  .ci-warning, .ci-panel, .ci-message { padding: 10px; }
+}
