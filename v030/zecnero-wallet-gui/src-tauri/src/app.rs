@@ -8,7 +8,10 @@ use crate::{commands, crashlog};
 /// Builds and runs the app: the desktop binary's `main` and the mobile entry
 /// point (`lib.rs`) both call it.
 pub fn run() -> tauri::Result<()> {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(commands::android_documents::init());
+    builder
         .setup(|app| {
             // The `dirs` crate, which zecnero-wallet uses for the wallet file, the logs and
             // parameter files, finds no data folder on Android (no HOME there). Point it at

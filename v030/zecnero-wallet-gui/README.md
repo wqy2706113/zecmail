@@ -7,7 +7,7 @@
 
   <p>Self-custodial wallet, private ZMAIL1 messaging and public ZSOCIAL1 communities.</p>
 
-  <p><strong>v0.3.0-alpha.1 · The Masquerade Update · Desktop test branch</strong></p>
+  <p><strong>v0.3.0-alpha.1 · The Masquerade Update · Android ARM64 and desktop test branch</strong></p>
   <p><a href="docs/MASQUERADE.md">Start here for test instructions, restrictions and compatibility.</a> Older release notes below describe the baseline.</p>
   <p>The badges and installers below refer to prior releases. They do not include Community.</p>
 

@@ -37,6 +37,9 @@ use crate::settings::{Settings, SettingsView};
 use crate::status::{group, sync_view, NodeState, SyncView};
 use crate::worker::Worker;
 
+#[cfg(target_os = "android")]
+pub(crate) mod android_documents;
+
 #[path = "community/mod.rs"]
 pub(crate) mod community;
 #[path = "vault.rs"]
@@ -385,6 +388,7 @@ fn check_new_passphrase(p: &str, confirm: &str) -> Result<(), String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppStatus {
+    android: bool,
     watch_only: bool,
     has_wallet: bool,
     unlocked: bool,
@@ -403,6 +407,7 @@ fn status(app: &App) -> AppStatus {
     let watch_only = lock(&app.view).watch_only;
     let settings = lock(&app.settings);
     AppStatus {
+        android: cfg!(target_os = "android"),
         watch_only,
         has_wallet: path.exists(),
         unlocked: app.unlocked.load(Ordering::SeqCst),
@@ -2764,6 +2769,7 @@ pub async fn mail_identity_qr(
     }).await
 }
 
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn mail_identity_export(
     app: State<'_, AppState>,
@@ -2774,12 +2780,27 @@ pub async fn mail_identity_export(
     }).await
 }
 
-// The IPC caller cannot choose a path. Tests use a private scratch directory.
-fn export_identity_to(app: &AppState, directory: &std::path::Path) -> Result<String, String> {
-    use std::io::Write;
-    #[cfg(unix)]
-    use std::os::unix::fs::OpenOptionsExt;
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn mail_identity_export(
+    app: State<'_, AppState>,
+    handle: tauri::AppHandle,
+) -> Result<String, String> {
+    let file = android_documents::Document::new(&handle, "json")?;
+    let path = file.path.clone();
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+        let card = with_wallet(app, |w| w.mail_identity_get())?
+            .ok_or("Create a ZecMail identity first")?;
+        let data = serde_json::to_vec_pretty(&card).map_err(|_| "Identity encoding failed")?;
+        write_card(&path, &data)
+    }).await?;
+    file.save(&handle).await
+}
 
+// The IPC caller cannot choose a path. Tests use a private scratch directory.
+#[cfg(not(target_os = "android"))]
+fn export_identity_to(app: &AppState, directory: &std::path::Path) -> Result<String, String> {
     refuse_during_setup(app)?;
 
     let card = with_wallet(app, |w| {
@@ -2797,19 +2818,24 @@ fn export_identity_to(app: &AppState, directory: &std::path::Path) -> Result<Str
     let data = serde_json::to_vec_pretty(&card)
         .map_err(|_| "Identity encoding failed")?;
 
+    write_card(&path, &data)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn write_card(path: &std::path::Path, data: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    #[cfg(unix)]
+    use std::os::unix::fs::OpenOptionsExt;
+
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
 
     #[cfg(unix)]
     options.mode(0o600);
 
-    let mut file = options.open(&path)
-        .map_err(|e| e.to_string())?;
-
-    file.write_all(&data)
-        .map_err(|e| e.to_string())?;
-
-    Ok(path.to_string_lossy().into_owned())
+    let mut file = options.open(path).map_err(|_| "Cannot create the public card file.")?;
+    file.write_all(data).and_then(|_| file.sync_all())
+        .map_err(|_| "Cannot save the public card file.".to_string())
 }
 
 

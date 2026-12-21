@@ -1,5 +1,21 @@
 /* English source strings with Simplified Chinese and Korean UI translations. */
 window.ZecMailLocaleCatalog = {
+  "Choose a trusted folder for this encrypted backup. A cloud folder may sync it to other devices.": [
+    "请选择可信的文件夹保存加密备份。云端文件夹可能会将备份同步到其他设备。",
+    "신뢰할 수 있는 폴더에 암호화된 백업을 저장하세요. 클라우드 폴더는 다른 기기와 동기화될 수 있습니다."
+  ],
+  "Saved to the location selected in Android.": [
+    "已保存到你在安卓系统中选择的位置。",
+    "Android에서 선택한 위치에 저장했습니다."
+  ],
+  "Could not save the file. Choose a writable location and try again.": [
+    "文件未能保存。请选择可写入的位置后重试。",
+    "파일을 저장할 수 없습니다. 쓰기 가능한 위치를 선택하고 다시 시도하세요."
+  ],
+  "Export canceled. No copy was saved.": [
+    "已取消导出，未保存副本。",
+    "내보내기를 취소했습니다. 사본이 저장되지 않았습니다."
+  ],
   "Create without checking the node. Scan from block 1 when connected. This takes longer.": [
     "跳过节点检查，联网后从第 1 个区块开始扫描，耗时较长。",
     "노드 확인 없이 생성합니다. 연결되면 블록 1부터 스캔하므로 시간이 더 걸립니다."

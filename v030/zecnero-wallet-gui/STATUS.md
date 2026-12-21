@@ -1,6 +1,6 @@
 # ZecMail v0.3.0-alpha.1 · The Masquerade Update
 
-See the [current desktop testing guide](docs/MASQUERADE.md) for activation, migration and safety limits. This branch does not publish releases. The following notes describe the earlier design.
+See the [current Android and desktop testing guide](docs/MASQUERADE.md) for activation, migration and safety limits. This branch does not publish releases. The following notes describe the earlier design.
 
 ## Archived v0.1.2 · Community Alpha
 

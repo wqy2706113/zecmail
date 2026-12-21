@@ -25,7 +25,8 @@ const assert=require('node:assert/strict');
           window.chosenScan=args.fromBlock1;
           throw Error('No wallet created. Check your node and retry, or choose to scan from block 1.');
         }
-        if(cmd==='app_state')return {hasWallet,unlocked:hasWallet,network:'Regtest'};
+        if(cmd==='app_state')return {hasWallet,unlocked:hasWallet,network:'Regtest',android:params.has('android')};
+        if(cmd==='wallet_backup' && params.has('cancel'))throw Error('Export canceled. No copy was saved.');
         if(cmd==='wallet_capabilities')return {watchOnly,incomingOnly:watchOnly,transparent:watchOnly?[]:['address']};
         if(cmd==='wallet_overview')return {network:'Regtest',watchOnly,incomingOnly:watchOnly,hasUnified:true,
           total:'0.00000000 ZMR',shieldedOnly:true,saplingAllowed:false,activity:[],sub:[],
@@ -74,6 +75,22 @@ const assert=require('node:assert/strict');
       await page.waitForSelector('#saved');
       assert.equal(await page.textContent('#path'),'mock.zmb');
       assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1&&!JSON.stringify(localStorage).includes('mock-disclosure')));
+      await go('vault.html?android&lang='+lang);
+      await page.selectOption('#kind','backup');
+      await auth('test');
+      await page.waitForSelector('#saved');
+      assert.ok(await page.isHidden('#copy-path'));
+      assert.ok(!(await page.textContent('#path')).includes('mock.zmb'));
+      await go('vault.html?android&cancel&lang='+lang);
+      await page.selectOption('#kind','backup');
+      await auth('test');
+      await page.waitForSelector('#status');
+      await page.waitForFunction(()=>document.querySelector('#password').disabled===false);
+      assert.ok(await page.isHidden('#saved'));
+      assert.equal(await page.inputValue('#password'),'');
+      await go('vault.html?android&restore&lang='+lang);
+      await page.waitForSelector('#kind:enabled');
+      assert.equal(await page.getAttribute('#archive','accept'),null);
       await go('vault.html?mockwatch=1&lang='+lang);
       await page.waitForSelector('#kind:enabled');
       assert.deepEqual(await page.locator('#kind option').evaluateAll(els=>els.map(el=>el.value)),['backup','uivk']);

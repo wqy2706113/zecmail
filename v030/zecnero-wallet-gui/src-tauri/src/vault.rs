@@ -91,6 +91,35 @@ pub async fn wallet_secret(
     .await
 }
 
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn wallet_backup(
+    app: State<'_, AppState>,
+    passphrase: String,
+    handle: tauri::AppHandle,
+) -> Result<String, String> {
+    let passphrase = Zeroizing::new(passphrase);
+    let file = android_documents::Document::new(&handle, "zmb")?;
+    let path = file.path.clone();
+    blocking(&app, move |app| {
+        refuse_during_setup(app)?;
+        let guard = lock_for(&app.wallet, WALLET_WAIT)?;
+        let wallet = guard.as_ref().ok_or("The wallet is locked.")?;
+        wallet.write_backup(&path, &passphrase).map_err(backup_error)
+    }).await?;
+    // No wallet lock or passphrase is retained while the user chooses a destination.
+    file.save(&handle).await
+}
+
+fn backup_error(err: WalletError) -> String {
+    match err {
+        WalletError::WrongPassphrase => msg(err),
+        WalletError::Refused(why) => why,
+        _ => "Backup failed. Check local storage and encrypted mail files.".into(),
+    }
+}
+
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn wallet_backup(app: State<'_, AppState>, passphrase: String) -> Result<String, String> {
     let passphrase = Zeroizing::new(passphrase);
@@ -105,12 +134,7 @@ pub async fn wallet_backup(app: State<'_, AppState>, passphrase: String) -> Resu
             w.network(),
             rand::random::<u64>()
         ));
-        w.write_backup(&target, &passphrase)
-            .map_err(|err| match err {
-                WalletError::WrongPassphrase => msg(err),
-                WalletError::Refused(why) => why,
-                _ => "Backup failed. Check local storage and encrypted mail files.".into(),
-            })?;
+        w.write_backup(&target, &passphrase).map_err(backup_error)?;
         Ok(target.display().to_string())
     })
     .await

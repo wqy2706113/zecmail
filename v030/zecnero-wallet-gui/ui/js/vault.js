@@ -13,7 +13,7 @@
     watch: ['Import viewing key', 'Accepts unified full or incoming viewing keys and supported Sapling extended full viewing keys. Use a new passphrase of at least 10 characters.']
   };
   const select = $('kind');
-  let busy = false, timer, generation = 0;
+  let busy = false, timer, generation = 0, android = false;
   function option(node, value, label) { node.add(new Option(label, value)); }
   function hide() {
     clearTimeout(timer);
@@ -44,12 +44,20 @@
     $('pass-label').textContent = t(key === 'watch' ? 'New wallet passphrase' : key === 'restore' ? 'Backup passphrase' : 'Re-enter wallet passphrase');
     $('hint').textContent = t(hints[key][1]);
     $('warning').textContent = t(restoring ? 'I trust this file or viewing key and have checked the network.'
+      : key === 'backup' && android ? 'Choose a trusted folder for this encrypted backup. A cloud folder may sync it to other devices.'
       : key === 'backup' ? 'Save an encrypted file in my private wallet directory.'
       : 'My screen is private. I understand the disclosure risk.');
     $('perform').textContent = t(key === 'backup' ? 'Save encrypted backup' : restoring ? hints[key][0] : 'Verify and reveal');
   }
   async function init() {
     const state = await api('app_state');
+    android = state.android === true;
+    if (android) {
+      // Android document providers often have no MIME mapping for .zmb or .wallet.
+      // The native restore command authenticates the file and checks the network.
+      $('archive').removeAttribute('accept');
+      $('copy-path').hidden = true;
+    }
     if (restoring ? state.hasWallet || state.unlocked : !state.unlocked || state.needsBackup) {
       go('index.html');
       return;
@@ -104,7 +112,8 @@
         await api('restore_watch', {passphrase, confirm:takeField('confirm'), viewingKey:takeField('viewing-key').trim(), birthday:$('birthday').value.trim() || null});
         go('wallet.html?view=assets');
       } else if (kind === 'backup') {
-        $('path').textContent = await api('wallet_backup', {passphrase});
+        const saved = await api('wallet_backup', {passphrase});
+        $('path').textContent = android ? t('Saved to the location selected in Android.') : saved;
         $('saved').hidden = false;
         $('saved').scrollIntoView({block:'nearest'});
       } else {

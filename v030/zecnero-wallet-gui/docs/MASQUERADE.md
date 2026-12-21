@@ -1,8 +1,16 @@
 # The Masquerade Update · v0.3.0-alpha.1
 
-**Desktop test branch.** Use disposable test profiles and independent passwords. This branch has no release job. It includes the ZecMail changes on top of the [upstream Zecnero wallet v0.4.4](https://gitlab.com/zecnero/zecnero-wallet/-/tree/wallet-v0.4.4) (commit `9e0d632628e907a64decc1f72cc315ab920e652b`). Check upstream releases at [Zecnero wallets](https://zecnero.org/wallets). This fork retains its own wallet extensions and desktop front end. No official upstream endorsement is implied.
+**Android ARM64 and desktop test branch.** Use disposable test profiles and independent passwords. This branch has no release job. It includes the ZecMail changes on top of the [upstream Zecnero wallet v0.4.4](https://gitlab.com/zecnero/zecnero-wallet/-/tree/wallet-v0.4.4) (commit `9e0d632628e907a64decc1f72cc315ab920e652b`). Check upstream releases at [Zecnero wallets](https://zecnero.org/wallets). This fork retains its own wallet extensions and desktop front end. No official upstream endorsement is implied.
 
-## Desktop walkthrough
+## Android ARM64
+
+The [Android build and test instructions](../../release-android/README.zh-CN.md) cover the separate **ZecMail Masquerade TEST** package, version 0.3.0-alpha.1 (30001). The package uses the same frontend, wallet and protocol modules as desktop. It has a separate data directory. It never imports the old app’s wallet automatically. Do not uninstall the old app to run this test.
+
+Use a disposable wallet. On Android, choose a destination in the system document picker to save an encrypted backup or a public identity card. Keep the backup off the device in a trusted place. The community vault, MLS state and their passwords remain separate. A cancelled picker does not create a usable backup. The package does not ship a Kubo daemon. Private attachments require a separately accessible local Kubo API. The Android settings offer Testnet for the new encryption flows.
+
+CI builds the ARM64 APK, uses a temporary signing certificate, checks package metadata, native code, exported component markers and shared interface files, and discards the APK. The headless touch smoke test uses synthetic inputs. Verify the operating system picker, actual WebView, keyboard, backgrounding, lock and restore on physical phones before distributing a mobile release.
+
+## Shared walkthrough
 
 1. Choose Testnet or Regtest before creating an empty wallet. New wallets normally query the chain tip. When offline, explicitly check the block 1 option for a full scan after reconnection. Seed restoration and community history have separate scans.
 2. In wallet tools, verify the passphrase before revealing secrets. A public address can receive payments. A viewing key has no spending authority. An incoming viewing key sees deposits only and cannot determine a balance. Use an empty destination for restore. The encrypted `.zmb` archive covers the local wallet and supported mail files, including encrypted mail keys when present. Protect their separate password. The community vault, MLS state, external media and node settings have separate lifecycles. Never test by overwriting a live wallet.
@@ -43,4 +51,4 @@ cd zecnero-wallet-gui
 node --test tools/community-*.test.cjs tools/z-*.test.cjs
 ```
 
-Browser tests require Playwright and a compatible browser. They use a mock IPC bridge. Native unit tests exercise real cryptographic code with synthetic data. Ignored live-node or hardware tests are outside this matrix. CI runs the desktop tests on Windows x64, Linux x64 and macOS ARM64 and cross-checks compilation for Intel macOS. This does not certify installers, mobile clients, the Web wallet, mainnet transfers, security or device interoperability.
+From the GUI directory, run `node tools/masquerade-mobile.cjs` and `node tools/vault.cjs` for the touch and backup scenarios. Browser tests require Playwright and a compatible browser. They use a mock IPC bridge. Native unit tests exercise real cryptographic code with synthetic data. Ignored live-node or hardware tests are outside this matrix. CI runs the desktop tests on Windows x64, Linux x64 and macOS ARM64 and cross-checks compilation for Intel macOS. This does not certify installers, mobile clients, the Web wallet, mainnet transfers, security or device interoperability.

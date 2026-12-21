@@ -770,3 +770,126 @@ select:has(option[value="ko"]) option {
     background: #262626;
     color: #E8E8E8;
 }
+
+/* On phone-sized displays the desktop sidebar and message list would use
+   all of the reader's width. Let the document scroll with the keyboard. */
+@media (max-width: 700px) {
+    body {
+        grid-template-columns: minmax(0, 1fr);
+        align-content: start;
+        min-height: 100dvh;
+        height: auto;
+        overflow: visible;
+        overflow-wrap: anywhere;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .sidebar, main {
+        min-width: 0;
+        height: auto;
+        overflow: visible;
+        padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    }
+
+    .sidebar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        padding-top: max(12px, env(safe-area-inset-top));
+        padding-bottom: 8px;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar .brand { margin: 0; gap: 8px; }
+    .brand img { width: 32px; height: 32px; }
+    .brand h1 { font-size: 18px; }
+    .sidebar #compose { margin: 0 !important; min-height: 44px; }
+    .sidebar-divider { display: none; }
+    .mail-navigation, .chain-demo, .sidebar footer { grid-column: 1 / -1; }
+    .mail-navigation { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .mail-navigation button, .sidebar .wallet-link, .sidebar #mail-lock {
+        justify-content: center;
+        text-align: center;
+        min-width: 0;
+        padding: 6px 4px;
+        line-height: 1.35;
+        touch-action: manipulation;
+    }
+    .mail-navigation button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        row-gap: 4px;
+        background-color: #202020;
+    }
+    .mail-navigation button::before { max-width: 22px; max-height: 22px; }
+    #mail-privacy-open::before {
+        content: "";
+        width: 22px;
+        height: 22px;
+        background: url("../assets/icons/lock.svg") center / contain no-repeat;
+    }
+    .chain-demo { margin: 0; padding: 6px; }
+    .chain-title, .chain-rail { display: none; }
+    .chain-stats {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        align-items: center;
+        border: 0;
+        padding: 0;
+    }
+    .chain-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .chain-metrics > div { gap: 2px; }
+    .chain-metrics strong { font-size: 14px; }
+    #chain-state { margin: 0; }
+    .sidebar footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        padding: 0;
+        gap: 0 8px;
+    }
+    .sidebar footer p { margin: 0; }
+
+    header {
+        position: static;
+        padding: 10px 0;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    header h2 { font-size: 19px; margin: 0; }
+    .header-actions { width: 100%; gap: 6px; flex-wrap: wrap; }
+    #status { flex: 1 1 60px; }
+    select#mail-language { min-width: 108px; max-width: 100%; }
+    #refresh { padding: 8px; min-height: 44px; }
+    .privacy-features, .privacy-compact, .privacy-comparison, .mail-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .journey { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .journey-stage:nth-child(2)::after { display: none; }
+    .mail-layout { min-height: 0; }
+    .mail-list {
+        max-height: 30vh;
+        max-height: 30dvh;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+    }
+    .mail-list-item, .mail-reader .message, .compose-panel { padding: 14px 12px; }
+    .mail-reader h3 { font-size: 19px; }
+    .mail-reader .body { margin: 16px 0; }
+    .mail-reader button, .compose-panel > button, #mail-hpke-info { min-height: 44px; }
+    .compose-panel input:not([type=checkbox]), .compose-panel textarea {
+        min-width: 0;
+        font-size: 16px;
+        scroll-margin-block: 16px;
+    }
+    .contact-row { padding: 10px; gap: 8px; flex-wrap: wrap; }
+    .contact-info { flex-basis: 120px; }
+    #mail-fee-preview, #mail-send-prepare, #mail-send-confirm, #mail-send-cancel {
+        width: 100%;
+        min-height: 44px;
+        margin: 8px 0 0;
+    }
+    #mail-send-panel, #mail-send-summary, #mail-send-status { padding: 10px; }
+}
