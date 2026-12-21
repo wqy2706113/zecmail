@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="assets/zecmail.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<title>ZecMail</title>
+<link rel="stylesheet" href="css/mail-entry.css">
+<script src="js/mail-route.js"></script>
+<link rel="stylesheet" href="css/zecmail-icons.css">
+</head>
+<body>
+<x-dc></x-dc>
+<template id="dc">
+<div class="shell" css="width: 100vw; height: 100vh; min-width: 960px; background: #1F1F1F; display: flex; overflow: hidden;">
+
+<aside class="side" css="width: 240px; flex-shrink: 0; background: #161616; border-right: 1px solid #2E2E2E; box-sizing: border-box; padding: 24px 16px; display: flex; flex-direction: column; gap: 28px;">
+<div class="side-logo" css="display: flex; align-items: center; gap: 12px; padding: 0 8px;">
+<img src="assets/zecmail.svg" alt="" css="width: 32px; height: 32px;">
+<div css="display: flex; flex-direction: column; gap: 2px;"><span css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em;">ZECMAIL</span><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A6A6A6; letter-spacing: 0.1em;">WALLET</span></div>
+</div>
+<nav class="side-nav" aria-label="Wallet" css="display: flex; flex-direction: column; gap: 4px; font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase;">
+<sc-for list="{{tabs}}" as="t">
+<button type="button" data-zm-nav="{{t.label}}" onClick="{{t.go}}" aria-current="{{t.cur}}" css="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: none; cursor: pointer; text-align: left; font: inherit; letter-spacing: inherit; text-transform: inherit; background: {{t.bg}}; color: {{t.fg}};">{{t.label}}</button>
+</sc-for>
+</nav>
+<div class="side-gap" css="flex-grow: 1;"></div>
+<button class="side-btn" type="button" onClick="{{rescan}}" disabled="{{rescanBusy}}" css="height: 40px; background: transparent; border: 1px solid #3A3A3A; color: #D9D9D9; font-family: 'JetBrains Mono', monospace; font-size: 12px; cursor: pointer;">{{rescanLabel}}</button>
+<button class="side-btn" type="button" onClick="{{lockNow}}" disabled="{{locking}}" css="height: 40px; background: transparent; border: 1px solid #3A3A3A; color: #D9D9D9; font-family: 'JetBrains Mono', monospace; font-size: 12px; cursor: pointer;">{{lockLabel}}</button>
+<div id="sync-status" role="status" css="background: #1F1F1F; border: 1px solid #2E2E2E; padding: 14px; display: flex; flex-direction: column; gap: 8px;">
+<div css="display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.4; color: #D9D9D9;"><span css="width: 8px; height: 8px; margin-top: 5px; flex-shrink: 0; background: {{syncColor}};"></span><span id="sync-label">{{syncLabel}}</span></div>
+<span id="sync-detail" css="font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.4; color: #A6A6A6;">{{syncDetail}}</span>
+</div>
+</aside>
+
+<main class="main" css="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; position: relative;">
+<svg width="100%" height="100%" viewBox="0 0 1040 800" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" css="position: absolute; left: 0; top: 0;">
+<polygon points="1040,0 1040,800 772,800 1040,480" fill="#222222"></polygon>
+<line x1="1310" y1="160" x2="772" y2="800" stroke="{{accent}}" stroke-width="1.5" opacity="0.6"></line>
+</svg>
+<div class="topbar" css="position: relative; height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 0 40px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #2E2E2E;">
+<h1 css="margin: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 22px; color: #FFFFFF;">{{title}}</h1>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.08em; color: #F2B08C; border: 1px solid #7A4A30; padding: 4px 8px;">{{badge}}</span>
+</div>
+<sc-if value="{{watchNote}}"><div class="bar" role="status" css="padding: 12px 36px; background: #2F251E; color: #FFB68E;">{{watchNote}}</div></sc-if>
+<sc-if value="{{notice}}"><div class="bar" role="status" css="position: relative; padding: 12px 40px; background: #262626; color: #D9D9D9; font-size: 14px; border-bottom: 1px solid #3A3A3A;">{{notice}}</div></sc-if>
+<sc-if value="{{banner}}"><div class="bar" css="position: relative; padding: 12px 40px; background: #3A2320; color: #F2C2B0; font-size: 14px; border-bottom: 1px solid #E8543A;">{{banner}}</div></sc-if>
+<sc-if value="{{offlineTitle}}"><div id="offline" class="bar" role="status" css="position: relative; padding: 14px 40px; background: #262626; border-bottom: 1px solid #3A3A3A; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;">
+<div css="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 4px;"><span css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 15px; color: #FFFFFF;">{{offlineTitle}}</span><span css="font-size: 13px; line-height: 1.5; color: #B8B8B8;">{{offlineText}}</span></div>
+<div css="display: flex; gap: 12px; flex-shrink: 0;"><button type="button" onClick="{{retry}}" disabled="{{retrying}}" css="height: 40px; padding: 0 18px; background: transparent; border: 1px solid {{accent}}; color: {{accent}}; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Retry</button>
+<button type="button" onClick="{{changeServer}}" css="height: 40px; padding: 0 18px; background: transparent; border: 1px solid #4D4D4D; color: #D9D9D9; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Change server</button></div>
+</div></sc-if>
+
+<div class="scroll" css="position: relative; flex-grow: 1; min-height: 0;">
+
+<sc-if value="{{isOverview}}">
+<div class="pane" css="box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 28px;">
+<sc-if value="{{scanNote}}"><p id="scan-note" css="margin: 0 0 -12px; font-size: 13px; line-height: 1.5; color: #B8B8B8;">{{scanNote}}</p></sc-if>
+<div class="cards" css="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;">
+<div class="cards-main" css="grid-column: span 2; background: {{accent}}; color: #1A1A1A; padding: 28px 32px; display: flex; flex-direction: column; gap: 8px; clip-path: polygon(24px 0, 100% 0, 100% calc(100% - 24px), calc(100% - 24px) 100%, 0 100%, 0 24px);">
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase;">{{totalLabel}}</span>
+<span id="total" css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 56px; line-height: 1.0;">{{total}}</span>
+<sc-if value="{{spendingWallet}}">
+<div class="wallet-funds">
+<div><span>V2 reservation protection</span><strong id="atomic-protected">{{atomicProtected}}</strong></div>
+<div><span>{{spendableLabel}}</span><strong id="spendable">{{spendableLine}}</strong></div>
+</div>
+<sc-if value="{{protectedNow}}">
+<div id="atomic-protection-note" class="wallet-protection">
+<p>This wallet protects the entire Orchard note reserved for each order. Its value can exceed the price. Other transactions can use only the remaining funds. Protection ends automatically after settlement or expiry once synced.</p>
+<p>Do not spend from an older or unsynced wallet. This update cannot restore a note already spent elsewhere.</p>
+</div>
+</sc-if>
+</sc-if>
+<div css="display: flex; gap: 12px; padding-top: 14px;">
+<sc-if value="{{spendingWallet}}">
+<button type="button" onClick="{{goSend}}" css="height: 44px; padding: 0 22px; background: #1A1A1A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Send</button>
+</sc-if>
+<sc-if value="{{canReceive}}">
+<button type="button" onClick="{{goReceive}}" css="height: 44px; padding: 0 22px; background: transparent; color: #1A1A1A; border: 2px solid #1A1A1A; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Receive</button>
+</sc-if>
+</div>
+</div>
+<div css="display: flex; flex-direction: column; gap: 16px;">
+<sc-if value="{{spendingWallet}}">
+<div id="shielded-tile" css="background: #262626; border: 1px solid #3A3A3A; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px;"><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: {{accent}}; text-transform: uppercase;">Available shielded funds</span><span id="shielded-value" css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 22px; color: #FFFFFF;">{{shieldedTotal}}</span><sc-if value="{{saplingShown}}"><div id="sapling-line" css="display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #B8B8B8;"><span>Sapling</span><span css="font-family: 'JetBrains Mono', monospace; white-space: nowrap;">{{shieldedValue}}</span></div></sc-if><sc-if value="{{shieldedNote}}"><span css="font-size: 12px; line-height: 1.5; color: #A6A6A6;">Sapling: {{shieldedNote}}</span></sc-if><sc-if value="{{saplingNote}}"><span id="sapling-move-note" css="font-size: 12px; line-height: 1.5; color: #F2B08C;">{{saplingNote}}</span></sc-if><sc-if value="{{moveSapling}}"><button type="button" id="move-btn" onClick="{{moveIt}}" disabled="{{noMove}}" css="height: 28px; padding: 0 10px; background: transparent; border: 1px solid {{accent}}; color: {{accent}}; font-size: 12px; cursor: pointer; align-self: flex-start;">Move Sapling to Orchard</button></sc-if><div id="orchard-line" css="display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #B8B8B8;"><span>Orchard</span><span id="orchard-value" css="font-family: 'JetBrains Mono', monospace; white-space: nowrap;">{{orchardValue}}</span></div><sc-if value="{{orchardNote}}"><span css="font-size: 12px; line-height: 1.5; color: #A6A6A6;">Orchard: {{orchardNote}}</span></sc-if></div>
+<div id="transparent-tile" css="background: #262626; border: 1px solid #3A3A3A; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px;">
+<div css="display: flex; align-items: center; justify-content: space-between;"><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #A6A6A6; text-transform: uppercase;">{{transparentTitle}}</span><button type="button" id="shield-btn" onClick="{{shieldIt}}" disabled="{{noShield}}" css="height: 28px; padding: 0 10px; background: transparent; border: 1px solid {{accent}}; color: {{accent}}; font-size: 12px; cursor: pointer;">Shield it</button></div>
+<span id="transparent-value" css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 22px; color: #FFFFFF;">{{transparentValue}}</span>
+<sc-for list="{{subBalances}}" as="b"><div css="display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #B8B8B8;"><span>{{b.label}}</span><span css="font-family: 'JetBrains Mono', monospace; white-space: nowrap;">{{b.value}}</span></div></sc-for>
+</div>
+</sc-if>
+</div>
+</div>
+<div css="display: flex; flex-direction: column; gap: 12px;">
+<h2 css="margin: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em; text-transform: uppercase;">Recent activity</h2>
+<div css="border: 1px solid #3A3A3A; background: #1F1F1F;">
+<sc-for list="{{activity}}" as="a">
+<div css="display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 0 20px; border-bottom: 1px solid #2E2E2E;">
+<span css="width: 36px; height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #2E2E2E; font-family: 'JetBrains Mono', monospace; font-size: 16px; color: {{a.iconColor}};">{{a.icon}}</span>
+<div css="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><span css="font-size: 15px; color: #FFFFFF;">{{a.label}}</span><span css="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A6A6A6;">{{a.when}}</span></div>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: {{a.tagColor}}; border: 1px solid {{a.tagColor}}; padding: 3px 8px;">{{a.tag}}</span>
+<span class="amt" css="width: 170px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 15px; color: {{a.amtColor}};">{{a.amt}}</span>
+</div>
+</sc-for>
+<sc-if value="{{activityEmpty}}"><div css="padding: 22px 20px; font-size: 14px; color: #A6A6A6;">{{activityEmpty}}</div></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isSendForm}}">
+<div class="pane pane-row" css="box-sizing: border-box; padding: 32px 40px; display: flex; gap: 32px; align-items: flex-start;">
+<div css="flex-grow: 1; max-width: 560px; display: flex; flex-direction: column; gap: 20px;">
+<div css="display: flex; flex-direction: column; gap: 8px;">
+<span css="font-size: 14px; font-weight: 500; color: #D9D9D9;">Pay from</span>
+<div css="display: flex; border: 1px solid #4D4D4D; align-self: flex-start;">
+<sc-for list="{{sources}}" as="o"><button type="button" id="{{o.id}}" onClick="{{o.pick}}" aria-pressed="{{o.on}}" css="height: 40px; padding: 0 18px; border: none; cursor: pointer; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; background: {{o.bg}}; color: {{o.fg}};">{{o.label}}</button></sc-for>
+</div>
+</div>
+<div css="display: flex; flex-direction: column; gap: 8px;">
+<label for="to" css="font-size: 14px; font-weight: 500; color: #D9D9D9;">To</label>
+<input id="to" value="{{formTo}}" type="text" spellcheck="false" autocomplete="off" placeholder="{{toPlaceholder}}" css="height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; outline: none; font-size: 14px;">
+</div>
+<div css="display: flex; flex-direction: column; gap: 8px;">
+<label for="amt" css="font-size: 14px; font-weight: 500; color: #D9D9D9;">Amount</label>
+<div css="display: flex;">
+<input id="amt" value="{{formAmt}}" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" css="flex-grow: 1; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; outline: none; border-right: none; font-size: 18px;">
+<span css="height: 52px; display: flex; align-items: center; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; border-left: none; font-family: 'JetBrains Mono', monospace; color: #A6A6A6;">ZMR</span>
+<button type="button" id="send-max" onClick="{{sendMax}}" disabled="{{noPreview}}" css="height: 52px; padding: 0 18px; margin-left: 8px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; cursor: pointer;">MAX</button>
+</div>
+<span id="send-available" css="font-size: 13px; color: #A6A6A6;">{{available}}</span>
+<sc-if value="{{protectedSource}}">
+<div id="send-protection-note" class="wallet-protection" role="status">
+<p>V2 reservation protection applies to whole Orchard notes. Only the remaining balance is available, including for fees.</p>
+<sc-if value="{{noShieldedFunds}}"><p>No shielded funds are available. Wait for settlement or expiry, then sync your wallet.</p></sc-if>
+</div>
+</sc-if>
+</div>
+<div css="display: flex; flex-direction: column; gap: 8px;">
+<label for="memo" css="font-size: 14px; font-weight: 500; color: #D9D9D9;">Memo <span css="color: #8C8C8C; font-weight: 400;">(optional, shielded addresses only, encrypted, up to 512 bytes)</span></label>
+<textarea id="memo" rows="2" spellcheck="false" autocomplete="off" css="box-sizing: border-box; padding: 12px 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; resize: none; outline: none;"></textarea>
+</div>
+<p css="margin: 0; min-height: 20px; font-size: 14px; color: #E8A090;">{{sendErr}}</p>
+<button type="button" id="send-review" onClick="{{review}}" disabled="{{noPreview}}" css="height: 56px; padding: 0 28px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);">Review send</button>
+</div>
+<div class="pane-side" css="width: 340px; flex-shrink: 0; background: #262626; border: 1px solid #3A3A3A; padding: 24px; display: flex; flex-direction: column; gap: 16px;">
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #A6A6A6; text-transform: uppercase;">Privacy check</span>
+<div css="display: flex; align-items: center; gap: 12px;"><span css="width: 40px; height: 40px; border: 2px solid {{privColor}}; background: {{privFill}}; box-sizing: border-box;"></span><span css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 22px; color: #FFFFFF;">{{privTitle}}</span></div>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8;">{{privText}}</p>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8;">You will see the exact fee and change on the next screen before anything is signed.</p>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isSendConfirm}}">
+<div class="pane" css="box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 22px; max-width: 720px;">
+<h2 css="margin: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em; text-transform: uppercase;">{{confirmTitle}}</h2>
+<sc-if value="{{confirmLead}}"><p css="margin: 0; font-size: 14px; line-height: 1.6; color: #D9D9D9;">{{confirmLead}}</p></sc-if>
+<div css="background: #262626; border: 1px solid #3A3A3A; padding: 24px; display: flex; flex-direction: column; gap: 14px; font-family: 'JetBrains Mono', monospace; font-size: 14px;">
+<sc-if value="{{importedAddr}}"><div css="display: flex; flex-direction: column; gap: 6px;"><span css="color: #A6A6A6; font-size: 12px; letter-spacing: 0.1em;">IMPORTED KEY ADDRESS</span><span css="color: #D9D9D9; word-break: break-all;">{{importedAddr}}</span></div></sc-if>
+<div css="display: flex; flex-direction: column; gap: 6px;"><span css="color: #A6A6A6; font-size: 12px; letter-spacing: 0.1em;">{{toLabel}}</span><span css="color: #FFFFFF; word-break: break-all; font-size: 15px;">{{pv.to}}</span></div>
+<div css="border-top: 1px solid #3A3A3A;"></div>
+<div css="display: flex; justify-content: space-between; color: #D9D9D9;"><span>Amount</span><span>{{pv.amount}}</span></div>
+<div css="display: flex; justify-content: space-between; color: #D9D9D9;"><span>Network fee</span><span>{{pv.fee}}</span></div>
+<div css="display: flex; justify-content: space-between; color: #FFFFFF; font-weight: 500;"><span>{{totalLabel}}</span><span>{{pv.total}}</span></div>
+<div css="border-top: 1px solid #3A3A3A;"></div>
+<div css="display: flex; justify-content: space-between; color: #A6A6A6;"><span>Change back to you</span><span>{{pv.change}}</span></div>
+<div css="display: flex; justify-content: space-between; color: #A6A6A6;"><span>Transparent inputs spent</span><span>{{pv.inputs}}</span></div>
+<sc-if value="{{hasNotes}}"><div css="display: flex; justify-content: space-between; color: #A6A6A6;"><span>Shielded notes spent</span><span>{{pv.notes}}</span></div></sc-if>
+<sc-if value="{{pv.memo}}"><div css="display: flex; flex-direction: column; gap: 6px; color: #A6A6A6;"><span>Memo (encrypted to the receiver)</span><span css="color: #FFFFFF; white-space: pre-wrap; word-break: break-word;">{{pv.memo}}</span></div></sc-if>
+<sc-if value="{{hasDust}}"><div css="display: flex; justify-content: space-between; color: #E8A090;"><span>Change too small to keep, added to fee</span><span>{{pv.dust}}</span></div></sc-if>
+</div>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8;">Check the address character by character against where you copied it from. A transaction cannot be reversed once sent.</p>
+<p css="margin: 0; min-height: 20px; font-size: 14px; color: #E8A090;">{{sendErr}}</p>
+<div css="display: flex; gap: 12px;">
+<button type="button" onClick="{{confirmSend}}" disabled="{{busy}}" css="height: 56px; padding: 0 28px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);">{{confirmBtn}}</button>
+<button type="button" onClick="{{cancelSend}}" disabled="{{busy}}" css="height: 56px; padding: 0 28px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Cancel</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isSendDone}}">
+<div class="pane" css="box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 18px; max-width: 720px;">
+<h2 css="margin: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: 0.04em; text-transform: uppercase;">Sent</h2>
+<p css="margin: 0; font-size: 15px; color: #D9D9D9;">The transaction was accepted by the node. Transaction id:</p>
+<div css="background: #111111; border: 1px solid #3A3A3A; padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #FFFFFF; word-break: break-all;">{{txid}}</div>
+<div><button type="button" onClick="{{goOverview}}" css="height: 56px; padding: 0 28px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Back to overview</button></div>
+</div>
+</sc-if>
+
+<sc-if value="{{isImport}}">
+<div class="pane" css="box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 20px; max-width: 640px;">
+<p css="margin: 0; font-size: 15px; line-height: 1.6; color: #D9D9D9;">Paste a private key printed by zecnero-keygen. The wallet imports it, then offers to move that key's coins, and only that key's, to your own addresses, so your recovery phrase backs them up. You see the amount and fee before anything is signed.</p>
+<label for="wif" css="font-size: 14px; font-weight: 500; color: #D9D9D9;">Private key (WIF)</label>
+<input id="wif" type="password" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" css="height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
+<label for="import-pass" css="font-size: 14px;">Re-enter wallet passphrase</label>
+<input id="import-pass" type="password" spellcheck="false" autocomplete="off" css="height: 48px; padding: 0 16px; background: #111; border: 1px solid #4D4D4D; color: #FFF; font-size: 15px;">
+<p id="import-note" css="margin: 0; min-height: 20px; font-size: 14px; line-height: 1.6; color: #E8A090;">{{importErr}}</p>
+<sc-if value="{{importedKey}}"><div id="imported-panel" css="background: #262626; border: 1px solid #3A3A3A; padding: 20px; display: flex; flex-direction: column; gap: 12px;">
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #A6A6A6; text-transform: uppercase;">Imported key address</span>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #FFFFFF; word-break: break-all;">{{importedKey}}</span>
+<span css="font-size: 13px; line-height: 1.6; color: #B8B8B8;">Sweep moves this key's spendable coins to your own address (your shielded address where payments are shielded-only). Mined coins must be shielded instead: Shield moves this key's coins, mined ones included, to your shielded address.</span>
+<div css="display: flex; gap: 12px;"><button type="button" id="isweep-btn" onClick="{{importSweep}}" disabled="{{busy}}" css="height: 44px; padding: 0 20px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Sweep to my wallet</button><button type="button" id="ishield-btn" onClick="{{importShield}}" disabled="{{busy}}" css="height: 44px; padding: 0 20px; background: transparent; border: 1px solid {{accent}}; color: {{accent}}; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Shield this key's coins</button></div>
+</div></sc-if>
+<div><button type="button" id="import-btn" onClick="{{importKey}}" disabled="{{busy}}" css="height: 56px; padding: 0 28px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);">{{importLabel}}</button></div>
+</div>
+</sc-if>
+
+<sc-if value="{{isReceive}}">
+<div class="pane pane-row" css="box-sizing: border-box; padding: 32px 40px; display: flex; gap: 40px; align-items: flex-start;">
+<sc-if value="{{showUnified}}"><div css="background: #FFFFFF; flex-shrink: 0;">
+<svg id="unified-qr" role="img" aria-label="QR code for your unified address" width="300" height="300" viewBox="0 0 {{uqrSize}} {{uqrSize}}" shape-rendering="crispEdges" css="display: block;"><rect x="0" y="0" width="{{uqrSize}}" height="{{uqrSize}}" fill="#FFFFFF"></rect><sc-for list="{{uqr}}" as="q"><rect x="{{q.x}}" y="{{q.y}}" width="1" height="1" fill="#111111"></rect></sc-for></svg>
+</div></sc-if>
+<div css="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px;">
+<sc-if value="{{showUnified}}">
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: {{accent}};">Your unified address (Orchard)</span>
+<sc-if value="{{unifiedAddr}}"><div id="unified-addr" css="background: #111111; border: 1px solid #3A3A3A; padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 15px; line-height: 1.7; color: #FFFFFF; word-break: break-all; font-size: 13px;">{{unifiedAddr}}</div></sc-if>
+<div css="display: flex; gap: 12px;">
+<button type="button" onClick="{{copyUAddr}}" disabled="{{noUAddr}}" css="height: 48px; padding: 0 22px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">{{copyULabel}}</button>
+<sc-if value="{{spendingWallet}}">
+<button type="button" id="new-uaddr" onClick="{{newUAddr}}" disabled="{{busy}}" css="height: 44px; padding: 0 20px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">New shielded address</button>
+</sc-if>
+</div>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">Give this address to anyone paying you. Wallets that support Orchard pay its Orchard part; the sender, the receiver and the amount stay hidden.</p>
+<sc-if value="{{unifiedErr}}"><p id="unified-note" css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">{{unifiedErr}}</p></sc-if>
+</sc-if>
+<sc-if value="{{saplingRecv}}">
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #A6A6A6; padding-top: 10px;">Your shielded address (Sapling)</span>
+<div css="display: flex; gap: 18px; align-items: flex-start;">
+<sc-if value="{{saplingAddr}}"><div css="background: #FFFFFF; flex-shrink: 0;"><svg id="sapling-qr" role="img" aria-label="QR code for your shielded address" width="140" height="140" viewBox="0 0 {{zqrSize}} {{zqrSize}}" shape-rendering="crispEdges" css="display: block;"><rect x="0" y="0" width="{{zqrSize}}" height="{{zqrSize}}" fill="#FFFFFF"></rect><sc-for list="{{zqr}}" as="q"><rect x="{{q.x}}" y="{{q.y}}" width="1" height="1" fill="#111111"></rect></sc-for></svg></div></sc-if>
+<div css="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px;">
+<sc-if value="{{saplingAddr}}"><div id="sapling-addr" css="background: #111111; border: 1px solid #3A3A3A; padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 15px; line-height: 1.7; color: #FFFFFF; word-break: break-all; font-size: 14px; padding: 14px;">{{saplingAddr}}</div></sc-if>
+<div><button type="button" onClick="{{copyZAddr}}" disabled="{{noZAddr}}" css="height: 44px; padding: 0 20px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">{{copyZLabel}}</button></div>
+</div>
+</div>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">For senders whose wallet does not support unified addresses yet. Sapling addresses can be paid until NU2; after it, only your unified address above.</p>
+</sc-if>
+<sc-if value="{{saplingErr}}"><p id="sapling-note" css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">{{saplingErr}}</p></sc-if>
+<sc-if value="{{spendingWallet}}">
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #A6A6A6; padding-top: 10px;">{{tLabel}}</span>
+<div css="display: flex; gap: 18px; align-items: flex-start;">
+<div css="background: #FFFFFF; flex-shrink: 0;"><svg role="img" aria-label="QR code for your transparent address" width="140" height="140" viewBox="0 0 {{qrSize}} {{qrSize}}" shape-rendering="crispEdges" css="display: block;"><rect x="0" y="0" width="{{qrSize}}" height="{{qrSize}}" fill="#FFFFFF"></rect><sc-for list="{{qr}}" as="q"><rect x="{{q.x}}" y="{{q.y}}" width="1" height="1" fill="#111111"></rect></sc-for></svg></div>
+<div css="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px;">
+<div css="background: #111111; border: 1px solid #3A3A3A; padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 15px; line-height: 1.7; color: #FFFFFF; word-break: break-all; font-size: 14px; padding: 14px;">{{addr}}</div>
+<div css="display: flex; gap: 12px;">
+<button type="button" onClick="{{copyAddr}}" disabled="{{noAddr}}" css="height: 44px; padding: 0 20px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">{{copyLabel}}</button>
+<button type="button" onClick="{{newAddr}}" disabled="{{busy}}" css="height: 44px; padding: 0 20px; background: #3A3A3A; color: #FFFFFF; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">New address</button>
+</div>
+</div>
+</div>
+<p css="margin: 0; font-size: 14px; line-height: 1.6; color: #B8B8B8; max-width: 440px;">{{tNote}}</p>
+<p css="margin: 0; min-height: 20px; font-size: 14px; color: #E8A090;">{{recvErr}}</p>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isHistory}}">
+<div class="pane" css="box-sizing: border-box; padding: 32px 40px;">
+<sc-if value="{{historyNote}}"><p id="history-note" css="margin: 0 0 16px; font-size: 13px; line-height: 1.5; color: #B8B8B8;">{{historyNote}}</p></sc-if>
+<div css="border: 1px solid #3A3A3A; background: #1F1F1F;">
+<sc-for list="{{history}}" as="a">
+<div css="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 58px; padding: 8px 16px; border-bottom: 1px solid #2E2E2E;">
+<span css="width: 36px; height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #2E2E2E; font-family: 'JetBrains Mono', monospace; font-size: 16px; color: {{a.iconColor}};">{{a.icon}}</span>
+<div css="flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><span css="font-size: 15px; color: #FFFFFF;">{{a.label}}</span><span css="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A6A6A6;">{{a.when}}</span></div>
+<button type="button" onclick="{{a.toggleId}}" aria-expanded="{{a.ariaExpanded}}" css="color: #ff8a4c; background: transparent; border: 0; cursor: pointer; min-height: 40px; padding: 4px; font: 12px 'JetBrains Mono', monospace;">TXID</button>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: {{a.tagColor}}; border: 1px solid {{a.tagColor}}; padding: 3px 8px;">{{a.tag}}</span>
+<span class="amt" css="width: 170px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 15px; color: {{a.amtColor}};">{{a.amt}}</span>
+<sc-if value="{{a.expanded}}"><code css="flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; user-select: all; color: #ddd; font: 12px 'JetBrains Mono', monospace; padding-bottom: 8px;">{{a.txid}}</code></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{historyEmpty}}"><div css="padding: 22px 20px; font-size: 14px; color: #A6A6A6;">{{historyEmpty}}</div></sc-if>
+</div>
+</div>
+</sc-if>
+
+</div>
+</main>
+</div>
+</template>
+<script src="js/i18n-catalog.js"></script>
+<script src="js/vault-i18n.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/dc.js"></script>
+<script src="js/api.js"></script>
+<script src="js/secret.js"></script>
+<script src="js/wallet.js"></script>
+<script src="js/z-common.js"></script>
+<a id="zecmail-entry" href="mail.html">✉ ZecMail</a>
+</body>
+</html>

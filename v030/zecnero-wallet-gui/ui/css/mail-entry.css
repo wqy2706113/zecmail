@@ -1,0 +1,22 @@
+#zecmail-entry {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 100;
+    background: #ff681e;
+    color: #171717;
+    border: 1px solid #ff681e;
+    border-radius: 0;
+    padding: 13px 22px;
+    font-family: -apple-system, sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    text-decoration: none;
+    box-shadow: none;
+}
+
+#zecmail-entry:hover {
+    background: #ff8547;
+}
