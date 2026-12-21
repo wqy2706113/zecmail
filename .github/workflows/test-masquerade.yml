@@ -1,0 +1,240 @@
+name: ZecMail v0.3.0-alpha.2 Masquerade | Android and desktop tests
+on:
+  push:
+    branches: [test-masquerade-v030-alpha2]
+    paths:
+      - '.github/workflows/test-masquerade.yml'
+      - '.github/workflows/ZecMail-0.3.0-alpha.2-src.zip'
+permissions:
+  contents: read
+concurrency:
+  group: zecmail-test-masquerade-v030-alpha2
+  cancel-in-progress: false
+
+jobs:
+  sources:
+    if: >-
+      github.repository == 'wqy2706113/zecmail' &&
+      github.actor == 'wqy2706113' &&
+      github.triggering_actor == 'wqy2706113' &&
+      github.ref == 'refs/heads/test-masquerade-v030-alpha2' &&
+      github.event.repository.default_branch != 'test-masquerade-v030-alpha2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.stage.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - name: Verify and commit readable sources only to v030 on this test branch
+        id: stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch=refs/heads/test-masquerade-v030-alpha2
+          test "$GITHUB_REF" = "$branch"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote --exit-code origin "$branch" | cut -f1)" = "$GITHUB_SHA"
+          archive=.github/workflows/ZecMail-0.3.0-alpha.2-src.zip
+          test -f "$archive" && test ! -L "$archive"
+          echo "0135d9433fef68a52069112708ac1d7118d7a9daafc25d38df83396653cca44a  $archive" | sha256sum --check -
+          if [[ -e v030 || -L v030 ]]; then
+            test -d v030 && test ! -L v030
+            test -f v030/zecnero-wallet-gui/src-tauri/Cargo.toml
+            git rm -rq -- v030
+          fi
+          # No code from the archive runs in this write-enabled job.
+          python3 -I -B - "$archive" <<'PY'
+          import pathlib, stat, sys, zipfile
+          root = pathlib.Path("v030")
+          root.mkdir(exist_ok=False)
+          names = set()
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              entries = archive.infolist()
+              if len(entries) != 411 or sum(e.file_size for e in entries) > 32*1024*1024:
+                  sys.exit("Unexpected source size")
+              for e in entries:
+                  path = e.filename
+                  pieces = path.split("/")
+                  if (not path.startswith(("zecnero-wallet/", "zecnero-wallet-gui/",
+                                           "zecnerod/vendor/zcash_protocol/", "release-desktop/", "release-android/"))
+                      or ("gen" in pieces and not path.startswith("zecnero-wallet-gui/src-tauri/gen/android/"))
+                      or path.casefold() in names or "\\" in path or ":" in path
+                      or not stat.S_ISREG(e.external_attr >> 16)
+                      or any(p.casefold() in ("", ".", "..", ".git", ".github", ".gitattributes",
+                                               ".gitmodules", "target", "build", ".gradle", "local.properties") for p in pieces)):
+                      sys.exit("Unexpected source path")
+                  names.add(path.casefold())
+                  file = root.joinpath(*pieces)
+                  file.parent.mkdir(parents=True, exist_ok=True)
+                  with file.open("xb") as output:
+                      output.write(archive.read(e))
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -c core.autocrlf=false add --force -- v030
+          git diff --cached --quiet -- . ':(exclude)v030/**'
+          if ! git diff --cached --quiet; then
+            git -c core.hooksPath=/dev/null commit -m 'Test Masquerade v0.3.0-alpha.2 on Android ARM64 and desktop'
+            git push origin "HEAD:$branch"
+          fi
+          sha="$(git rev-parse HEAD)"
+          test "$(git ls-remote --exit-code origin "$branch" | cut -f1)" = "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  native:
+    needs: sources
+    name: ${{ matrix.label }}
+    permissions:
+      contents: read
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: Windows x64 tests, runner: windows-2025, target: x86_64-pc-windows-msvc}
+          - {label: Linux x64 tests, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu}
+          - {label: macOS ARM64 tests, runner: macos-15, target: aarch64-apple-darwin}
+          - {label: macOS Intel compile check, runner: macos-15, target: x86_64-apple-darwin}
+    env:
+      TARGET: ${{ matrix.target }}
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      CARGO_TARGET_DIR: target
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_BUILD_JOBS: '3'
+      RUSTFLAGS: '--cfg curve25519_dalek_backend="serial"'
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    defaults:
+      run:
+        working-directory: v030
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.sources.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /v030/
+      - name: Set up Rust
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET" --no-self-update
+          rustc -vV
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - name: Check the bundled JS and run local model tests
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          cd zecnero-wallet-gui
+          for source in ui/js/*.js; do node --check "$source"; done
+          node --test tools/community-*.test.cjs tools/z-*.test.cjs
+      - name: Offline wallet and desktop command tests
+        if: matrix.target != 'x86_64-apple-darwin' && runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet/Cargo.toml --lib -- --test-threads=2
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --bin zecnero-wallet-gui -- --test-threads=2
+      - name: MSVC wallet and desktop command tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC tools missing' }
+          Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          cargo test --release --locked --target $env:TARGET --manifest-path zecnero-wallet/Cargo.toml --lib -- --test-threads=2
+          if ($LASTEXITCODE) { throw 'Wallet tests failed' }
+          cargo test --release --locked --target $env:TARGET --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --bin zecnero-wallet-gui -- --test-threads=2
+          if ($LASTEXITCODE) { throw 'GUI tests failed' }
+      - name: Compile both Intel macOS test suites from Apple Silicon
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: |
+          set -euo pipefail
+          cargo check --locked --target "$TARGET" --manifest-path zecnero-wallet/Cargo.toml --lib --tests
+          cargo check --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --bin zecnero-wallet-gui --tests
+
+  android:
+    name: Android ARM64 APK, signature and UI verification
+    needs: sources
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: bash
+        working-directory: v030
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      CARGO_BUILD_JOBS: '3'
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.sources.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /v030/
+      - name: Verify Android source layout
+        run: python3 -I -B release-android/build_android.py zecnero-wallet-gui --check
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build the isolated Masquerade test APK and verify its disposable signature
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android --no-self-update
+          rustc -vV
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$sdkmanager"
+          export PATH="$(dirname "$sdkmanager"):$ANDROID_HOME/platform-tools:$PATH"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;35.0.0" "ndk;28.2.13676358"
+          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export ANDROID_NDK="$NDK_HOME" ANDROID_NDK_HOME="$NDK_HOME" ANDROID_NDK_ROOT="$NDK_HOME"
+          curl -fLsS --retry 3 https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-unknown-linux-gnu.tgz -o "$RUNNER_TEMP/cli.tgz"
+          echo "a7ce5f42f83c7c6d943b64497969a36d496ca7a10f5be1c4e231e4c29684a245  $RUNNER_TEMP/cli.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cli.tgz" -C "$RUNNER_TEMP"
+          cli="$(find "$RUNNER_TEMP" -name cargo-tauri -type f -print -quit)"
+          chmod +x "$cli"
+          export PATH="$(dirname "$cli"):$PATH"
+          cargo tauri --version
+          bash release-android/build-android.sh zecnero-wallet-gui "$RUNNER_TEMP/masquerade"
+      - name: Check the signed APK against the shared frontend
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/masquerade"
+          apk="$out/ZecMail-0.3.0-alpha.2-Android-arm64-TEST.apk"
+          test -f "$apk" && (cd "$out" && sha256sum -c SHA256SUMS.txt)
+          unzip -p "$apk" lib/arm64-v8a/libzecnero_wallet_gui_lib.so > "$RUNNER_TEMP/masquerade-arm64.so"
+          node zecnero-wallet-gui/tools/check-android-assets.cjs "$RUNNER_TEMP/masquerade-arm64.so" | tee "$RUNNER_TEMP/masquerade-ui.txt"
+          {
+            echo "### ZecMail v0.3.0-alpha.2 · Android ARM64"
+            echo "Ephemeral test build. No release or downloadable artifacts."
+            echo '~~~'
+            cat "$out/SHA256SUMS.txt" "$out/BUILD.txt" "$RUNNER_TEMP/masquerade-ui.txt"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
