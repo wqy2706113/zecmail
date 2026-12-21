@@ -1,4 +1,4 @@
-name: ZecMail v0.3.0 alpha 1 desktop tests
+name: ZecMail v0.3.0-alpha.1 Masquerade | Android and desktop tests
 on:
   push:
     branches: [test-masquerade-v030-alpha1]
@@ -41,7 +41,7 @@ jobs:
           test "$(git ls-remote --exit-code origin "$branch" | cut -f1)" = "$GITHUB_SHA"
           archive=.github/workflows/ZecMail-0.3.0-alpha.1-src.zip
           test -f "$archive" && test ! -L "$archive"
-          echo "4e56764212c9b0cb8ea98867225c5f84892047b3d94603fd52839bcd7bae0178  $archive" | sha256sum --check -
+          echo "29e4986728f5736d021f1bbb5cfeeb96f10c0672df4237a30bff555513700ad8  $archive" | sha256sum --check -
           if [[ -e v030 || -L v030 ]]; then
             test -d v030 && test ! -L v030
             test -f v030/zecnero-wallet-gui/src-tauri/Cargo.toml
@@ -55,17 +55,18 @@ jobs:
           names = set()
           with zipfile.ZipFile(sys.argv[1]) as archive:
               entries = archive.infolist()
-              if len(entries) != 362 or sum(e.file_size for e in entries) > 32*1024*1024:
+              if len(entries) != 411 or sum(e.file_size for e in entries) > 32*1024*1024:
                   sys.exit("Unexpected source size")
               for e in entries:
                   path = e.filename
                   pieces = path.split("/")
                   if (not path.startswith(("zecnero-wallet/", "zecnero-wallet-gui/",
-                                           "zecnerod/vendor/zcash_protocol/", "release-desktop/"))
+                                           "zecnerod/vendor/zcash_protocol/", "release-desktop/", "release-android/"))
+                      or ("gen" in pieces and not path.startswith("zecnero-wallet-gui/src-tauri/gen/android/"))
                       or path.casefold() in names or "\\" in path or ":" in path
                       or not stat.S_ISREG(e.external_attr >> 16)
                       or any(p.casefold() in ("", ".", "..", ".git", ".github", ".gitattributes",
-                                               ".gitmodules", "target", "gen") for p in pieces)):
+                                               ".gitmodules", "target", "build", ".gradle", "local.properties") for p in pieces)):
                       sys.exit("Unexpected source path")
                   names.add(path.casefold())
                   file = root.joinpath(*pieces)
@@ -78,7 +79,7 @@ jobs:
           git -c core.autocrlf=false add --force -- v030
           git diff --cached --quiet -- . ':(exclude)v030/**'
           if ! git diff --cached --quiet; then
-            git -c core.hooksPath=/dev/null commit -m 'Review ZecMail 0.3.0 alpha 1 desktop test sources'
+            git -c core.hooksPath=/dev/null commit -m 'Test Masquerade v0.3.0-alpha.1 on Android ARM64 and desktop'
             git push origin "HEAD:$branch"
           fi
           sha="$(git rev-parse HEAD)"
@@ -166,3 +167,74 @@ jobs:
           set -euo pipefail
           cargo check --locked --target "$TARGET" --manifest-path zecnero-wallet/Cargo.toml --lib --tests
           cargo check --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --bin zecnero-wallet-gui --tests
+
+  android:
+    name: Android ARM64 APK, signature and UI verification
+    needs: sources
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: bash
+        working-directory: v030
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      CARGO_BUILD_JOBS: '3'
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.sources.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /v030/
+      - name: Verify Android source layout
+        run: python3 -I -B release-android/build_android.py zecnero-wallet-gui --check
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build the isolated Masquerade test APK and verify its disposable signature
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android --no-self-update
+          rustc -vV
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$sdkmanager"
+          export PATH="$(dirname "$sdkmanager"):$ANDROID_HOME/platform-tools:$PATH"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;35.0.0" "ndk;28.2.13676358"
+          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export ANDROID_NDK="$NDK_HOME" ANDROID_NDK_HOME="$NDK_HOME" ANDROID_NDK_ROOT="$NDK_HOME"
+          curl -fLsS --retry 3 https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-unknown-linux-gnu.tgz -o "$RUNNER_TEMP/cli.tgz"
+          echo "a7ce5f42f83c7c6d943b64497969a36d496ca7a10f5be1c4e231e4c29684a245  $RUNNER_TEMP/cli.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cli.tgz" -C "$RUNNER_TEMP"
+          cli="$(find "$RUNNER_TEMP" -name cargo-tauri -type f -print -quit)"
+          chmod +x "$cli"
+          export PATH="$(dirname "$cli"):$PATH"
+          cargo tauri --version
+          bash release-android/build-android.sh zecnero-wallet-gui "$RUNNER_TEMP/masquerade"
+      - name: Check the signed APK against the shared frontend
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/masquerade"
+          apk="$out/ZecMail-0.3.0-alpha.1-Android-arm64-TEST.apk"
+          test -f "$apk" && (cd "$out" && sha256sum -c SHA256SUMS.txt)
+          unzip -p "$apk" lib/arm64-v8a/libzecnero_wallet_gui_lib.so > "$RUNNER_TEMP/masquerade-arm64.so"
+          node zecnero-wallet-gui/tools/check-android-assets.cjs "$RUNNER_TEMP/masquerade-arm64.so" | tee "$RUNNER_TEMP/masquerade-ui.txt"
+          {
+            echo "### ZecMail v0.3.0-alpha.1 · Android ARM64"
+            echo "Ephemeral test build. No release or downloadable artifacts."
+            echo '~~~'
+            cat "$out/SHA256SUMS.txt" "$out/BUILD.txt" "$RUNNER_TEMP/masquerade-ui.txt"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
