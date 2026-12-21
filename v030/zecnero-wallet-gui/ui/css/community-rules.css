@@ -1,0 +1,46 @@
+/* Keep the close and acknowledgement controls reachable at narrow or zoomed sizes. */
+#community-rules[open] {
+  --inset: clamp(15px, 4vw, 24px);
+  width: min(636px, 95vw);
+  padding: 0;
+  gap: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  overflow: auto;
+  border-color: #3a3938;
+}
+#community-rules > header, #community-rules > footer { padding: 10px var(--inset); }
+#community-rules > header h2 { font-size: 21px; }
+#rules-close { width: 44px; height: 44px; color: #b7b9c2; margin-right: -10px; }
+#community-rules > footer { border-top: 1px solid var(--line); background: #121315; padding-block: 13px; }
+#community-rules > footer button { flex: none; min-height: 44px; }
+.rules-body {
+  padding: 0 var(--inset) 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #555359 transparent;
+  outline-offset: -2px;
+  color: #c5c7cd;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.rules-body h3 { font-size: 15px; color: #f3f4f6; margin-bottom: 3px; }
+.rules-intro {
+  background: repeating-radial-gradient(circle at 104% -15%, #ff8b4310 0 1px, transparent 1px 11px),
+    linear-gradient(115deg, #352115, #241d18);
+  border: 1px solid #593621;
+  border-radius: 10px;
+  padding: 12px 15px;
+  color: #e1d8d0;
+}
+.rules-intro h3, .rules-publish h3 { color: #ff9f6b; }
+.rules-body ol { padding-left: 32px; list-style-type: decimal-leading-zero; margin: 16px 0; }
+.rules-body li { padding-left: 5px; }
+.rules-body li + li { margin-top: 12px; }
+.rules-body li::marker { font: 500 13px var(--mono); color: var(--orange); }
+.rules-publish { border-top: 1px solid var(--line); padding-top: 14px; }
+.rules-publish p + p { margin-top: 3px; }
+.rules-report { margin-top: 14px; color: #acaeb8; font-size: 13px; }
+@media (max-height: 480px) {
+  #community-rules > header, #community-rules > footer { padding-block: 4px; }
+}

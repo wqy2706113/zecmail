@@ -1,0 +1,19 @@
+diff --git a/zecnero-wallet-gui/src-tauri/src/main.rs b/zecnero-wallet-gui/src-tauri/src/main.rs
+--- a/zecnero-wallet-gui/src-tauri/src/main.rs
++++ b/zecnero-wallet-gui/src-tauri/src/main.rs
+@@ -10,6 +10,7 @@ mod private_storage;
+ mod qr;
+ mod settings;
+ mod status;
++#[cfg(windows)]
+ mod webview2;
+ mod worker;
+ 
+@@ -33,6 +34,7 @@ fn main() {
+     let log = crashlog::log_dir()
+         .map(|d| d.join("gui.log").display().to_string())
+         .unwrap_or_else(|| "the wallet's logs folder".into());
++    #[cfg(windows)]
+     match webview2::check() {
+         webview2::Check::Ok(v) => crashlog::info(&format!(
+             "WebView2 runtime {v}; {}",
