@@ -1,0 +1,48 @@
+/* Scoped to external-link review. IPFS and attachment decisions stay separate. */
+dialog.zmd-dialog.zls-review {
+  width: min(92vw, 500px);
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.zls-review .zls-key {
+  margin: 14px 0 3px;
+  color: #b7bbc5;
+  font-size: 12px;
+  font-weight: 600;
+}
+.zls-review .zls-host, .zls-review .zls-label {
+  display: block;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+.zls-review .zls-host {
+  color: #ffc197;
+  font: 600 16px/1.5 'JetBrains Mono', monospace;
+  user-select: text;
+}
+.zls-review .zls-label {
+  max-height: 12vh;
+  overflow-y: auto;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.zls-review code { margin: 4px 0 12px; unicode-bidi: isolate; }
+.zls-review .zls-warning, .zls-qr {
+  padding: 10px 12px;
+  margin: 10px 0;
+  border-inline-start: 3px solid #ff853b;
+  background: #2b2019;
+  color: #ffc39e;
+  text-align: start;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.zls-review .zls-status:empty { display: none; }
+.zls-review .zls-actions { display: flex; flex-wrap: wrap; }
+.zls-review .zls-actions button { min-height: 44px; }
+@media (max-width: 480px) {
+  dialog.zmd-dialog.zls-review { padding: 16px; }
+}

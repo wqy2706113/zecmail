@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="assets/zecmail.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/mail-privacy.css">
+<title>Node settings — Zecnero Wallet</title>
+</head>
+<body>
+<div class="stage"><x-dc></x-dc></div>
+<template id="dc">
+<div class="card-wide" css="width: 640px; background: #1F1F1F; border: 1px solid #2E2E2E; display: flex; flex-direction: column; box-sizing: border-box; padding: 0 32px 32px;">
+<header css="height: 64px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;"><button type="button" onClick="{{back}}" aria-label="Back" css="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; margin-left: -10px; background: transparent; border: none; cursor: pointer;"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M14 4l-7 7 7 7" stroke="#FFFFFF" stroke-width="2" fill="none"></path></svg></button>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.08em; color: #A6A6A6; border: 1px solid #3A3A3A; padding: 4px 8px;">{{badge}}</span></header>
+<div class="zecmail-language-control"><label for="zecmail-language">Language</label><select id="zecmail-language" data-zecmail-language aria-label="Language"><option value="en">English</option><option value="zh-CN">简体中文</option><option value="ko">한국어</option></select></div>
+<sc-if value="{{mailSettings}}"><button id="mail-privacy-open" type="button">Mail privacy · Blocked senders</button></sc-if>
+<h1 css="margin: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 28px; color: #FFFFFF;">Node connection</h1>
+<p css="margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: #B8B8B8;">{{lead}}</p>
+<span css="margin-top: 22px; font-size: 14px; font-weight: 500; color: #D9D9D9;">Network</span>
+<div css="margin-top: 8px; display: flex; border: 1px solid #4D4D4D; align-self: flex-start;">
+<sc-for list="{{nets}}" as="n"><button type="button" onClick="{{n.pick}}" aria-pressed="{{n.on}}" css="height: 44px; padding: 0 20px; border: none; cursor: pointer; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; background: {{n.bg}}; color: {{n.fg}};">{{n.label}}</button></sc-for>
+</div>
+<span css="margin-top: 8px; font-size: 13px; color: #A6A6A6;">{{netNote}}</span>
+<span css="margin-top: 22px; font-size: 14px; font-weight: 500; color: #D9D9D9;">Node</span>
+<div role="radiogroup" aria-label="Node" css="margin-top: 8px; display: flex; flex-direction: column; gap: 8px;">
+<sc-for list="{{modes}}" as="m"><button type="button" id="{{m.id}}" role="radio" onClick="{{m.pick}}" aria-checked="{{m.on}}" disabled="{{m.off}}" css="display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 12px 14px; background: {{m.bg}}; border: 1px solid {{m.border}}; cursor: pointer; color: #D9D9D9;"><span css="margin-top: 3px; width: 12px; height: 12px; flex-shrink: 0; border: 2px solid {{m.border}}; background: {{m.dot}};"></span><span css="display: flex; flex-direction: column; gap: 3px;"><span css="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 15px; color: #FFFFFF;">{{m.label}}</span><span css="font-size: 13px; line-height: 1.5; color: #A6A6A6;">{{m.note}}</span></span></button></sc-for>
+</div>
+<sc-if value="{{isOwn}}">
+<label for="port" css="margin-top: 18px; font-size: 14px; font-weight: 500; color: #D9D9D9;">RPC port</label>
+<input id="port" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" value="{{port}}" data-reset="{{fresh}}" css="margin-top: 8px; width: 160px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
+<label for="cookie" css="margin-top: 18px; font-size: 14px; font-weight: 500; color: #D9D9D9;">Cookie file path</label>
+<input id="cookie" type="text" spellcheck="false" autocomplete="off" value="{{cookie}}" data-reset="{{fresh}}" css="margin-top: 8px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
+<span css="margin-top: 8px; font-size: 13px; line-height: 1.5; color: #A6A6A6;">With zecnerod running in WSL, the cookie file is reachable from Windows through a path like \\wsl$\Ubuntu\home\you\.cache\zebra\.cookie.</span>
+</sc-if>
+<sc-if value="{{isCustom}}">
+<label for="nodeurl" css="margin-top: 18px; font-size: 14px; font-weight: 500; color: #D9D9D9;">Node URL</label>
+<input id="nodeurl" type="text" spellcheck="false" autocomplete="off" placeholder="https://node.example.org" value="{{customUrl}}" data-reset="{{fresh}}" css="margin-top: 8px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
+</sc-if>
+<p id="privacy" css="margin: 18px 0 0; padding: 14px 16px; background: #262626; border: 1px solid #3A3A3A; font-size: 13px; line-height: 1.6; color: #D9D9D9;">{{privacy}}</p>
+<sc-if value="{{debugOption}}">
+<label css="margin-top: 18px; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: #D9D9D9; cursor: pointer;"><input id="cbspend" type="checkbox" checked="{{cbChecked}}" data-reset="{{fresh}}" css="margin-top: 2px; flex-shrink: 0; width: 18px; height: 18px; accent-color: #F26822;"><span><span css="color: #F2B08C;">Debug, Testnet and Regtest only.</span> Spend mined coins without shielding them first. Only Zecnero Testnet before its network upgrade (NU1), or a Regtest node with should_allow_unshielded_coinbase_spends, accepts this; Mainnet never will, and the Testnet does not from NU1 on. Leave it off unless you know you need it.</span></label>
+</sc-if>
+<p css="margin: 18px 0 0; min-height: 20px; font-size: 14px; color: {{msgColor}};">{{msg}}</p>
+<div css="margin-top: 14px; display: flex; gap: 12px;">
+<button type="button" onClick="{{save}}" disabled="{{busy}}" css="height: 48px; padding: 0 22px; background: {{accent}}; color: #1A1A1A; border: none; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;">Save and test</button>
+</div>
+</div>
+</template>
+<script src="js/i18n-catalog.js"></script>
+<script src="js/mail-privacy-i18n.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/dc.js"></script>
+<script src="js/api.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/mail-privacy.js"></script>
+</body>
+</html>

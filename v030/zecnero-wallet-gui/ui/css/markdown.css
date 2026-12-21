@@ -1,0 +1,221 @@
+/* Shared, local-only editor and reader. Keep the editing surface distinct
+   from paid actions, including on narrow screens and inside reply dialogs. */
+.zmd-bar, .zmd-modes, .zmd-tools, .zmd-dialog > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.zmd-bar {
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+#composer .editor > :is(.zmd-bar,.zmd-preview) { grid-column: 2; }
+#compose-panel .zmd-bar { margin: 6px 0 10px; }
+.zmd-tools[hidden], .zmd-preview[hidden] { display: none !important; }
+.zmd-modes {
+  padding: 3px;
+  border: 1px solid #37383c;
+  border-radius: 8px;
+  background: #111214;
+}
+.zmd-bar button, #compose-panel .zmd-bar button, .zmd-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 27px;
+  padding: 4px 9px;
+  border-radius: 5px;
+  margin: 0;
+  color: #b8bbc1;
+  background: transparent;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: none;
+  border: 0;
+  cursor: pointer;
+}
+.zmd-bar button:hover, #compose-panel .zmd-bar button:hover, .zmd-dialog button:hover {
+  background-color: #292a2c;
+  color: #f8f8fa;
+}
+.zmd-bar button[aria-pressed=true], #compose-panel .zmd-bar button[aria-pressed=true] {
+  background: #3a251b;
+  color: #ffab76;
+}
+.zmd-tools button, #compose-panel .zmd-tools button {
+  font: 600 14px/1.2 var(--mono, monospace);
+  min-width: 28px;
+  padding: 4px;
+}
+.zmd-tools button.zmd-italic, #compose-panel .zmd-tools button.zmd-italic { font-style: italic; }
+.zmd-tools button.zmd-bold, #compose-panel .zmd-tools button.zmd-bold { font-weight: 900; }
+textarea.zmd-edit, .editor textarea.zmd-edit, #compose-panel textarea.zmd-edit {
+  font: 14px/1.6 var(--mono, monospace);
+  tab-size: 4;
+}
+#composer .editor textarea.zmd-edit { min-height: 96px; resize: vertical; }
+.zmd-preview {
+  background: #101113;
+  border: 1px solid #343538;
+  border-radius: 10px;
+  padding: 13px 16px;
+  max-height: min(42vh,380px);
+  overflow: auto;
+  min-width: 0;
+  overscroll-behavior: contain;
+}
+.zmd-plain, .zmd-source pre { white-space: pre-wrap; }
+.zmd-muted, .zmd-source summary { color: #a1a5ad; font-size: 13px; }
+.zmd-plain, .zmd-content, .zmd-content.copy, .zmd-content.body, .zmd-content.sent-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+  line-height: 1.7;
+}
+.zmd-content, .zmd-content.copy, .zmd-content.body, .zmd-content.sent-body {
+  white-space: normal;
+  color: #ebecef;
+}
+.zmd-content :is(h1,h2,h3,h4,h5,h6,p,hr,pre,blockquote,ul,ol,.zmd-table) { margin: .7em 0; }
+.zmd-content :is(h1,h2,h3,h4,h5,h6) { line-height: 1.25; font-weight: 650; }
+.zmd-content h1 { font-size: 1.5em; }
+.zmd-content h2 { font-size: 1.35em; }
+.zmd-content h3 { font-size: 1.18em; }
+.zmd-content h4 { font-size: 1.08em; }
+.zmd-content h5 { font-size: 1em; }
+.zmd-content h6 { font-size: .95em; color: #b9bac1; }
+.zmd-content > :first-child, .zmd-content blockquote > :first-child { margin-top: 0; }
+.zmd-content > :last-child, .zmd-content blockquote > :last-child { margin-bottom: 0; }
+.zmd-content :is(ul,ol) { padding-inline-start: 1.6em; }
+.zmd-content li::marker { color: #ff995c; }
+.zmd-content hr { border: none; border-top: 1px solid #45464a; }
+.zmd-content blockquote { border-inline-start: 3px solid #d27138; padding-inline-start: 1em; color: #b9bac1; }
+.zmd-content code, .zmd-source pre {
+  padding: .12em .35em;
+  color: #ffc09b;
+  background-color: #292423;
+  border-radius: 5px;
+  font: .91em/1.65 var(--mono, monospace);
+  user-select: text;
+}
+.zmd-content pre.zmd-code, .zmd-source pre {
+  padding: 12px 16px;
+  border: 1px solid #303134;
+  border-radius: 8px;
+  background: #0a0b0d;
+  color: #dedee0;
+  overflow-x: auto;
+  max-width: 100%;
+  text-align: left;
+}
+.zmd-content pre.zmd-code { white-space: pre; word-break: normal; tab-size: 4; }
+.zmd-content pre.zmd-code code { background: transparent; color: inherit; padding: 0; }
+.zmd-kw { color: #ff995d; }
+.zmd-num { color: #91bfff; }
+.zmd-str { color: #74d6bc; }
+.zmd-comment { color: #a3a6af; font-style: italic; }
+.zmd-table { overflow-x: auto; }
+.zmd-content table { border-collapse: collapse; min-width: 55%; font-size: .95em; }
+.zmd-content :is(th,td) { text-align: start; padding: .35em .8em; border: 1px solid #37383c; min-width: 5em; }
+.zmd-content th { background: #222326; }
+.zmd-content button.zmd-link, #compose-panel .zmd-content button.zmd-link {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: none;
+  box-shadow: none;
+  min-height: 0;
+  background: none;
+  color: #ffab76;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+  font: inherit;
+  white-space: normal;
+  word-break: break-word;
+  unicode-bidi: isolate;
+}
+.zmd-link > span { color: #adb1b9; font-size: .8em; unicode-bidi: isolate; }
+.zmd-source { margin-top: 12px; }
+.zmd-source summary { cursor: pointer; }
+dialog.zmd-dialog {
+  padding: 23px;
+  width: min(90vw, 460px);
+  border: 1px solid #48494c;
+  background: #191a1d;
+  border-radius: 18px;
+  color: #f2f2f3;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.zmd-dialog::backdrop { background: #000b; }
+.zmd-dialog code {
+  display: block;
+  margin: 15px 0;
+  padding: 12px;
+  background: #101113;
+  color: #ffbe95;
+  border-radius: 7px;
+  font-size: 13px;
+  max-height: 35vh;
+  overflow-y: auto;
+  user-select: text;
+  word-break: break-all;
+}
+.zmd-dialog p { color: #bbbdc3; font-size: 14px; }
+.zmd-dialog > div { justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.zmd-dialog button { font-size: 14px; min-height: 36px; padding: 8px 13px; }
+.zmd-dialog button.zmd-accept { background: #ff853b; color: #170d06; font-weight: 600; }
+.za-consent .za-risk { color: #ffbd93; }
+.za-consent .za-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.za-consent .za-ack input { flex: none; width: 18px; height: 18px; margin: 2px 0; accent-color: #ff853b; }
+.za-consent button.zmd-accept:disabled { opacity: .5; cursor: default; }
+dialog.za-consent { max-height: 90dvh; overflow-y: auto; }
+.za-reader, .za-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  color: #adb2bc;
+  font: 13px/1.5 system-ui,sans-serif;
+  overflow-wrap: anywhere;
+}
+.za-edit button, #compose-panel .za-edit button, .za-reader button {
+  padding: 6px 11px;
+  min-height: 30px;
+  margin: 0;
+  background: #212124;
+  color: #ffb383;
+  border: 1px solid #48484b;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.za-edit [hidden], #compose-panel .za-edit [hidden] { display: none !important; }
+.za-reader pre {
+  max-width: 100%;
+  max-height: 42vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  padding: 10px;
+  background: #111215;
+  color: #e7e7e9;
+  font: 13px/1.55 var(--mono,monospace);
+}
+.za-reader img { max-width: 100%; max-height: 54vh; object-fit: contain; border-radius: 8px; }
+@media (max-width: 560px) {
+  #composer .editor > :is(.zmd-bar,.zmd-preview) { grid-column: 1 / -1; }
+  .zmd-modes { gap: 1px; }
+  .zmd-bar button, #compose-panel .zmd-bar button { min-height: 33px; padding: 4px 7px; }
+}

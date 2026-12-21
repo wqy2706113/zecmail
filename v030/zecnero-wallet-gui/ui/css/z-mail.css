@@ -1,0 +1,47 @@
+/* Optional verification marks are independent of the signed text and JSON. */
+.z-mail-mark {
+    display: inline-flex;
+    vertical-align: middle;
+    align-items: center;
+    margin-inline-start: .45rem;
+    white-space: nowrap;
+    line-height: 1.3;
+    font: 600 12px/1.3 system-ui, sans-serif;
+}
+.z-mail-mark:empty { display: none; }
+.z-mail-mark .zi-verified { display:inline-flex;align-items:center;gap:5px;color:#ffd681;background:#332912;border:1px solid #6e5126;border-radius:6px;padding:2px 5px; }
+.z-mail-mark canvas.zp-avatar {width:20px;height:20px;border-radius:4px;}
+.mail-list-item { grid-template-columns: minmax(0, 1fr); }
+.mail-list-item .list-sender {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+.list-sender .z-mail-alias {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.list-sender .z-mail-mark { flex: none; }
+.mail-sender, .contact-name, #identity-name { overflow-wrap: anywhere; }
+#identity-name {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+#identity-name .z-mail-mark { margin: 0; }
+#identity-name .z-mail-manage {
+    margin-inline-start: auto;
+    padding: .48rem .85rem;
+    background: #29241a;
+    color: #f6ce78;
+    border: 1px solid #6d5532;
+    border-radius: .5rem;
+    font-weight: 600;
+}
+#identity-name .z-mail-manage:hover { border-color: #f6ce78; }
+#identity-name .z-mail-manage:focus-visible {
+    outline: 2px solid #f6ce78;
+    outline-offset: 3px;
+}
