@@ -1,0 +1,935 @@
+:root {
+    --bg: #1f1f1f;
+    --sidebar: #171717;
+    --panel: #262626;
+    --active: #292929;
+    --orange: #ff681e;
+    --border: #393939;
+    --text: #eeeeee;
+    --muted: #a0a0a0;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont,
+                 "Helvetica Neue", sans-serif;
+    display: grid;
+    grid-template-columns: 238px 1fr;
+    min-height: 100vh;
+}
+
+.sidebar {
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    padding: 28px 14px;
+    display: flex;
+    flex-direction: column;
+}
+
+h1 {
+    font-size: 25px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin: 0;
+    color: var(--text);
+}
+
+h2 {
+    font-size: 24px;
+    font-weight: 650;
+    margin: 0;
+}
+
+.muted, footer {
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 1px;
+}
+
+button, a {
+    cursor: pointer;
+}
+
+button {
+    padding: 13px 18px;
+    border: 1px solid var(--orange);
+    border-radius: 0;
+    background: var(--orange);
+    color: #171717;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+button:hover {
+    background: #ff8547;
+}
+
+.sidebar button {
+    width: 100%;
+    margin: 25px 0;
+}
+
+nav div {
+    padding: 15px 14px;
+    margin-bottom: 7px;
+    border-radius: 0;
+    font-size: 15px;
+    letter-spacing: .5px;
+}
+
+nav .active {
+    background: var(--active);
+    color: var(--orange);
+    border-left: 3px solid var(--orange);
+}
+
+nav .disabled {
+    opacity: .4;
+}
+
+a {
+    color: var(--orange);
+    text-decoration: none;
+    display: inline-block;
+    margin-top: 24px;
+}
+
+footer {
+    margin-top: auto;
+    padding-top: 35px;
+    font-family: monospace;
+}
+
+main {
+    min-width: 0;
+    padding: 0 40px 32px;
+}
+
+header {
+    min-height: 82px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+#status {
+    color: var(--orange);
+    font-size: 12px;
+    font-family: monospace;
+    letter-spacing: .5px;
+}
+
+.notice {
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--orange);
+    background: var(--panel);
+    padding: 14px;
+    margin: 24px 0;
+    border-radius: 0;
+}
+
+.message {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 0;
+    padding: 22px;
+    margin: 14px 0;
+}
+
+.message h3 {
+    color: var(--text);
+    margin-top: 0;
+}
+
+.meta {
+    font-family: monospace;
+    font-size: 12px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.8;
+    margin-top: 20px;
+}
+
+.empty {
+    padding: 100px 20px;
+    text-align: center;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+}
+
+.empty::before {
+    content: "✉";
+    display: block;
+    color: var(--orange);
+    font-size: 42px;
+    margin-bottom: 20px;
+}
+
+::selection {
+    background: var(--orange);
+    color: #171717;
+}
+
+/* ZecMail compose editor */
+
+[hidden] {
+    display: none !important;
+}
+
+.compose-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 28px;
+    margin: 24px 0;
+}
+
+.compose-panel h2 {
+    margin-bottom: 26px;
+}
+
+.compose-panel label {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 1px;
+    margin: 20px 0 10px;
+}
+
+.compose-panel input,
+.compose-panel textarea {
+    display: block;
+    width: 100%;
+    background: #1b1b1b;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 0;
+    padding: 13px;
+    font-family: inherit;
+    font-size: 15px;
+}
+
+.compose-panel input:focus,
+.compose-panel textarea:focus {
+    outline: 1px solid var(--orange);
+}
+
+.compose-panel textarea {
+    resize: vertical;
+    line-height: 1.8;
+}
+
+#mail-size {
+    text-align: right;
+    color: var(--muted);
+    font-family: monospace;
+    font-size: 12px;
+    margin: 12px 0;
+}
+
+#mail-fee-result {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: #1b1b1b;
+    border: 1px solid var(--border);
+    padding: 18px;
+    line-height: 1.8;
+    color: var(--orange);
+}
+
+#mail-compose-close {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    margin-left: 10px;
+}
+
+button:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.sidebar #compose {
+    margin-bottom: 0;
+}
+
+
+/* ZecMail identity */
+
+.alias-input {
+    display: flex;
+    align-items: stretch;
+}
+
+.alias-input input {
+    flex: 1;
+    min-width: 0;
+}
+
+.alias-input span {
+    background: #303030;
+    border: 1px solid var(--border);
+    padding: 13px;
+    color: var(--orange);
+}
+
+#identity-name {
+    color: var(--orange);
+    margin-top: 24px;
+}
+
+#identity-status {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+#identity-details pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: #1b1b1b;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 14px;
+    font-size: 12px;
+}
+
+#identity-card {
+    font-family: monospace;
+    font-size: 12px;
+}
+
+.sidebar #identity-open {
+    margin-bottom: 0;
+}
+
+/* ZecMail encrypted contacts */
+
+#contacts-status {
+    color: var(--muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+#contacts-list {
+    display: grid;
+    gap: 12px;
+    margin: 20px 0 32px;
+}
+
+.contact-row {
+    background: #222222;
+    border: 1px solid var(--border);
+    padding: 18px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.contact-avatar {
+    flex: 0 0 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    background: #38302a;
+    color: var(--orange);
+    font-size: 24px;
+    font-weight: bold;
+}
+
+.contact-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.contact-name {
+    color: var(--text);
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.contact-fingerprint {
+    font-family: monospace;
+    font-size: 11px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    margin-top: 8px;
+}
+
+.contact-verified {
+    color: var(--orange);
+    font-size: 11px;
+    margin-top: 8px;
+}
+
+.contact-write {
+    flex-shrink: 0;
+    background: transparent;
+    color: var(--orange);
+    padding: 10px;
+}
+
+#contact-card {
+    font-family: monospace;
+    font-size: 12px;
+}
+
+.sidebar #contacts-open {
+    margin-bottom: 0;
+}
+
+/* ZecMail sharing and simplified contact import */
+
+.identity-share-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin: 18px 0;
+}
+
+.identity-share-actions button {
+    background: #252525;
+    color: var(--orange);
+    border: 1px solid var(--border);
+}
+
+.identity-share-actions button:hover {
+    border-color: var(--orange);
+}
+
+.identity-preview {
+    color: var(--text);
+    background: #1b1b1b;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--orange);
+    padding: 18px;
+    font-size: 12px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.fingerprint-options {
+    color: var(--muted);
+    padding: 15px 0;
+    margin: 10px 0;
+}
+
+.fingerprint-options summary {
+    cursor: pointer;
+    color: var(--orange);
+}
+
+#identity-qr-panel {
+    padding: 22px;
+    text-align: center;
+    background: #252525;
+    border: 1px solid var(--border);
+}
+
+#identity-qr {
+    max-width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+}
+
+#identity-share-status {
+    color: var(--orange);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+/* ZecMail real send confirmation */
+
+#mail-send-prepare {
+    margin-left: 8px;
+    background: #252525;
+    color: var(--orange);
+}
+
+#mail-send-panel {
+    margin-top: 22px;
+    padding: 24px;
+    border: 1px solid var(--orange);
+    background: #222222;
+}
+
+#mail-send-summary,
+#mail-send-status {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 16px;
+    color: var(--text);
+    background: #1b1b1b;
+    border: 1px solid var(--border);
+    font-size: 13px;
+    line-height: 1.9;
+}
+
+#mail-send-status:empty {
+    display: none;
+}
+
+#mail-send-cancel {
+    background: transparent;
+    color: var(--muted);
+    border-color: var(--border);
+    margin-left: 10px;
+}
+
+.mail-sender {
+    color: var(--orange);
+    font-size: 15px;
+    margin-bottom: 8px;
+}
+
+.mail-signature {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.mail-technical {
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+    margin-top: 24px;
+}
+
+.mail-technical pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.mail-technical summary {
+    cursor: pointer;
+}
+
+.mail-reply {
+    margin-top: 18px;
+    background: transparent;
+    color: var(--orange);
+}
+
+/* Mainnet spending confirmation */
+
+#mainnet-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+    margin: 18px 0;
+    border: 1px solid #ff681e;
+    background: #302820;
+    color: #e8cbb6;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+#mainnet-warning[hidden] {
+    display: none;
+}
+
+#mainnet-ack {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    accent-color: #ff681e;
+}
+
+#mail-send-confirm:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* ZecMail outgoing mail archive */
+
+#outbox-list {
+    display: grid;
+    gap: 14px;
+    margin-top: 20px;
+}
+
+.sent-message {
+    padding: 22px;
+    background: #252525;
+    border: 1px solid #393939;
+}
+
+.sent-message h3 {
+    color: #eeeeee;
+    margin: 0 0 12px;
+}
+
+.sent-recipient,
+.sent-meta {
+    color: #aaaaaa;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.sent-confirmed {
+    color: #7dba91;
+    font-size: 13px;
+}
+
+.sent-pending {
+    color: #ff681e;
+    font-size: 13px;
+}
+
+.sent-body,
+.sent-meta {
+    background: #1b1b1b;
+    padding: 16px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.sent-message summary {
+    cursor: pointer;
+    color: #cccccc;
+}
+
+#outbox-status {
+    color: #aaaaaa;
+}
+
+/* ZecMail Public Alpha — Desktop UI */
+
+:root {
+    --bg: #171717;
+    --sidebar: #111111;
+    --panel: #202020;
+    --active: #30241d;
+    --border: #303030;
+    --orange: #ff681e;
+    --text: #f2f2f2;
+    --muted: #9b9b9b;
+}
+
+body {
+    grid-template-columns: 220px minmax(0, 1fr);
+    height: 100vh;
+    overflow: hidden;
+}
+
+.sidebar {
+    padding: 24px 16px;
+    height: 100vh;
+    overflow-y: auto;
+    gap: 14px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.brand img {
+    width: 46px;
+    height: 46px;
+}
+
+.brand h1 {
+    font-size: 23px;
+    letter-spacing: -.6px;
+    text-transform: none;
+}
+
+.brand span {
+    color: var(--muted);
+    font-size: 9px;
+    letter-spacing: 1px;
+}
+
+.sidebar button {
+    margin: 0 !important;
+    border-radius: 7px;
+    width: 100%;
+}
+
+.sidebar .primary-action {
+    padding: 16px;
+    font-size: 15px;
+    margin-bottom: 12px !important;
+}
+
+.mail-navigation {
+    display: grid;
+    gap: 5px;
+}
+
+.mail-navigation button,
+#mail-lock,
+.wallet-link {
+    text-align: left;
+    background: transparent;
+    color: #bdbdbd;
+    border: 1px solid transparent;
+    font-weight: 500;
+    font-size: 14px;
+    padding: 13px 14px;
+    border-radius: 7px;
+}
+
+.mail-navigation button span {
+    display: inline-block;
+    width: 24px;
+    color: inherit;
+}
+
+.mail-navigation button:hover,
+#mail-lock:hover,
+.wallet-link:hover {
+    background: #252525;
+}
+
+.mail-navigation button[aria-current="page"] {
+    color: var(--orange);
+    background: var(--active);
+}
+
+.sidebar-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 8px 0;
+}
+
+.wallet-link {
+    display: block;
+    margin: 0;
+}
+
+.sidebar footer {
+    padding-top: 20px;
+    font-size: 10px;
+    line-height: 1.6;
+}
+
+main {
+    height: 100vh;
+    overflow-y: auto;
+    padding: 0 28px 32px;
+}
+
+header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--bg);
+    min-height: 80px;
+}
+
+.header-actions {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+}
+
+#refresh {
+    padding: 9px 14px;
+    color: var(--muted);
+    border-color: var(--border);
+    background: transparent;
+    border-radius: 6px;
+}
+
+#mail-feedback {
+    font-size: 13px;
+    color: #8fc4a4;
+    overflow-wrap: anywhere;
+}
+
+#mail-feedback:empty {
+    display: none;
+}
+
+.notice {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    padding: 12px 0;
+    margin: 0 0 20px;
+    font-size: 11px;
+}
+
+.inactive-view {
+    display: none !important;
+}
+
+.mail-layout {
+    display: grid;
+    grid-template-columns:
+        minmax(210px, 34%) minmax(0, 1fr);
+    min-height: 480px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+.mail-list {
+    background: #1a1a1a;
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    max-height: 72vh;
+}
+
+.mail-list-item {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 0;
+    text-align: left;
+    display: grid;
+    gap: 8px;
+    padding: 19px 16px;
+    width: 100%;
+    font-weight: 400;
+}
+
+.mail-list-item:hover {
+    background: #292929;
+}
+
+.mail-list-item.selected {
+    background: var(--active);
+    box-shadow: inset 3px 0 var(--orange);
+}
+
+.list-sender {
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--orange);
+}
+
+.list-subject {
+    font-weight: 600;
+    font-size: 15px;
+}
+
+.list-snippet {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.list-sender,
+.list-subject,
+.list-snippet {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mail-reader {
+    min-width: 0;
+    background: #1f1f1f;
+}
+
+.mail-reader .message {
+    border: none;
+    background: transparent;
+    margin: 0;
+    padding: 30px;
+}
+
+.mail-reader h3 {
+    font-size: 25px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.mail-reader .body {
+    font-size: 15px;
+    line-height: 1.9;
+    margin: 32px 0;
+}
+
+.mail-signature {
+    color: #8fc4a4;
+}
+
+.compose-panel {
+    border-radius: 9px;
+    margin: 15px 0;
+    padding: 28px;
+}
+
+.compose-panel input,
+.compose-panel textarea {
+    border-radius: 6px;
+    background: #171717;
+}
+
+button {
+    border-radius: 6px;
+}
+
+button:focus-visible,
+a:focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: 3px;
+}
+
+#mail-send-prepare {
+    color: #141414;
+    background: var(--orange);
+}
+
+#mail-fee-preview {
+    color: var(--orange);
+    background: transparent;
+}
+
+#mainnet-ack {
+    width: 18px;
+    padding: 0;
+}
+
+#mail-send-panel {
+    border-radius: 8px;
+}
+
+#mail-body {
+    min-height: 210px;
+}
+
+.sent-message,
+.contact-row {
+    border-radius: 8px;
+}
+
+.is-sending .sidebar {
+    opacity: .65;
+    cursor: wait;
+}
+
+@media (max-width: 1050px) {
+    body {
+        grid-template-columns: 185px minmax(0, 1fr);
+    }
+
+    main {
+        padding-left: 18px;
+        padding-right: 18px;
+    }
+
+    .mail-reader .message {
+        padding: 20px;
+    }
+}

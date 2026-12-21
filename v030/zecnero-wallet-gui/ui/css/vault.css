@@ -1,0 +1,30 @@
+.stage { align-items: flex-start; background: #121212; color-scheme: dark; }
+.vault { width: min(100%, 600px); min-width: 0; padding: 24px 14px 52px; box-sizing: border-box; }
+.vault header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+#network { color:#ffa36d; font:12px 'JetBrains Mono',monospace; letter-spacing:.05em; }
+.vault h1,.vault h2 { font-family:'Chakra Petch',sans-serif; margin:20px 0 8px; }
+.vault h2 { font-size:19px; }
+.vault p { font-size:14px; line-height:1.6; color:#bcbcbc; margin:0 0 14px; }
+.vault-box { border:1px solid #353535; padding:20px; background:#1f1f1f; }
+.vault label { display:block; margin:0 0 8px; font-weight:500; font-size:14px; }
+.vault input:not([type=checkbox]),.vault select,.vault code { display:block; width:100%; box-sizing:border-box; padding:12px; border:1px solid #4d4d4d; color:white; background:#121212; margin-bottom:14px; font:14px/1.5 'JetBrains Mono',monospace; overflow-wrap:anywhere; }
+.vault select { font:inherit; text-overflow:ellipsis; }
+.vault .ack { display:flex; gap:10px; align-items:start; line-height:1.5; font-weight:400; color:#f6c6a8; margin:18px 0; cursor:pointer; }
+.vault .ack input { margin:3px 0 0; width:16px; height:16px; flex:none; accent-color:#f26822; }
+.vault button { background:transparent; color:#eee; border:1px solid #4d4d4d; padding:10px 16px; font:600 14px 'IBM Plex Sans',sans-serif; cursor:pointer; }
+.vault button:hover:not(:disabled) { border-color:#f26822; }
+#perform { width:100%; font-size:16px; background:#ff7528; color:#111; border:none; min-height:48px; }
+#status { margin:14px 0 0; color:#ffc39b; }
+#reveal,#saved { border-left:3px solid #f26822; padding-left:16px; }
+#disclosure { -webkit-user-select:text; user-select:text; font-size:16px; }
+#zecmail-entry[hidden] { display:none!important; }
+#migration-note { padding:12px 14px; border-left:3px solid #f26822; background:#281f19; color:#ffd3af; }
+#archive-view { margin-top:24px; min-width:0; }
+#archive-view select { max-width:100%; }
+#archive-owner { font-size:12px; overflow-wrap:anywhere; }
+#archive-messages { max-height:45vh; overflow:auto; background:#161616; padding:0 14px; }
+#archive-messages article { padding:12px 0; border-bottom:1px solid #343434; }
+#archive-messages small { color:#ffa36d; font:12px monospace; }
+#archive-messages p { white-space:pre-wrap; color:#eaeaea; overflow-wrap:anywhere; margin:6px 0 0; }
+.history-nav { display:flex; gap:6px; margin-top:12px; flex-wrap:wrap; }
+@media(max-width:520px){.vault{padding:14px 14px 50px}.vault-box{padding:14px}}
