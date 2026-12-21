@@ -69,9 +69,12 @@ pub(crate) struct PendingTx {
     /// wallet.
     #[serde(default)]
     raw_hex: String,
-    // Only the seller output of an explicit sale uses a public recovery key.
+    // Public recovery is restricted to the seller or reviewed PIN1 outputs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     atomic_sale: bool,
+    // Older records and ordinary Z identity sales have no PIN1 metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pin: Option<atomic::PinPending>,
 }
 
 /// A watch-only wallet's key (API v4.2): the viewing key as imported. Such a file has no
@@ -1565,12 +1568,15 @@ impl Wallet {
             if !mined(&p.txid, &self.data) && !expired {
                 keep.push(p);
             } else if p.atomic_sale {
-                // The normal wallet OVKs cannot recover this seller output.
-                // On retirement retain the verified recipient only in the
+                // The normal wallet OVKs cannot recover these public outputs.
+                // On retirement retain the verified recipients only in the
                 // matching mined transaction, never in an unmined record.
                 if let Some(tx) = self.data.sapling.as_mut().and_then(|s| s.txs.get_mut(&p.txid)) {
                     if tx.height.is_some() && tx.sent_to.is_empty() {
                         tx.sent_to.push((p.to, p.amount));
+                        if let Some(payment) = p.pin.and_then(|pin| pin.compensation) {
+                            tx.sent_to.push(payment);
+                        }
                     }
                 }
             }
@@ -1990,7 +1996,12 @@ impl Wallet {
             let to_self = ours.contains(&p.to)
                 || (!own_z.is_empty() && p.to == own_z)
                 || (!own_o.is_empty() && p.to == own_o);
-            let spent = if to_self { p.fee } else { p.amount + p.fee };
+            let mut spent = if to_self { p.fee } else { p.amount + p.fee };
+            let mut counterparties = if to_self || p.to.is_empty() { vec![] } else { vec![p.to.clone()] };
+            if let Some((address, amount)) = p.pin.as_ref().and_then(|pin| pin.compensation.as_ref()) {
+                spent += *amount;
+                counterparties.push(address.clone());
+            }
             out.push(HistoryEntry {
                 txid: p.txid.clone(),
                 height: None,
@@ -1999,7 +2010,7 @@ impl Wallet {
                 net: -(spent as i64),
                 fee: Some(p.fee),
                 is_coinbase: false,
-                counterparties: if to_self || p.to.is_empty() { vec![] } else { vec![p.to.clone()] },
+                counterparties,
                 shielded: !p.nullifiers.is_empty() || p.shielded_change > 0 || p.orchard_change > 0,
                 memos: vec![],
                 sent_memos: vec![],
@@ -3268,6 +3279,7 @@ impl Wallet {
                     shielded_change: 0,
                     orchard_change: 0,
                     atomic_sale: false,
+                    pin: None,
                     // Kept for a re-broadcast only once the caller broadcasts it.
                     raw_hex: String::new(),
                 };
@@ -3365,6 +3377,11 @@ impl Wallet {
                     shielded_change: if plan.own_pool == crate::shield::Pool::Sapling { plan.to_self() } else { 0 },
                     orchard_change: if plan.own_pool == crate::shield::Pool::Orchard { plan.to_self() } else { 0 },
                     atomic_sale: sale_order.is_some(),
+                    pin: if sale_order.is_some_and(|key| key.starts_with("PIN1:")) {
+                        Some(atomic::PinPending::new(&built.txid, built.expiry_height, &built.raw, &st.preview)?)
+                    } else {
+                        None
+                    },
                     raw_hex: String::new(),
                 };
                 (built.raw, built.txid, p)
@@ -5328,6 +5345,7 @@ pub(crate) mod tests {
             shielded_change: 0,
             orchard_change: 0,
             atomic_sale: false,
+            pin: None,
             raw_hex: String::new(),
         }
     }
@@ -5418,6 +5436,35 @@ pub(crate) mod tests {
         Wallet::create_with_birthday(&dir.join("w.wallet"), "pw", net, offline(net), 1)
             .unwrap()
             .0
+    }
+
+    #[test]
+    fn pin_history_recovers_service_and_compensation_only_when_mined() {
+        let _g = crate::params::REGTEST_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = regtest_wallet(dir.path());
+        with_coins(&mut w, 200, &[]);
+        let mut txs = vec![];
+        for (key, height) in [("11", Some(201)), ("12", None)] {
+            let id = key.repeat(32);
+            let mut p = pending(&id, &[], &[], 220);
+            assert!(!serde_json::to_string(&p).unwrap().contains("\"pin\""));
+            p.to = "treasury".into();
+            p.amount = 123_456;
+            p.atomic_sale = true;
+            p.pin = Some(serde_json::from_value(serde_json::json!({
+                "binding": vec![0u8; 32], "compensation": ["previous", 200000]
+            })).unwrap());
+            w.data.pending.push(serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap());
+            txs.push(tx_info(&id, height, false));
+        }
+        let out = round(&w, 225, Some(Ok(fetch(225, vec![], vec![]))),
+            Some(scan_at(&w, 225, vec![], txs)), Some(HashSet::new()));
+        w.finish_sync(out).unwrap();
+        let txs = &w.data.sapling.as_ref().unwrap().txs;
+        assert_eq!(txs[&"11".repeat(32)].sent_to,
+            [("treasury".to_string(), 123_456), ("previous".to_string(), 200_000)]);
+        assert!(txs[&"12".repeat(32)].sent_to.is_empty());
     }
 
     #[test]

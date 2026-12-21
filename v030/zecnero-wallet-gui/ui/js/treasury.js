@@ -68,6 +68,14 @@
       '预览已过期或链上状态已变化。请同步后重新预览。','검토 기한이 지났거나 체인이 변경되었습니다. 동기화 후 다시 검토하세요.');
     const confirmations = tr('The incoming note needs at least 21 confirmations.',
       '入账票据至少需要 21 次确认。','입금 노트에 최소 21회 확인이 필요합니다.');
+    const depositRules = () => warning(tr(
+      'Before depositing, send only one positive output to this treasury per transaction. Each deposit must be at least 0.00010054 ZMR. This version cannot combine small notes or withdraw multiple treasury outputs from one transaction.',
+      '入金前请注意，每笔交易只能向本座金库支付一笔正额收款，金额至少为 0.00010054 ZMR。此版本无法合并小额票据，也无法提取同一交易中付给金库的多笔收款。',
+      '입금 전 확인하세요. 거래 한 건당 이 금고에 0.00010054 ZMR 이상의 양수 출력 하나만 보내세요. 이 버전은 소액 노트를 합치거나 한 거래에서 같은 금고로 보낸 여러 출력을 인출할 수 없습니다.'));
+    const historyCaution = () => warning(tr(
+      'Deposit history includes spent notes. A local broadcast authorization may have been rejected or have unknown status. Check the withdrawal transaction on chain before retrying. Records on another device may be missing.',
+      '入账历史包含已花费的票据。本机已授权广播的交易可能被拒绝或状态不明。再次提款前请先核对链上的提款交易。其他设备的记录可能未显示。',
+      '입금 내역에는 이미 사용한 노트도 포함됩니다. 이 기기에서 전송을 승인해도 거부되었거나 상태가 불확실할 수 있습니다. 재시도 전에 체인에서 출금 거래를 확인하세요. 다른 기기 기록은 없을 수 있습니다.'));
     let busy=false, signing=false, done=false, volatileShares=null, pending, timer, state=0;
     const live = () => !done && dlg.open && current?.dispose === dispose;
     const native = action => ipc('treasury',{action});
@@ -149,7 +157,7 @@
       scrub(); await cancel(); if(live()) menu();
     });
     function menu() {
-      show(note(tr('Keep each backup and its password separate. Verify the address with two backups before depositing. Save the transaction ID and block height for each deposit.',
+      show(depositRules(),note(tr('Keep each backup and its password separate. Verify the address with two backups before depositing. Save the transaction ID and block height for each deposit.',
         '分别保管三份备份和各自密码。入金前先用两份备份核对金库地址。每笔入金请保存交易 ID 和区块高度。',
         '각 백업과 암호를 분리해 보관하세요. 입금 전 백업 두 개로 주소를 확인하세요. 입금마다 거래 ID와 블록 높이를 기록하세요.')),
         action(createLabel,'primary zt-create',create),
@@ -235,13 +243,82 @@
       volatileShares=shares;
       display(0);
     }
-    function recover(spend) {
+    async function recovered(address, details) {
+      const history=stack();
+      history.classList.add('zt-receipts');
+      const refresh=action(tr('Refresh history','刷新记录','기록 새로 고침'),'zt-refresh',load);
+      show(el('h3','',tr('Address verified','金库地址验证通过','금고 주소 검증 완료')),...details,
+        note(tr('Check every character against your saved address. No transfer has been made.',
+          '请逐字核对已保存的地址。本次仅验证，没有转账。','저장된 주소와 모든 문자를 대조하세요. 이체가 이루어지지 않았습니다.')),
+        depositRules(),historyCaution(),refresh,history,back());
+      const block = h => Number.isSafeInteger(h) && h>0 && h<=4294967295;
+      function section(title, rows, render) {
+        const list=stack(el('h4','',title+' ('+rows.length+')'));
+        let count=0;
+        const more=action(tr('Show more','显示更多','더 보기'),'zt-more',append);
+        function append() {
+          const end=Math.min(count+10,rows.length);
+          while(count<end) list.append(render(rows[count++]));
+          if(count<rows.length) list.append(more);
+          else more.remove();
+        }
+        append();
+        return list;
+      }
+      async function load() {
+        history.replaceChildren(note(tr('Reading records…','正在读取记录…','기록 읽는 중…')));
+        let data;
+        try { data=await native({kind:'receipts',address}); } catch (_) {}
+        if(!live() || !history.isConnected) return;
+        const valid=data && typeof data.ready==='boolean' &&
+          Array.isArray(data.deposits) && data.deposits.every(d=>transaction(d?.txid) && block(d.height) &&
+            Number.isSafeInteger(d.amount) && d.amount>0) &&
+          Array.isArray(data.withdrawals) && data.withdrawals.every(w=>transaction(w?.source) &&
+            transaction(w.txid) && block(w.expiry));
+        if(!valid) {
+          history.replaceChildren(warning(tr('History unavailable. Verify past withdrawals before trying again.',
+            '历史暂时不可用。再次操作前请核对以往提款。','기록을 불러올 수 없습니다. 재시도 전 이전 출금을 확인하세요.')));
+          return;
+        }
+        const {ready,deposits,withdrawals}=data;
+        const attempted=new Set(withdrawals.map(w=>w.source));
+        history.replaceChildren(
+          ...(ready ? [] : [warning(tr('Community history is incomplete. Sync and refresh.',
+            '社区历史尚未同步完成，请同步后刷新。','커뮤니티 기록 동기화 후 새로 고침하세요.'))]),
+          section(tr('Local broadcast authorizations','本机已授权广播记录','이 기기의 전송 승인 기록'),withdrawals,w=>{
+            const row=stack(item(txLabel,w.source),
+              item(tr('Withdrawal transaction ID','提款交易 ID','출금 거래 ID'),w.txid),
+              item(tr('Expiry height','到期区块高度','만료 블록 높이'),w.expiry));
+            row.classList.add('zt-withdrawal');
+            return row;
+          }),
+          section(tr('Indexed pin fee deposits','已索引的置顶费入账','색인된 고정 수수료 입금'),deposits,d=>{
+            const row=stack(item(txLabel,d.txid),item(heightLabel,d.height),
+              item(tr('Deposit total','票据总额','입금 총액'),amount(d.amount)));
+            row.classList.add('zt-deposit');
+            if(attempted.has(d.txid)) row.append(warning(tr(
+              'A local withdrawal attempt exists. Check its status first.',
+              '本机已发起过提款，请先核对交易状态。','이 기기에서 출금을 시도했습니다. 먼저 상태를 확인하세요.')));
+            else if(ready && d.amount>=10054) row.append(action(
+              tr('Fill in deposit ID and height','填入本笔交易 ID 和区块高度','입금 ID 및 블록 높이 입력'),
+              'zt-fill',()=>recover(true,{...d,address})));
+            return row;
+          }));
+      }
+      await load();
+    }
+    function recover(spend, selected) {
       const pairs=[0,1].map(i=>{
         const share=control('share','textarea'), pass=control('pass','password');
         return {share,pass,row:stack(label(shareName(i),share),label(passName(i),pass))};
       });
       const tx=control('txid'), height=control('height'), to=control('to');
       height.inputMode='numeric';
+      if(selected) {
+        tx.value=selected.txid;
+        height.value=String(selected.height);
+        tx.readOnly=height.readOnly=true;
+      }
       const ack=confirmRisk();
       const go=action(spend?reviewLabel:restoreLabel,'primary zt-submit',async()=>{
         if (!ack.box.checked) return;
@@ -268,22 +345,22 @@
         if (!live()) return;
         const valid=address(r?.address) && Array.isArray(r.participants) && r.participants.length===2 &&
           new Set(r.participants).size===2 && r.participants.every(n=>[1,2,3].includes(n));
-        if (!valid || (spend && !validReview(r,txid,block,destination))) {
+        if (!valid || (spend && !validReview(r,txid,block,destination)) ||
+            (selected && (r.address!==selected.address || r.total!==selected.amount ||
+              r.height!==selected.height || r.txid!==selected.txid))) {
           if (spend) await cancel();
           return warn(failed);
         }
         const details=[item(fromLabel,r.address),item(tr('Shares used','使用的份额','사용한 지분'),r.participants.join(' + '))];
         if (spend) review(r,details);
-        else show(el('h3','',tr('Address verified','金库地址验证通过','금고 주소 검증 완료')),...details,
-          note(tr('Check every character against your saved address. No transfer has been made.',
-            '请逐字核对已保存的地址。本次仅验证，没有转账。','저장된 주소와 모든 문자를 대조하세요. 이체가 이루어지지 않았습니다.')),back());
+        else await recovered(r.address, details);
       });
       show(el('h3','',spend?reviewLabel:restoreLabel),note(tr(
         'Enter any two encrypted backups from the same treasury, each with its own password.',
         '输入同一金库的任意两份加密备份和各自密码。',
         '같은 금고의 암호화 백업 두 개와 해당 암호를 입력하세요.')),
         ...pairs.map(p=>p.row),...(spend ? [
-          warning(confirmations+' '+tr('Review queries block history and does not broadcast. One incoming note will be spent in full, less a 0.00010000 ZMR fee.',
+          historyCaution(),warning(confirmations+' '+tr('Review queries block history and does not broadcast. One incoming note will be spent in full, less a 0.00010000 ZMR fee.',
             '预览会查询历史区块，不会广播。该笔收款票据扣除 0.00010000 ZMR 手续费后将全额转出。',
             '검토는 블록 기록을 조회하며 전송하지 않습니다. 수신 노트 한 건에서 수수료 0.00010000 ZMR을 제외한 전액을 보냅니다.')),
           label(txLabel,tx),label(heightLabel,height),label(toLabel,to)] : []),

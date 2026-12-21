@@ -94,6 +94,7 @@ fn local_only(data: &mut Data) {
     // gateway or Kubo endpoint. Never resume external media downloads.
     let defaults = Data::default();
     data.treasury.clear();
+    data.treasury_log.clear();
     data.relays.clear();
     data.cursors.clear();
     data.kubo = defaults.kubo;

@@ -801,8 +801,25 @@ fn pin_atomic_regtest_round_trip() {
     sync_clients(&rpc, [a, b]);
     let pay = json!({"op":"pin_payment","order":lockid});
     assert!(invoke(a, pay.clone()).is_err());
+    // Exercise fork handling against a copy of the actual mined index.
+    // A rejected order stays protected until the decision is mature.
+    let reconcile_fork = |mature: bool| {
+        let state = a.state::<AppState>();
+        let mut wallet = lock(&state.wallet);
+        let w = wallet.as_mut().unwrap();
+        let vault = lock(&state.social.vault);
+        let v = vault.as_ref().unwrap();
+        let mut fork = v.chain.clone();
+        fork.entries.retain(|r| r.event.id != post);
+        super::super::chain::reconcile(w, v, &fork).unwrap();
+        assert_eq!(w.has_atomic_order(lockid.as_str().unwrap()), !mature);
+        super::super::chain::reconcile(w, v, &v.chain).unwrap();
+        assert!(w.has_atomic_order(lockid.as_str().unwrap()));
+    };
+    reconcile_fork(false);
     mine(&rpc, 1, ELSEWHERE);
     sync_clients(&rpc, [a, b]);
+    reconcile_fork(true);
     let p = invoke(a, pay.clone()).unwrap();
     assert_eq!(
         p["total"].as_u64().unwrap(),
@@ -1003,5 +1020,22 @@ fn pin_bid_regtest_round_trip() {
         assert_eq!(s["promotions"]["seats"], expected);
         assert_eq!(s["promotions"]["holds"], json!([]));
         assert!(s["chain_ids"].as_array().unwrap().contains(&json!(old[0])));
+        let state = t.state::<AppState>();
+        let vault = lock(&state.social.vault);
+        let v = vault.as_ref().unwrap();
+        let (ready, deposits) = super::super::promotion::receipts(v, &treasury);
+        assert!(ready);
+        assert_eq!(deposits.len(), 6, "retain the replaced seat's receipt");
+        assert!(deposits.iter().all(|r| r["amount"] == BOARD_FEE));
+        assert_eq!(
+            deposits[0]["txid"],
+            expected
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|seat| seat["id"] == winning)
+                .unwrap()["tx"]
+        );
+        assert!(super::super::promotion::receipts(v, &payout).1.is_empty());
     }
 }

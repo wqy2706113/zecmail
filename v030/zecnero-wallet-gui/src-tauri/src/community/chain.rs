@@ -444,7 +444,9 @@ pub(super) fn confirm(
             return Err(e);
         }
         let signed = w.sign_send(&preview).map_err(msg)?;
-        if event.kind == "pinpay" && !wire::verify_purchase(network, &signed, &event) {
+        let is_pinpay = event.kind == "pinpay";
+        if is_pinpay && !wire::verify_purchase(network, &signed, &event) {
+            let _ = w.discard_unpublished_pin(&signed);
             fill_view(&mut lock(&app.view), w);
             return Err("Signed payment verification failed. Nothing sent.".into());
         }
@@ -467,10 +469,12 @@ pub(super) fn confirm(
             .save_index(&next)
             .and_then(|_| w.prepare_broadcast(&signed).map_err(msg))
         {
-            if w.discard_unpublished_social(&signed).is_ok()
-                && v.save_index(&v.chain).is_ok()
-                && is_hold
-            {
+            let rollback = if is_pinpay {
+                w.discard_unpublished_pin(&signed)
+            } else {
+                w.discard_unpublished_social(&signed)
+            };
+            if rollback.is_ok() && v.save_index(&v.chain).is_ok() && is_hold {
                 let _ = w.release_atomic_order(&event_id);
             }
             fill_view(&mut lock(&app.view), w);
@@ -774,6 +778,7 @@ fn protect_hold(w: &mut Wallet, e: &Event, last_inclusion: u32) -> Result<(), St
 // in its encrypted community index. Never bind an unrelated user's funds.
 pub(super) fn reconcile(w: &mut Wallet, v: &Vault, index: &Index) -> Result<(), String> {
     if !w.is_watch_only() {
+        let mut cache = std::collections::HashMap::new();
         for row in &index.entries {
             let e = &row.event;
             if e.kind != "pinlock" || e.network != v.network {
@@ -783,18 +788,40 @@ pub(super) fn reconcile(w: &mut Wallet, v: &Vault, index: &Index) -> Result<(), 
                 continue;
             };
             if let Some(h) = row.height.or(row.expiry) {
-                if e.author == v.me
-                    && (w.has_atomic_order(&e.id) || w.owns_atomic_marker(&t.post, &t.marker))
-                    && h.saturating_add(super::zid::hold_window(&e.network)) >= index.height()
+                let bound = w.has_atomic_order(&e.id);
+                if h.saturating_add(super::zid::hold_window(&e.network)) < index.height()
+                    || !(bound || w.owns_atomic_marker(&t.post, &t.marker))
+                    || !promotion::canonical(w.network(), &t.treasury)
                 {
-                    protect_hold(w, e, h)?;
+                    continue;
                 }
+                if row.height.is_some() && promotion::mature(index, &e.network, h) {
+                    let live = cache.entry(t.treasury.clone()).or_insert_with(|| {
+                        promotion::protected_pins(index, &e.network, &t.treasury, &v.me)
+                    });
+                    if !live.contains(&e.id) {
+                        if bound {
+                            w.release_atomic_order(&e.id).map_err(msg)?;
+                        }
+                        continue;
+                    }
+                } else if !bound && e.author != v.me {
+                    continue;
+                }
+                protect_hold(w, e, h)?;
             }
         }
     }
     if w.is_watch_only()
-        || !index.entries.iter().any(|r| r.event.kind == "zhold2")
-            && !v.chain.entries.iter().any(|r| r.event.kind == "zhold2")
+        || !index
+            .entries
+            .iter()
+            .any(|r| matches!(r.event.kind.as_str(), "zhold2" | "pinlock"))
+            && !v
+                .chain
+                .entries
+                .iter()
+                .any(|r| matches!(r.event.kind.as_str(), "zhold2" | "pinlock"))
     {
         return Ok(());
     }
@@ -834,7 +861,7 @@ pub(super) fn reconcile(w: &mut Wallet, v: &Vault, index: &Index) -> Result<(), 
     // Retire an unmined attempt only after the entire possible inclusion
     // range has been scanned. A reset by itself proves nothing.
     for old in &v.chain.entries {
-        if old.event.kind == "zhold2"
+        if matches!(old.event.kind.as_str(), "zhold2" | "pinlock")
             && old.height.is_none()
             && old.event.author == v.me
             && old.expiry.is_some_and(|t| {

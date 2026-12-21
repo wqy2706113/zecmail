@@ -86,6 +86,8 @@ impl Session {
 struct Data {
     #[serde(default)]
     treasury: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    treasury_log: Vec<treasury::Withdrawal>,
     events: Vec<Event>,
     saved: BTreeSet<String>,
     blocked: BTreeSet<String>,
@@ -103,6 +105,7 @@ impl Default for Data {
     fn default() -> Self {
         Self {
             treasury: String::new(),
+            treasury_log: vec![],
             events: vec![],
             saved: BTreeSet::new(),
             blocked: BTreeSet::new(),

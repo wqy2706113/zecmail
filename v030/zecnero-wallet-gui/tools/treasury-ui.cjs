@@ -33,6 +33,15 @@ function fixture({lang,network}) {
     const a=req.action;
     s.calls.push(a.kind);
     if(a.kind==='cancel')return;
+    if(a.kind==='receipts'){
+      if(a.address!==address || Object.keys(a).sort().join(',')!=='address,kind')return bad('receipt arguments');
+      if(s.mode==='missing')throw Error('unknown sensitive-error');
+      if(s.mode==='malformed')return {ready:true,deposits:[{height:99,amount:1,txid:'invalid'}],withdrawals:[]};
+      return {ready:s.mode!=='partial',
+        deposits:[{txid:'f'.repeat(64),height:99,amount:1240000},
+          {txid:'c'.repeat(64),height:100,amount:1250000}],
+        withdrawals:[{source:'c'.repeat(64),txid:'d'.repeat(64),expiry:208}]};
+    }
     if(a.kind==='send'){
       if(JSON.stringify(a)!==JSON.stringify({kind:'send',id:'4'.repeat(64),approved:true,total:1240000,to:'nu1'+'b'.repeat(100)}))return bad('send arguments');
       if(s.mode==='unknown')throw Error('unknown sensitive-error');
@@ -104,6 +113,7 @@ function fixture({lang,network}) {
       }
       await start();
       assert.deepEqual(await page.evaluate(()=>sim.calls),[]);
+      assert((await $('.zt-modal').innerText()).includes('0.00010054 ZMR'));
       await tap('.zt-create');
       assert(await $('.zt-make').isDisabled());
       for(let i=0;i<3;i++){
@@ -138,6 +148,44 @@ function fixture({lang,network}) {
       await $('.zt-value').first().waitFor();
       await clean();
       assert.equal(await $('.zt-value').first().textContent(),'nu1'+'a'.repeat(100));
+      await $('.zt-receipts .zt-fill').waitFor();
+      assert.equal(await calls('receipts'),1);
+      assert.equal(await calls('send'),0);
+      assert.equal(await calls('review'),0);
+      assert.equal(await $('.zt-deposit').count(),2);
+      assert.equal(await $('.zt-withdrawal').count(),1);
+      assert.equal(await $('.zt-fill').count(),1);
+      assert.equal(await $('.zt-deposit').nth(1).locator('.zt-warning').count(),1);
+      assert.equal(await $('.zt-deposit').first().locator('.zt-value').nth(1).textContent(),'99');
+      assert((await $('.zt-deposit').first().innerText()).includes('0.01240000 ZMR'));
+      assert((await $('.zt-withdrawal').innerText()).includes('d'.repeat(64)));
+      assert((await $('.zt-modal').innerText()).includes('0.00010054 ZMR'));
+      await fit();
+      for(const mode of ['partial','malformed','missing','']){
+        await page.evaluate(m=>sim.mode=m,mode);
+        await tap('.zt-refresh');
+        if(mode) {
+          await $('.zt-receipts > .zt-warning').waitFor();
+          assert.equal(await $('.zt-fill').count(),0);
+          assert.equal(await $('.zt-withdrawal').count(),mode==='partial'?1:0);
+        } else await $('.zt-fill').waitFor();
+        await clean();
+      }
+      await tap('.zt-fill');
+      assert.equal(await $('.zt-txid').inputValue(),'f'.repeat(64));
+      assert.equal(await $('.zt-height').inputValue(),'99');
+      assert.equal(await $('.zt-to').inputValue(),'');
+      assert.equal(await $('.zt-pass').first().inputValue(),'');
+      assert(await $('.zt-submit').isDisabled());
+      assert.equal(await calls('review'),0);
+      assert.equal(await calls('send'),0);
+      await pair();
+      await $('.zt-to').fill('nu1'+'b'.repeat(100));
+      await tap('.zt-submit');
+      await $('.zt-send').waitFor();
+      assert(await $('.zt-send').isDisabled());
+      assert.equal(await calls('send'),0);
+      await clean();
       await tap('.zt-back');
       for(const mode of ['redirect','amount']){
         await review(mode);

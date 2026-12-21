@@ -8,7 +8,7 @@ use chacha20poly1305::{
     aead::{Aead, Payload},
     KeyInit, XChaCha20Poly1305, XNonce,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     sync::{
@@ -43,6 +43,9 @@ pub(crate) enum Action {
     Restore {
         shares: [String; 2],
         passwords: [String; 2],
+    },
+    Receipts {
+        address: String,
     },
     Review {
         shares: [String; 2],
@@ -299,7 +302,28 @@ fn digest(bundle: &orchard::pczt::Bundle, expiry: u32) -> R<[u8; 32]> {
     Ok(*signature_hash(&tx, &SignableInput::Shielded, &tx.digest(TxIdDigester)).as_ref())
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Withdrawal {
+    address: String,
+    source: String,
+    txid: String,
+    expiry: u32,
+}
+fn check_source(rows: &[Withdrawal], address: &str, source: &str, tip: u32) -> R<()> {
+    if rows
+        .iter()
+        .any(|r| r.source == source && r.address == address && tip <= r.expiry)
+    {
+        return Err(
+            "A withdrawal was already authorized. Check the transaction and wait for expiry."
+                .into(),
+        );
+    }
+    Ok(())
+}
 struct Review {
+    source: String,
     id: String,
     generation: u128,
     at: Instant,
@@ -393,6 +417,26 @@ pub(super) fn run(app: &App, g: u128, a: Action) -> R<Value> {
         }
     };
     current()?;
+    if let Action::Receipts { address } = &a {
+        if !super::promotion::canonical(MAIN, address) {
+            return Err(FAIL.into());
+        }
+        let guard = lock(&app.social.vault);
+        let v = guard
+            .as_ref()
+            .filter(|v| v.generation == g && v.network == "mainnet")
+            .ok_or(LOCKED)?;
+        let (ready, deposits) = super::promotion::receipts(v, address);
+        let withdrawals: Vec<_> = v
+            .data
+            .treasury_log
+            .iter()
+            .filter(|r| r.address == *address)
+            .rev()
+            .map(|r| json!({"source":r.source,"txid":r.txid,"expiry":r.expiry}))
+            .collect();
+        return Ok(json!({"ready":ready,"deposits":deposits,"withdrawals":withdrawals}));
+    }
     let old = lock(&s.quote).take();
     match a {
         Action::Create {
@@ -422,6 +466,11 @@ pub(super) fn run(app: &App, g: u128, a: Action) -> R<Value> {
                 return Err("Check the Orchard address and deposit transaction ID".into());
             }
             let (cfg, tip, hash, root) = tip_info(app, g)?;
+            {
+                let guard = lock(&app.social.vault);
+                let v = guard.as_ref().filter(|v| v.generation == g).ok_or(LOCKED)?;
+                check_source(&v.data.treasury_log, &address, &txid, tip)?;
+            }
             let target = tip
                 .checked_add(1)
                 .filter(|t| *t < 500_000_000)
@@ -448,6 +497,7 @@ pub(super) fn run(app: &App, g: u128, a: Action) -> R<Value> {
             s.store(
                 epoch,
                 Review {
+                    source: txid,
                     id,
                     generation: g,
                     at: Instant::now(),
@@ -486,6 +536,7 @@ pub(super) fn run(app: &App, g: u128, a: Action) -> R<Value> {
                 return Err(STALE.into());
             }
             let rpc = Rpc::new(cfg).map_err(err)?;
+            let (address, source, expiry) = (q.pair.address(), q.source.clone(), q.expiry);
             let (bytes, txid) = build(q)?;
             let (_, best, anchor, _) = tip_info(app, g)?;
             if tip != best
@@ -494,6 +545,29 @@ pub(super) fn run(app: &App, g: u128, a: Action) -> R<Value> {
                 || rpc.block_hash(tip).map_err(err)? != hash
             {
                 return Err(STALE.into());
+            }
+            current()?;
+            // Persist manual authorization before the first possible network submission.
+            // The receipt is not evidence that the node accepted it or it was mined.
+            {
+                let mut guard = lock(&app.social.vault);
+                let v = guard
+                    .as_mut()
+                    .filter(|v| v.generation == g && v.network == "mainnet")
+                    .ok_or(LOCKED)?;
+                check_source(&v.data.treasury_log, &address, &source, tip)?;
+                if s.epoch.load(Ordering::SeqCst) != epoch {
+                    return Err(LOCKED.into());
+                }
+                let mut d = v.data.clone();
+                d.treasury_log.push(Withdrawal {
+                    address,
+                    source,
+                    txid: txid.clone(),
+                    expiry,
+                });
+                v.save(&d)?;
+                v.data = d;
             }
             current()?;
             if rpc
@@ -695,6 +769,19 @@ mod tests {
     use incrementalmerkletree::Hashable;
     use orchard::tree::MerkleHashOrchard;
     #[test]
+    fn prior_approval_blocks_the_same_deposit_through_expiry() {
+        let rows = [Withdrawal {
+            address: "treasury".into(),
+            source: "source".into(),
+            txid: "withdrawal".into(),
+            expiry: 200,
+        }];
+        assert!(check_source(&rows, "treasury", "source", 200).is_err());
+        assert!(check_source(&rows, "treasury", "source", 201).is_ok());
+        assert!(check_source(&rows, "treasury", "other", 199).is_ok());
+        assert!(check_source(&rows, "other", "source", 199).is_ok());
+    }
+    #[test]
     fn mainnet_ephemeral_share_restore_and_local_two_of_three_with_real_proof() {
         // No wallet, network, or file system. Synthetic input with a one-leaf witness.
         let pw: [String; 3] = std::array::from_fn(|i| format!("ephemeral test credentials {i}"));
@@ -765,6 +852,7 @@ mod tests {
         let fee = fee(9001).unwrap();
         assert_eq!(fee, 10_000);
         let q = Review {
+            source: "aa".repeat(32),
             id: "offline".into(),
             at: Instant::now(),
             generation: 0,

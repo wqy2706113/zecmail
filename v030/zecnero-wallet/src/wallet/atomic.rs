@@ -6,6 +6,68 @@ use crate::orchard_pool::OrchardNoteRec;
 use crate::shield::{PlannedPayment, Pool, Recipient, ShieldedPlan};
 use sha2::{Digest, Sha256};
 
+/// Only the private PIN1 signing path creates this record. The binding
+/// covers the original bytes, order memo, preview ID and all recipients.
+/// It does not authorize the sync worker to rebroadcast anything.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct PinPending {
+    binding: [u8; 32],
+    pub(super) compensation: Option<(String, u64)>,
+}
+
+impl PinPending {
+    fn binding(txid: &str, expiry: u32, raw: &[u8], preview: &SendPreview) -> Result<[u8; 32]> {
+        let metadata = serde_json::to_vec(&(txid, expiry, preview))
+            .map_err(|_| WalletError::Internal("Cannot record pin payment".into()))?;
+        let mut hash = Sha256::new();
+        hash.update(b"ZecMail/PIN1/unpublished");
+        hash.update(Sha256::digest(raw));
+        hash.update(metadata);
+        Ok(hash.finalize().into())
+    }
+
+    pub(super) fn new(txid: &str, expiry: u32, raw: &[u8], preview: &SendPreview) -> Result<Self> {
+        let compensation = preview.recipients.get(1)
+            .filter(|p| p.amount > 0)
+            .map(|p| (p.to.clone(), p.amount));
+        Ok(Self {
+            binding: Self::binding(txid, expiry, raw, preview)?,
+            compensation,
+        })
+    }
+}
+
+impl Wallet {
+    /// Caller has not submitted or authorized broadcast of these bytes.
+    /// Never remove the underlying reservation, another order, or a record
+    /// whose bytes have already been prepared for the network.
+    pub fn discard_unpublished_pin(&mut self, signed: &SignedTransaction) -> Result<()> {
+        let stale = || WalletError::PreviewStale("not an unpublished PIN1 payment".into());
+        let i = self.data.pending.iter().position(|p| p.txid == signed.txid).ok_or_else(stale)?;
+        let pending = &self.data.pending[i];
+        let pin = pending.pin.as_ref().ok_or_else(stale)?;
+        let preview = &signed.preview;
+        if !pending.atomic_sale || !pending.raw_hex.is_empty() || preview.kind != "atomic"
+            || signed.expiry_height != pending.expiry_height || preview.expiry_height != pending.expiry_height
+            || preview.to != pending.to || preview.fee != pending.fee
+            || pending.amount.checked_add(pin.compensation.as_ref().map_or(0, |(_, n)| *n)) != Some(preview.amount)
+            || signed.raw_hex.is_empty()
+        {
+            return Err(stale());
+        }
+        let raw = hex::decode(&signed.raw_hex).map_err(|_| stale())?;
+        if PinPending::binding(&signed.txid, signed.expiry_height, &raw, preview)? != pin.binding {
+            return Err(stale());
+        }
+        let old = self.data.pending.remove(i);
+        if let Err(e) = self.save() {
+            self.data.pending.insert(i, old);
+            return Err(e);
+        }
+        Ok(())
+    }
+}
+
 /// Public commitment to one Orchard input, scoped to a listing. The nullifier
 /// itself need not be published until this note is spent.
 pub fn atomic_marker_hash(listing: &str, nullifier_hex: &str) -> String {
@@ -1102,7 +1164,10 @@ mod tests {
         assert_eq!(p.recipients[1], comp);
         let signed = w.sign_send(&p).unwrap();
         assert!(w.sign_send(&p).is_err());
-        let raw = hex::decode(signed.raw_hex).unwrap();
+        let row = w.local_history(10).into_iter().find(|r| r.txid == signed.txid).unwrap();
+        assert_eq!(row.net, -((sale.amount + comp.amount + p.fee) as i64));
+        assert_eq!(row.counterparties, [sale.to.clone(), comp.to.clone()]);
+        let raw = hex::decode(&signed.raw_hex).unwrap();
         let tx = Transaction::read(&raw[..], BranchId::Nu6).unwrap();
         let b = tx.orchard_bundle().unwrap();
         assert!(b
@@ -1122,6 +1187,21 @@ mod tests {
             b.recover_outputs_with_ovks(&w.view.orchard_ovks()).len(),
             frames.len() + 1
         );
+        let mut other = signed.clone();
+        other.preview.memo = Some(format!("ZID2:{}", "3".repeat(64)));
+        assert!(w.discard_unpublished_pin(&other).is_err());
+        let mut altered = signed.clone();
+        altered.raw_hex.push_str("00");
+        assert!(w.discard_unpublished_pin(&altered).is_err());
+        // Simulate a record already authorized for rebroadcast.
+        let i = w.data.pending.iter().position(|p| p.txid == signed.txid).unwrap();
+        w.data.pending[i].raw_hex = signed.raw_hex.clone();
+        assert!(w.discard_unpublished_pin(&signed).is_err());
+        w.data.pending[i].raw_hex.clear();
+        w.discard_unpublished_pin(&signed).unwrap();
+        assert!(w.discard_unpublished_pin(&signed).is_err());
+        assert!(w.has_atomic_order(&order));
+        assert!(w.atomic_protected_value() > 0);
     }
 
     #[test]
@@ -1154,6 +1234,7 @@ mod tests {
         assert!(w.has_atomic_order(&order));
         assert!(w.sign_send(&p).is_err());
         assert!(w.discard_unpublished_social(&signed).is_err());
+        assert!(w.discard_unpublished_pin(&signed).is_err());
         let raw = hex::decode(signed.raw_hex).unwrap();
         let tx = Transaction::read(&raw[..], BranchId::Nu6).unwrap();
         assert_eq!(u32::from(tx.expiry_height()), 220);

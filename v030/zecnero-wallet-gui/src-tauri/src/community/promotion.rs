@@ -97,6 +97,8 @@ struct Book {
     now: u64,
     seats: Vec<Seat>,
     holds: Vec<Hold>,
+    deposits: Vec<Value>,
+    settled: HashSet<String>,
 }
 fn parse<T: serde::de::DeserializeOwned + Serialize>(e: &Event) -> Option<T> {
     let t = serde_json::from_str(&e.text).ok()?;
@@ -186,6 +188,9 @@ impl Book {
             return;
         };
         self.holds.remove(pos);
+        self.deposits
+            .push(json!({"txid":tx,"height":h,"amount":bill.terms.service}));
+        self.settled.insert(e.target.clone());
         self.seats.retain(|s| s.id != bill.terms.replace);
         self.seats.push(Seat {
             id: e.id.clone(),
@@ -296,6 +301,29 @@ fn replay(
     }
     book.advance(i.tip, now);
     (book, current)
+}
+pub(super) fn receipts(v: &Vault, address: &str) -> (bool, Vec<Value>) {
+    if !ready(&v.chain) {
+        return (false, vec![]);
+    }
+    let mut rows = replay(&v.chain, &v.network, address, &v.me, None)
+        .0
+        .deposits;
+    rows.reverse();
+    (true, rows)
+}
+// A losing reservation can release its input only after a mature, complete
+// replay. Keep settled markers protected until deadline in case of a reorg.
+pub(super) fn mature(i: &chain::Index, net: &str, h: u32) -> bool {
+    ready(i) && h <= basis(i.tip, net)
+}
+pub(super) fn protected_pins(i: &chain::Index, net: &str, addr: &str, me: &str) -> HashSet<String> {
+    let b = replay(i, net, addr, me, None).0;
+    b.holds
+        .into_iter()
+        .map(|h| h.order)
+        .chain(b.settled)
+        .collect()
 }
 pub(super) fn summary(v: &Vault) -> Value {
     let addr = &v.data.treasury;
@@ -569,5 +597,9 @@ mod tests {
         assert!(b.quote("other", "all", "other", &e.id).is_err());
         b.advance(560, 22601);
         assert!(b.seats.is_empty());
+        assert_eq!(b.deposits.len(), 1);
+        assert_eq!(b.deposits[0]["txid"], tx);
+        assert_eq!(b.deposits[0]["height"], 422);
+        assert!(b.settled.contains(&e.target));
     }
 }
