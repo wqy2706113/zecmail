@@ -1,0 +1,136 @@
+name: ZecMail 0.3.0-alpha.8 | Apple Silicon user test
+on:
+  push:
+    branches: [test-masquerade-v030-alpha8-mac]
+    paths:
+      - '.github/workflows/mac-user-alpha8.yml'
+      - '.github/workflows/ZecMail-0.3.0-alpha.8-src.zip'
+permissions:
+  contents: read
+concurrency:
+  group: mac-user-alpha8
+  cancel-in-progress: false
+jobs:
+  test:
+    name: macOS ARM64 user DMG
+    if: >-
+      github.repository == 'wqy2706113/zecmail' &&
+      github.actor == 'wqy2706113' &&
+      github.triggering_actor == 'wqy2706113' &&
+      github.ref == 'refs/heads/test-masquerade-v030-alpha8-mac' &&
+      github.event.repository.default_branch != 'test-masquerade-v030-alpha8-mac'
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      TARGET: aarch64-apple-darwin
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_BUILD_JOBS: '3'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/mac-target
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+      RUSTFLAGS: '--cfg curve25519_dalek_backend="serial"'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/ZecMail-0.3.0-alpha.8-src.zip
+      - name: Verify source digest and extract approved files
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          archive=.github/workflows/ZecMail-0.3.0-alpha.8-src.zip
+          test -f "$archive" && test ! -L "$archive"
+          echo "97b9231d64786921c3a23d037989037520015e108c7acc464b24c0cdc0b38a90  $archive" | shasum -a 256 -c -
+          python3 -I -B - "$archive" <<'PY'
+          import pathlib, stat, sys, zipfile
+          root = pathlib.Path("v030")
+          root.mkdir(exist_ok=False)
+          names = set()
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              entries = archive.infolist()
+              if len(entries) != 438 or sum(e.file_size for e in entries) > 32*1024*1024:
+                  sys.exit("Unexpected source size")
+              for e in entries:
+                  path = e.filename
+                  pieces = path.split("/")
+                  if (not path.startswith(("zecnero-wallet/", "zecnero-wallet-gui/",
+                                           "zecnerod/vendor/zcash_protocol/", "release-desktop/", "release-android/"))
+                      or ("gen" in pieces and not path.startswith("zecnero-wallet-gui/src-tauri/gen/android/"))
+                      or path.casefold() in names or "\\" in path or ":" in path
+                      or not stat.S_ISREG(e.external_attr >> 16)
+                      or any(p.casefold() in ("", ".", "..", ".git", ".github", ".gitattributes",
+                                               ".gitmodules", "target", "build", ".gradle", "local.properties") for p in pieces)):
+                      sys.exit("Unexpected source path")
+                  names.add(path.casefold())
+                  file = root.joinpath(*pieces)
+                  file.parent.mkdir(parents=True, exist_ok=True)
+                  with file.open("xb") as output:
+                      output.write(archive.read(e))
+          PY
+      - name: Set up Rust and macOS SDK
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET" --no-self-update
+          rustc -vV
+          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+      - name: Check user build features and public receiver
+        working-directory: v030/zecnero-wallet-gui/src-tauri
+        run: |
+          set -euo pipefail
+          echo "267bbf33eb23c9cd8721ed5c8920cae5016e8fff30446be3a673a6f503fd27f0  src/community/official_treasury.txt" | shasum -a 256 -c -
+          cargo metadata --locked --format-version 1 --filter-platform "$TARGET" --features standalone-alpha > "$RUNNER_TEMP/graph.json"
+          python3 -I -B - "$RUNNER_TEMP/graph.json" <<'PY'
+          import sys, json
+          graph = json.load(open(sys.argv[1]))["resolve"]
+          flags = set(next(n for n in graph["nodes"] if n["id"] == graph["root"])["features"])
+          print("Features:", sorted(flags))
+          if not {"standalone-alpha", "custom-protocol"} <= flags or flags & {"treasury-admin", "treasury-offline", "bundled-kubo"}:
+              sys.exit("Unexpected features")
+          PY
+      - name: Apple Silicon wallet and application tests
+        working-directory: v030
+        run: |
+          set -euo pipefail
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet/Cargo.toml --lib -- --test-threads=2
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --bin zecnero-wallet-gui -- --test-threads=2
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --test orchard_treasury
+      - name: Package standard user app and verify ARM64, codesign and disk image
+        working-directory: v030
+        run: |
+          set -euo pipefail
+          python3 -B release-desktop/package.py macos-arm64 --out "$GITHUB_WORKSPACE/mac-out"
+          cd "$GITHUB_WORKSPACE/mac-out"
+          prefix=ZecMail-0.3.0-alpha.8-macos-arm64
+          shasum -a 256 -c "$prefix.sha256"
+          mkdir "$RUNNER_TEMP/mac-check"
+          hdiutil attach "$prefix.dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mac-check"
+          trap 'hdiutil detach "$RUNNER_TEMP/mac-check"' EXIT
+          app="$RUNNER_TEMP/mac-check/ZecMail Masquerade.app"
+          binary="$app/Contents/MacOS/ZecMail"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          test "$(lipo -archs "$binary")" = arm64
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = app.zecmail.masquerade.desktop
+          python3 -I -B - "$binary" "$GITHUB_WORKSPACE/v030/zecnero-wallet-gui/src-tauri/src/community/official_treasury.txt" <<'PY'
+          from pathlib import Path
+          import sys
+          binary, public = map(Path, sys.argv[1:])
+          if public.read_bytes().strip() not in binary.read_bytes():
+              sys.exit("Missing compiled-in public address")
+          PY
+          echo '### Apple Silicon user test · ad hoc signature, no Apple notarization' >> "$GITHUB_STEP_SUMMARY"
+          shasum -a 256 "$prefix.dmg" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the user DMG for seven days
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: mac-out/ZecMail-0.3.0-alpha.8-macos-arm64.dmg
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
