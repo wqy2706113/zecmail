@@ -1,0 +1,72 @@
+.community-modal.zt-modal {
+  width: min(680px, 96vw);
+  overflow-wrap: anywhere;
+  max-height: 91dvh;
+  --zt-accent: #ffbe75;
+}
+.community-modal.zt-modal[open] { gap: 14px; }
+.zt-modal header { justify-content: space-between; }
+.zt-modal button { min-height: 44px; }
+.zt-modal header button { min-width: 44px; }
+.zt-stack, .zt-field, .zt-pair, .zt-tabs, .zt-item {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 10px;
+  min-width: 0;
+}
+.zt-field, .zt-item { gap: 5px; font-size: 14px; }
+.zt-field input, .zt-field textarea {
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  font: 15px/1.5 var(--mono);
+  unicode-bidi: isolate;
+}
+.zt-field textarea {
+  min-height: 92px;
+  max-height: 26dvh;
+  resize: vertical;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.zt-field textarea.zt-export { min-height: 130px; }
+.zt-pair { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.zt-tabs { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.zt-tabs button[aria-pressed=true] { border-color: var(--zt-accent); color: var(--zt-accent); }
+.zt-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 0;
+  font-size: 14px;
+  cursor: pointer;
+}
+.zt-check input { flex: none; width: 20px; height: 20px; margin: 1px 0; }
+.zt-warning, .zt-item {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #101113;
+}
+.zt-warning, .zt-info {
+  font-size: 14px;
+  color: var(--zt-accent);
+}
+.zt-warning { border-color: #724225; background: #241b15; }
+.zt-warning p { margin-top: 4px; }
+.zt-info:empty { display: none; }
+.zt-value {
+  font: 14px/1.55 var(--mono);
+  direction: ltr;
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.zt-label, .zt-note { font-size: 13px; color: #bec0c7; }
+.zt-modal .zt-discard { border-color: #ac5340; color: #ffa484; }
+.zt-modal[aria-busy=true] { cursor: progress; }
+@media (max-width: 520px) {
+  .zt-pair { grid-template-columns: minmax(0,1fr); }
+  .zt-modal input:not([type=checkbox]) { font-size: 16px; }
+}

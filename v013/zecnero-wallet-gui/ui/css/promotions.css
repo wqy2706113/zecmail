@@ -1,0 +1,90 @@
+.community-modal .pin-action {
+  color:#ffc366;
+  border-color:#785127;
+  background:#261d12;
+}
+.community-modal.pin-dialog {
+  width:min(710px,96vw);
+  border-color:#785127;
+  background:#151514;
+  color:#f2eee8;
+}
+.pin-dialog,.pin-dialog *,.pin-dialog label,#live-pins,#live-pins * {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.pin-dialog .row,.pin-row {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  align-items:center;
+  justify-content:space-between;
+}
+.pin-stack,.pin-card,#live-pins:not([hidden]) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:12px;
+}
+#live-pins:not([hidden]) {
+  padding:16px clamp(12px,2vw,24px);
+  border-block-end:1px solid #493623;
+  background:#17140f;
+}
+.pin-card,.pin-trust {
+  padding:15px;
+  border:1px solid #3d352d;
+  border-radius:12px;
+  background:#1e1c19;
+}
+.pin-trust[open] > :not(summary) { margin-top:12px }
+.pin-dialog .pin-trust summary,.pin-gold,#promotions-open { color:#ffc366 }
+.pin-note,.pin-pair small {
+  color:#bfb7aa;
+  font-size:0.9rem;
+  line-height:1.55;
+}
+.pin-dialog .pin-warning {
+  padding:12px;
+  border-left:3px solid #ff8c39;
+  color:#ffbc83;
+  background:#2e221a;
+  line-height:1.5;
+}
+.pin-dialog .pin-warning:empty { display:none }
+.pin-dialog input:not([type=checkbox]),.pin-dialog select {
+  display:block;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  margin-top:6px;
+  color:#fff4e0;
+  background:#12110f;
+}
+.pin-dialog label:not(.check),.pin-pair { display:grid; gap:5px }
+.pin-dialog label.check { line-height:1.5 }
+.pin-dialog input[type=checkbox] { flex:none }
+.pin-pair span { font-family:ui-monospace,monospace; font-size:0.92rem; user-select:text; }
+.pin-dialog .pin-bill { border-color:#996431 }
+.pin-dialog .pin-bill .pin-pair:last-child span { font-size:1.15rem; color:#ffc366; font-weight:bold }
+.pin-dialog button,.pin-link { white-space:normal; max-width:100% }
+.pin-dialog button:disabled { opacity:0.5; cursor:not-allowed }
+.pin-link {
+  text-align:start;
+  border:none;
+  padding:0;
+  background:none;
+  line-height:1.5;
+}
+.pin-link:hover { color:#ffc366; text-decoration:underline }
+.pin-card.pin-seat { border-inline-start:3px solid var(--ink); gap:8px }
+.pin-mark { color:var(--ink) }
+.pin-time { font:0.9rem ui-monospace,monospace; color:#ebcf9c }
+.pin-details { font-size:0.85rem; color:#d8cec2 }
+.pin-details .pin-pair { margin-top:9px }
+.pin-details summary { cursor:pointer }
+@media (max-width:500px) {
+  .pin-dialog .pin-row { align-items:stretch }
+  .pin-dialog .pin-row button { flex:1 1 100% }
+  .pin-card,.pin-trust { padding:11px }
+  .pin-dialog .pin-pair span { font-size:0.84rem }
+}

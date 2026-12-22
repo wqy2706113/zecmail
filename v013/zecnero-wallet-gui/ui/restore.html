@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="assets/zecmail.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<title>Restore — Zecmail Masquerade</title>
+</head>
+<body>
+<div class="stage"><x-dc></x-dc></div>
+<template id="dc">
+<div class="card" css="background: #1F1F1F; display: flex; flex-direction: column; box-sizing: border-box; padding: 0 20px 32px; overflow: hidden;">
+<header css="height: 64px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;"><button type="button" onClick="{{back}}" aria-label="Back" css="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; margin-left: -10px; background: transparent; border: none; cursor: pointer;"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M14 4l-7 7 7 7" stroke="#FFFFFF" stroke-width="2" fill="none"></path></svg></button>
+<span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.08em; color: #A6A6A6; border: 1px solid #3A3A3A; padding: 4px 8px;">{{badge}}</span></header>
+<h1 css="margin: 8px 0 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 32px; line-height: 1.05; color: #FFFFFF;">Restore from seed.</h1>
+<button type="button" onClick="{{backup}}" disabled="{{busy}}" css="min-height: 40px; color: #FF985F; background: #191919; border: 1px solid #64442F; font-size: 14px; cursor: pointer;">Encrypted backup or viewing key</button>
+<p css="margin: 10px 0 0; font-size: 14px; line-height: 1.5; color: #D2C6B8;">The recovery phrase restores your wallet only. For your existing Community account and Z Identity, choose Restore complete backup before creating a wallet.</p>
+<button type="button" onClick="{{complete}}" disabled="{{busy}}" css="min-height: 40px; color: #FF985F; background: #191919; border: 1px solid #64442F; font-size: 14px; cursor: pointer;">Restore complete backup</button>
+<p css="margin: 10px 0 0; font-size: 14px; line-height: 1.55; color: #B8B8B8;">Type your recovery phrase, words separated by spaces, then choose a passphrase for the wallet file on this PC.</p>
+<label for="phrase" css="margin-top: 20px; font-size: 14px; font-weight: 500; color: #D9D9D9;">Recovery phrase</label>
+<textarea id="phrase" data-reset="{{reset}}" rows="4" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" css="margin-top: 8px; box-sizing: border-box; padding: 14px 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; line-height: 1.6; resize: none; outline: none;"></textarea>
+<label for="birthday" css="margin-top: 16px; font-size: 14px; font-weight: 500; color: #D9D9D9;">Birthday height <span css="color: #8C8C8C; font-weight: 400;">(optional)</span></label>
+<input id="birthday" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" placeholder="Block height when the wallet was created" css="margin-top: 8px; height: 44px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
+<label for="pass" css="margin-top: 16px; font-size: 14px; font-weight: 500; color: #D9D9D9;">Passphrase</label>
+<input id="pass" type="password" spellcheck="false" autocomplete="off" data-reset="{{reset}}" css="margin-top: 8px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
+<label for="pass2" css="margin-top: 14px; font-size: 14px; font-weight: 500; color: #D9D9D9;">Same passphrase again</label>
+<input id="pass2" type="password" spellcheck="false" autocomplete="off" data-reset="{{reset}}" css="margin-top: 8px; height: 52px; box-sizing: border-box; padding: 0 16px; background: #111111; border: 1px solid #4D4D4D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 14px; outline: none;">
+<div css="flex-grow: 1;"></div>
+<p css="margin: 0 0 14px; font-size: 14px; color: #E8A090; text-align: center; min-height: 20px;">{{err}}</p>
+<button type="button" onClick="{{submit}}" disabled="{{busy}}" css="display: flex; align-items: center; justify-content: center; height: 56px; border: none; cursor: pointer; background: {{btnBg}}; color: {{btnFg}}; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 17px; letter-spacing: 0.04em; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);">{{btnLabel}}</button>
+</div>
+</template>
+<script src="js/i18n-catalog.js"></script>
+<script src="js/vault-i18n.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/dc.js"></script>
+<script src="js/api.js"></script>
+<script src="js/secret.js"></script>
+<script src="js/restore.js"></script>
+</body>
+</html>
