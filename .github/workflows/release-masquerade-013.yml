@@ -1,0 +1,429 @@
+name: Zecmail V0.1.3 Masquerade | Isolated builds and release
+on:
+  push:
+    branches: [release-zecmail-masquerade-013]
+    paths:
+      - '.github/workflows/release-masquerade-013.yml'
+permissions:
+  contents: read
+concurrency:
+  group: isolated-zecmail-masquerade-013
+  cancel-in-progress: false
+
+jobs:
+  sources:
+    if: >-
+      github.repository == 'wqy2706113/zecmail' &&
+      github.actor == 'wqy2706113' &&
+      github.triggering_actor == 'wqy2706113' &&
+      github.ref == 'refs/heads/release-zecmail-masquerade-013' &&
+      github.event.repository.default_branch != 'release-zecmail-masquerade-013'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.stage.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check the existing source commit and untouched README
+        id: stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:v013)" = 83d6bf79ade578f046e1c097e1668871dd4feae4
+          test "$(git rev-parse HEAD:README.md)" = 55782643a55f26a85d150323eba3db01b89f1abf
+          git diff --exit-code --quiet HEAD^ HEAD -- . ':(exclude).github/workflows/release-masquerade-013.yml'
+          echo "09138bcbe40bbf3b39d43b85a67a028207c9fc1decad0d2c0802f8f34a1fad03  .github/workflows/Zecmail-Masquerade-0.1.3-src.zip" | sha256sum -c -
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  native:
+    needs: sources
+    name: ${{ matrix.label }}
+    permissions:
+      contents: read
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: Windows x64 tests and package, platform: windows-x64, runner: windows-2025, target: x86_64-pc-windows-msvc}
+          - {label: Linux x64 tests and package, platform: linux-amd64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu}
+          - {label: macOS ARM64 tests and package, platform: macos-arm64, runner: macos-15, target: aarch64-apple-darwin}
+          - {label: macOS Intel compile check and package, platform: macos-intel, runner: macos-15, target: x86_64-apple-darwin}
+    env:
+      TARGET: ${{ matrix.target }}
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      PLATFORM: ${{ matrix.platform }}
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_BUILD_JOBS: '3'
+      RUSTFLAGS: '--cfg curve25519_dalek_backend="serial"'
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    defaults:
+      run:
+        working-directory: v013
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.sources.outputs.sha }}
+          persist-credentials: false
+          path: checked
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.github/workflows/Zecmail-Masquerade-0.1.3-src.zip
+      - name: Use the verified archive outside the sparse Git working tree
+        working-directory: .
+        run: |
+          set -euo pipefail
+          archive=checked/.github/workflows/Zecmail-Masquerade-0.1.3-src.zip
+          test ! -e v013
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          "$py" -I -B - "$archive" <<'PY'
+          import sys, hashlib, zipfile, pathlib
+          src = pathlib.Path(sys.argv[1])
+          if hashlib.sha256(src.read_bytes()).hexdigest() != '09138bcbe40bbf3b39d43b85a67a028207c9fc1decad0d2c0802f8f34a1fad03':
+              sys.exit('Wrong source snapshot')
+          with zipfile.ZipFile(src) as z:
+              if len(z.infolist()) != 496:
+                  sys.exit('Wrong source file count')
+              z.extractall('v013')
+          PY
+          test -f v013/zecnero-wallet-gui/src-tauri/Cargo.toml
+          if [ "$RUNNER_OS" = macOS ]; then
+            echo 'MACOSX_DEPLOYMENT_TARGET=11.0' >> "$GITHUB_ENV"
+            echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+          fi
+      - name: Set up Rust
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET" --no-self-update
+          rustc -vV
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev dpkg-dev desktop-file-utils binutils
+      - name: Check the bundled JS and run local model tests
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          cd zecnero-wallet-gui
+          for source in ui/js/*.js; do node --check "$source"; done
+          node tools/build-markdown-source.cjs --check
+          node --test tools/community-*.test.cjs tools/z-*.test.cjs
+      - name: Offline wallet and desktop command tests
+        if: matrix.target != 'x86_64-apple-darwin' && runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet/Cargo.toml --lib -- --test-threads=2
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --bin zecnero-wallet-gui -- --test-threads=2
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --test orchard_treasury
+      - name: MSVC wallet and desktop command tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC tools missing' }
+          Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          cargo test --release --locked --target $env:TARGET --manifest-path zecnero-wallet/Cargo.toml --lib -- --test-threads=2
+          if ($LASTEXITCODE) { throw 'Wallet tests failed' }
+          cargo test --release --locked --target $env:TARGET --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --bin zecnero-wallet-gui -- --test-threads=2
+          if ($LASTEXITCODE) { throw 'GUI tests failed' }
+          cargo test --release --locked --target $env:TARGET --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --test orchard_treasury
+          if ($LASTEXITCODE) { throw 'Offline Orchard tests failed' }
+          cargo build --release --locked --target $env:TARGET --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --bin zecnero-wallet-gui
+          if ($LASTEXITCODE) { throw 'Windows build failed' }
+          New-Item -ItemType Directory -Path 'dist' -Force | Out-Null
+          $out = 'dist/Zecmail-Masquerade-0.1.3-Windows-x64.exe'
+          Copy-Item -LiteralPath "$env:CARGO_TARGET_DIR/$env:TARGET/release/zecnero-wallet-gui.exe" -Destination $out
+          $meta = (Get-Item -LiteralPath $out).VersionInfo
+          if ($meta.ProductName -cne 'Zecmail Masquerade' -or $meta.ProductVersion -ne '0.1.3' -or $meta.FileDescription -cne 'Zecmail Masquerade') { throw 'Unexpected Windows version' }
+          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $out).Path)
+          if ([BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 60) + 4) -ne 34404) { throw 'Expected amd64 PE file' }
+      - name: Build Intel macOS test binaries on Apple Silicon
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: |
+          set -euo pipefail
+          cargo test --release --no-run --locked --target "$TARGET" --manifest-path zecnero-wallet/Cargo.toml --lib
+          cargo test --release --no-run --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features standalone-alpha --bin zecnero-wallet-gui --test orchard_treasury
+      - name: Package and verify the standard desktop app
+        if: runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          python3 -B release-desktop/package.py "$PLATFORM" --out "$PWD/dist"
+          stem="dist/Zecmail-Masquerade-0.1.3-$PLATFORM"
+          if [ "$RUNNER_OS" = macOS ]; then
+            mkdir -p "$RUNNER_TEMP/mac-check"
+            hdiutil attach "$stem.dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mac-check"
+            trap 'hdiutil detach "$RUNNER_TEMP/mac-check"' EXIT
+            app="$RUNNER_TEMP/mac-check/Zecmail Masquerade.app"
+            plist="$app/Contents/Info.plist"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            test "$(plutil -extract CFBundleIdentifier raw "$plist")" = app.zecmail.masquerade.desktop
+            test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = 0.1.3
+            test "$(plutil -extract CFBundleDisplayName raw "$plist")" = 'Zecmail Masquerade'
+            arch=arm64
+            if [ "$PLATFORM" = macos-intel ]; then arch=x86_64; fi
+            test "$(lipo -archs "$app/Contents/MacOS/Zecmail Masquerade")" = "$arch"
+            unzip -tq "$stem.app.zip" > /dev/null
+          else
+            test "$(dpkg-deb -f "$stem.deb" Package)" = zecmail-masquerade
+            test "$(dpkg-deb -f "$stem.deb" Architecture)" = amd64
+            test "$(dpkg-deb -f "$stem.deb" Version)" = 0.1.3-1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bundle-${{ matrix.platform }}
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+          path: |
+            v013/dist/*.deb
+            v013/dist/*.exe
+            v013/dist/*.app.zip
+            v013/dist/*.dmg
+
+  android:
+    name: Android ARM64 APK, signature and UI verification
+    needs: sources
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: bash
+        working-directory: v013
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      CARGO_BUILD_JOBS: '3'
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.sources.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /v013/
+      - name: Verify Android source layout
+        run: python3 -I -B release-android/build_android.py zecnero-wallet-gui --check
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build the isolated Masquerade test APK and verify its disposable signature
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android --no-self-update
+          rustc -vV
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$sdkmanager"
+          export PATH="$(dirname "$sdkmanager"):$ANDROID_HOME/platform-tools:$PATH"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;35.0.0" "ndk;28.2.13676358"
+          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export ANDROID_NDK="$NDK_HOME" ANDROID_NDK_HOME="$NDK_HOME" ANDROID_NDK_ROOT="$NDK_HOME"
+          curl -fLsS --retry 3 https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-unknown-linux-gnu.tgz -o "$RUNNER_TEMP/cli.tgz"
+          echo "a7ce5f42f83c7c6d943b64497969a36d496ca7a10f5be1c4e231e4c29684a245  $RUNNER_TEMP/cli.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cli.tgz" -C "$RUNNER_TEMP"
+          cli="$(find "$RUNNER_TEMP" -name cargo-tauri -type f -print -quit)"
+          chmod +x "$cli"
+          export PATH="$(dirname "$cli"):$PATH"
+          cargo tauri --version
+          bash release-android/build-android.sh zecnero-wallet-gui "$RUNNER_TEMP/masquerade"
+      - name: Check the signed APK against the shared frontend
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/masquerade"
+          apk="$out/Zecmail-Masquerade-0.1.3-Android-arm64-TEST.apk"
+          test -f "$apk" && (cd "$out" && sha256sum -c SHA256SUMS.txt)
+          unzip -p "$apk" lib/arm64-v8a/libzecnero_wallet_gui_lib.so > "$RUNNER_TEMP/masquerade-arm64.so"
+          node zecnero-wallet-gui/tools/check-android-assets.cjs "$RUNNER_TEMP/masquerade-arm64.so" | tee "$RUNNER_TEMP/masquerade-ui.txt"
+          mkdir -p dist
+          cp "$apk" dist/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bundle-android
+          if-no-files-found: error
+          path: v013/dist/*.apk
+          compression-level: 0
+          retention-days: 5
+
+  web:
+    name: Verify WASM, browser wallet and read-only viewer
+    needs: sources
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.sources.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /v013/
+      - name: Test the offline signer and build both standalone HTML files
+        working-directory: v013
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          echo "309f04f5b98a94adc2631e1e52095ced755bbdefcc5761c200efed6b27fbe994  wasm-core/pkg/zecmail_bg.wasm" | sha256sum -c -
+          node release-web/history-worker.test.cjs
+          node wasm-api/tests/smoke.cjs wasm-core/pkg
+          mkdir -p dist
+          prefix=dist/Zecmail-Masquerade-0.1.3
+          node release-web/build.cjs - "$prefix-Viewer.html"
+          node web-wallet/build.cjs "$prefix-Viewer.html" "$prefix-Web.html"
+          for asset in dist/*.html; do
+            grep -Fq '<title>Zecmail Masquerade v0.1.3' "$asset"
+            grep -Fq 'Content-Security-Policy' "$asset"
+            test "$(wc -c < "$asset")" -gt 100000
+          done
+          sha256sum dist/*.html
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bundle-web
+          if-no-files-found: error
+          path: v013/dist/*.html
+          retention-days: 5
+
+  publish:
+    name: Verify all downloads and publish the new prerelease
+    needs: [sources, native, android, web]
+    if: >-
+      success() && github.repository == 'wqy2706113/zecmail' &&
+      github.actor == 'wqy2706113' && github.triggering_actor == 'wqy2706113' &&
+      github.ref == 'refs/heads/release-zecmail-masquerade-013' &&
+      github.event.repository.default_branch != github.ref_name
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      SOURCE: ${{ needs.sources.outputs.sha }}
+      TAG: zecmail-v0.1.3-masquerade
+      TITLE: Zecmail V0.1.3 Masquerade
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.sources.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.github/workflows/Zecmail-Masquerade-0.1.3-src.zip
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: bundle-*
+          path: dist
+          merge-multiple: true
+      - name: Validate the complete file list and make checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          cp .github/workflows/Zecmail-Masquerade-0.1.3-src.zip dist/
+          cd dist
+          echo "09138bcbe40bbf3b39d43b85a67a028207c9fc1decad0d2c0802f8f34a1fad03  Zecmail-Masquerade-0.1.3-src.zip" | sha256sum -c -
+          python3 -I -B - <<'PY'
+          import pathlib, sys, zipfile
+          root = pathlib.Path('.')
+          expected = {'Zecmail-Masquerade-0.1.3-'+name for name in [
+            'Windows-x64.exe', 'linux-amd64.deb', 'Android-arm64-TEST.apk',
+            'macos-arm64.dmg', 'macos-intel.dmg', 'macos-arm64.app.zip',
+            'macos-intel.app.zip', 'Web.html', 'Viewer.html', 'src.zip']}
+          found = {p.name for p in root.iterdir()}
+          if found != expected:
+              sys.exit(f'Unexpected release files: {found ^ expected}')
+          for p in root.iterdir():
+              if p.is_symlink() or not p.is_file() or p.stat().st_size < 100000:
+                  sys.exit(f'Invalid file: {p}')
+              if p.suffix in ('.apk', '.zip'):
+                  with zipfile.ZipFile(p) as z:
+                      if z.testzip() is not None:
+                          sys.exit(f'Invalid archive: {p}')
+          PY
+          LC_ALL=C sha256sum Zecmail-* > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Create only the new tag and check every uploaded byte before publishing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$api/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" = "$SOURCE"
+          gh api "$api/git/matching-refs/tags/$TAG" --jq '.[].ref' > "$RUNNER_TEMP/tags"
+          test ! -s "$RUNNER_TEMP/tags"
+          gh api --paginate "$api/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/releases"
+          if grep -Fxq "$TAG" "$RUNNER_TEMP/releases"; then echo 'Refusing to replace a release'; exit 1; fi
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          **Zecmail Masquerade** brings the ZMR wallet, private mail and the on-chain community together. This public preview packages the tested Masquerade alpha.10 feature set under V0.1.3. It is a new release with separate downloads for each platform.
+
+          ### Choose your download
+
+          All filenames begin with `Zecmail-Masquerade-0.1.3-`. Choose one file for your device.
+
+          | Device | Filename ending | Getting started |
+          | --- | --- | --- |
+          | Windows x64 | `Windows-x64.exe` | Portable, unsigned. Requires Microsoft Edge WebView2. |
+          | Mac with Apple silicon | `macos-arm64.dmg` | Open the disk image and drag the app to Applications. |
+          | Mac with Intel | `macos-intel.dmg` | Use the Intel build. A ZIP of the same app is also provided for each Mac architecture. |
+          | Linux x64 | `linux-amd64.deb` | Debian package built on Ubuntu 24.04. Requires WebKitGTK 4.1 and compatible system libraries. |
+          | Android ARM64 | `Android-arm64-TEST.apk` | Standalone preview with a temporary test signature. Installs separately from previous packages. |
+          | Browser wallet | `Web.html` | Open locally in a compatible desktop browser for the wallet, ZMAIL1 mail, local signing and forum reading. |
+          | Browser reader | `Viewer.html` | Read public community posts without opening a wallet. No signing or sending. |
+
+          ### What's inside the native apps
+
+          - **Wallet** — check available funds, review transaction history without losing your scroll position and preview fees before confirming.
+          - **Private mail** — exchange encrypted messages and attachments with compatible recipients. Manage contacts and review mail keys.
+          - **Community** — browse boards, load older posts in the background, write Markdown and see unread posts and replies. The counter excludes your own activity, blocked content and backfilled posts.
+          - **Z-Identity** — create a 512-byte pixel avatar, track levels and browse the identity market. Avatar ownership and the mint number can change hands. Reputation and level remain with the account.
+          - **Paid pins and identity orders** — eligible new posts can be reserved after one confirmation. New reservations require six confirmations before payment. Previous orders keep their original rules. Review the payment deadline and confirm manually in the app.
+
+          ### Before switching versions
+
+          Back up your wallet and create a full encrypted backup of your community identity and mail keys. Keep the old installation until you verify the restore. A seed phrase alone does not restore the separate community identity. The version number is changing from the alpha.10 test series. Do not assume the app store or OS will migrate data automatically.
+
+          The Mac apps use ad hoc signatures and are not notarized. The Android signing certificate is specific to this preview. The HTML files embed WebAssembly and depend on browser support and RPC access. They have a smaller feature set than the native apps. Use a native build for HPKE, Z-Identity trading, paid pins and full backup migration. IPFS features require a compatible service.
+
+          This preview supports mainnet. Confirmed actions can spend real ZMR. Build checks and offline tests do not verify live settlement or every physical device. Verify the exact download against `SHA256SUMS.txt` before opening. The dedicated `src.zip` contains this version's build sources. They are also available under `v013/` in the tagged repository.
+          NOTES
+          gh release create "$TAG" dist/* --target "$SOURCE" --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" --draft --prerelease
+          id="$(gh api "$api/releases?per_page=100" --jq '.[] | select(.tag_name == "zecmail-v0.1.3-masquerade" and .draft and .name == "Zecmail V0.1.3 Masquerade") | .id')"
+          [[ "$id" =~ ^[0-9]+$ ]]
+          test "$(gh api "$api/releases/$id" --jq .target_commitish)" = "$SOURCE"
+          gh api "$api/releases/$id/assets?per_page=100" > "$RUNNER_TEMP/assets.json"
+          python3 -I -B - "$RUNNER_TEMP/assets.json" <<'PY'
+          import hashlib,json,pathlib,sys
+          assets = json.load(open(sys.argv[1]))
+          expected = {p.name:(p.stat().st_size, 'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest(), 'uploaded') for p in pathlib.Path('dist').iterdir()}
+          actual = {a['name']:(a['size'],a['digest'],a['state']) for a in assets}
+          if expected != actual or len(assets) != 11:
+              sys.exit("Upload mismatch, keeping draft private")
+          print('All 11 uploaded files match.')
+          PY
+          test "$(gh api "$api/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" = "$SOURCE"
+          gh api --method PATCH "$api/releases/$id" -F draft=false -F prerelease=true -f make_latest=false --jq .html_url
+          test "$(gh api "$api/releases/$id" --jq .draft)" = false
+          test "$(gh api "$api/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
