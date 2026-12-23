@@ -405,6 +405,18 @@ Translations, accessibility checks and code review are welcome. [Contribution gu
 
 ## Acknowledgements and license
 
+Special thanks to these three community members for their extensive testing of early ZecMail builds.
+
+<table align="center">
+  <tr>
+    <td align="center" width="33%"><img src="docs/masquerade/thanks-pyromanihack.webp" alt="PyromaniHack avatar" width="56" /><br /><sub><strong>PyromaniHack</strong></sub></td>
+    <td align="center" width="33%"><img src="docs/masquerade/thanks-tamby.webp" alt="tamby_ avatar" width="56" /><br /><sub><strong>tamby_</strong></sub></td>
+    <td align="center" width="33%"><img src="docs/masquerade/thanks-cyphernayt.webp" alt="CypherNayt avatar" width="56" /><br /><sub><strong>CypherNayt</strong></sub></td>
+  </tr>
+</table>
+
+We’re also grateful to everyone who reported bugs, suggested features, or shared feedback along the way.
+
 ZecMail builds on the work of the Zecnero [node](https://gitlab.com/zecnero/zecnerod), [wallet](https://gitlab.com/zecnero/zecnero-wallet) and [desktop GUI](https://gitlab.com/zecnero/zecnero-wallet-gui) contributors. [Upstream README](UPSTREAM-README.md)
 
 Choose the [MIT License](LICENSE-MIT) or [Apache License 2.0](LICENSE-APACHE). Third-party components retain their original licenses.
