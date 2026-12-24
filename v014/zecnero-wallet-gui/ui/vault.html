@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="assets/zecmail.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/vault.css">
+<title>Zecmail Masquerade</title>
+</head>
+<body>
+<main class="stage">
+  <article class="vault">
+    <header><button type="button" id="back">Back</button><span id="network"></span></header>
+    <h1 id="heading">Keys &amp; backup</h1>
+    <p id="scope"></p>
+    <div class="vault-box">
+      <label for="kind">Action</label>
+      <select id="kind" disabled></select>
+      <p id="hint"></p>
+      <section id="wif" hidden>
+        <label for="address">Transparent address</label>
+        <select id="address"></select>
+      </section>
+      <section id="watch" hidden>
+        <label for="viewing-key">Viewing key</label>
+        <input id="viewing-key" type="password" maxlength="4096" autocapitalize="off" spellcheck="false" autocomplete="off">
+        <label for="birthday">Birthday height (optional)</label>
+        <input id="birthday" inputmode="numeric" autocomplete="off" placeholder="1">
+      </section>
+      <section id="restore" hidden>
+        <label for="archive">Encrypted file · 64 MiB max</label>
+        <input id="archive" type="file" accept=".zmb,.wallet,.bak">
+      </section>
+      <label for="password" id="pass-label">Re-enter wallet passphrase</label>
+      <input id="password" type="password" autocomplete="off" spellcheck="false">
+      <section id="migration" hidden>
+        <label for="community-password">Community password</label>
+        <input id="community-password" type="password" autocomplete="off" spellcheck="false" maxlength="1024">
+        <div id="migration-mail">
+          <label for="mail-password">Independent mail password (if an HPKE vault exists)</label>
+          <input id="mail-password" type="password" autocomplete="off" spellcheck="false" maxlength="1024">
+          <p>Use the original passwords. Leave the mail password blank only if no HPKE vault exists.</p>
+        </div>
+        <p id="migration-note"></p>
+      </section>
+      <section id="confirm-section" hidden>
+        <label for="confirm">Same passphrase again</label>
+        <input id="confirm" type="password" autocomplete="off" spellcheck="false">
+      </section>
+      <label class="ack"><input id="confirm-action" type="checkbox" autocomplete="off"><span id="warning"></span></label>
+      <button id="perform" type="button" disabled></button>
+      <p id="status" role="status" hidden></p>
+    </div>
+    <section id="saved" hidden>
+      <h2>Encrypted backup saved</h2>
+      <p>Keep the file and passphrase separately. Copy this file to a private offline location.</p>
+      <code id="path"></code>
+      <button id="copy-path" type="button">Copy file path</button>
+    </section>
+    <section id="archive-view" hidden>
+      <h2>Read-only group history</h2>
+      <p>Text only. Attachments are not fetched. Hides after 60 seconds of inactivity.</p>
+      <select id="archive-room" aria-label="Group"></select>
+      <p id="archive-owner"></p>
+      <div id="archive-messages"></div>
+      <div class="history-nav">
+        <button type="button" id="earlier">Older</button>
+        <button type="button" id="later">Newer</button>
+        <button type="button" id="close-archive">Hide now</button>
+      </div>
+    </section>
+    <section id="reveal" hidden>
+      <h2>Private · hides after 60 seconds</h2>
+      <p>Never share this with support. Avoid screenshots and shared clipboards.</p>
+      <code id="disclosure" spellcheck="false" translate="no"></code>
+      <button id="hide" type="button">Hide now</button>
+    </section>
+  </article>
+</main>
+<script src="js/i18n-catalog.js"></script>
+<script src="js/vault-i18n.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/api.js"></script>
+<script src="js/secret.js"></script>
+<script src="js/vault.js"></script>
+</body>
+</html>

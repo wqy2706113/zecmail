@@ -1,0 +1,71 @@
+.zm-tip {
+  width: min(27rem, 94vw);
+  max-height: 90vh;
+  max-height: 90dvh;
+  box-sizing: border-box;
+  margin: auto;
+  padding: clamp(16px, 4vw, 26px);
+  background: #191919;
+  color: #f2f2f2;
+  border: 1px solid #414141;
+  border-radius: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font: 15px/1.45 "IBM Plex Sans", system-ui, sans-serif;
+  color-scheme: dark;
+}
+.zm-tip::backdrop { background: #000b; }
+.zm-tip h2 { font-size: 22px; margin: 0 0 16px; }
+.zm-tip small, .zm-tip p, .zm-tip .tip-row span { color: #bdbdbd; }
+.zm-tip .tip-status { margin: 0 0 12px; color: #ff995f; overflow-wrap: anywhere; }
+.zm-tip .tip-status:empty { display: none; }
+.zm-tip .tip-content { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.zm-tip p { margin: 2px 0; }
+.zm-tip code {
+  padding: 12px;
+  border-radius: 8px;
+  font: 12px/1.5 "JetBrains Mono", monospace;
+  color: #dedede;
+  background: #101010;
+  overflow-wrap: anywhere;
+  user-select: text;
+  direction: ltr;
+}
+.zm-tip .tip-row, .zm-tip .tip-actions, .zm-tip .tip-presets {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.zm-tip .tip-row { justify-content: space-between; font-variant-numeric: tabular-nums; }
+.zm-tip .tip-actions { justify-content: end; border-top: 1px solid #333; margin-top: 18px; padding-top: 16px; }
+.zm-tip button {
+  color: inherit;
+  background: #272727;
+  font: inherit;
+  border: 1px solid #424242;
+  border-radius: 9px;
+  padding: 8px 14px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.zm-tip .tip-presets button { flex: 1; }
+.zm-tip button.tip-approve { font-weight: 600; color: #191919; background: #ff803f; border-color: transparent; }
+.zm-tip button:hover:enabled { border-color: #ff995f; filter: brightness(1.1); }
+.zm-tip :focus-visible { outline: 2px solid #ff995f; outline-offset: 2px; }
+.zm-tip button:disabled { opacity: .55; cursor: not-allowed; }
+.zm-tip input:not([type=checkbox]) {
+  display: block;
+  margin-top: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid #535353;
+  background: #101010;
+  color: white;
+  padding: 10px;
+  font-size: 18px;
+}
+.zm-tip .tip-checked { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.zm-tip input[type=checkbox] { width: 20px; height: 20px; accent-color: #ff803f; }

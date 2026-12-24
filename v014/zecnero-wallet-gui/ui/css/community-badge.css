@@ -1,0 +1,45 @@
+.community-unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 5px;
+  margin-inline-start: auto;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: #ff6338;
+  color: #130b08;
+  font: 700 12px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  pointer-events: none;
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  #nav #community-open:has(.community-unread),
+  .mail-navigation #community-open:has(.community-unread) {
+    padding-inline: 6px;
+    gap: 6px;
+  }
+}
+@media (max-width: 720px) {
+  #nav #community-open { position: relative; }
+  #nav .community-unread {
+    position: absolute;
+    top: 3px;
+    left: calc(50% + 8px);
+    min-width: 17px;
+    height: 17px;
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 700px) {
+  .mail-navigation #community-open { position: relative; }
+  .mail-navigation .community-unread {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 10px);
+  }
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="assets/zecmail.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<title>Recovery phrase — Zecmail Masquerade</title>
+</head>
+<body>
+<div class="stage"><x-dc></x-dc></div>
+<template id="dc">
+<div class="card noselect" css="background: #1F1F1F; display: flex; flex-direction: column; box-sizing: border-box; padding: 0 20px 32px; overflow: hidden;">
+<header css="height: 64px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;">
+<button type="button" onClick="{{back}}" aria-label="Back" css="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; margin-left: -10px; background: transparent; border: none; cursor: pointer;"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M14 4l-7 7 7 7" stroke="#FFFFFF" stroke-width="2" fill="none"></path></svg></button>
+<div css="display: flex; gap: 6px;" aria-label="Step 1 of 2"><span css="width: 28px; height: 4px; background: {{accent}};"></span><span css="width: 28px; height: 4px; background: #3A3A3A;"></span></div>
+<span css="width: 34px;"></span>
+</header>
+<h1 css="margin: 8px 0 0; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 32px; line-height: 1.05; color: #FFFFFF;">Write these {{count}} words down.</h1>
+<p css="margin: 12px 0 0; font-size: 15px; line-height: 1.55; color: #B8B8B8;">On paper, in order. This phrase is your wallet. Lose it and nobody can get your coins back. It is shown once: going back abandons this new wallet.</p>
+<sc-if value="{{showGrid}}">
+<div css="margin-top: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; position: relative;">
+<sc-for list="{{words}}" as="w">
+<div css="height: 40px; box-sizing: border-box; padding: 0 10px; background: #262626; border: 1px solid #3A3A3A; display: flex; align-items: center; gap: 8px;"><span css="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: {{accent}}; width: 16px;">{{w.n}}</span><span css="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #FFFFFF;">{{w.w}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{hiddenNote}}">
+<label for="seed-pass" css="margin-top: 20px; color: #ddd;">Re-enter wallet passphrase</label>
+<input id="seed-pass" type="password" spellcheck="false" autocomplete="off" css="margin: 10px 0; height: 46px; background: #111; color: white; padding: 0 14px; border: 1px solid #555;">
+<button type="button" onClick="{{authenticate}}" disabled="{{busy}}" css="height: 44px; background: #F26822; color: #111; font-weight: bold; cursor: pointer; border: 0;">Show recovery phrase</button>
+<div css="margin-top: 20px; min-height: 56px; background: #262626; border: 1px solid #3A3A3A; display: flex; align-items: center; justify-content: center; padding: 0 20px; text-align: center; font-size: 14px; line-height: 1.5; color: {{noteColor}};">{{hiddenNote}}</div>
+</sc-if>
+<div css="margin-top: 14px; display: flex; justify-content: flex-end; align-items: center;">
+<sc-if value="{{canToggle}}"><button type="button" onClick="{{toggle}}" css="height: 44px; padding: 0 14px; background: transparent; border: 1px solid #4D4D4D; color: #D9D9D9; font-family: 'JetBrains Mono', monospace; font-size: 12px; cursor: pointer;">{{toggleLabel}}</button></sc-if>
+<sc-if value="{{canRestart}}"><button type="button" onClick="{{restart}}" css="height: 44px; padding: 0 14px; background: transparent; border: 1px solid #4D4D4D; color: #D9D9D9; font-family: 'JetBrains Mono', monospace; font-size: 12px; cursor: pointer;">Start over</button></sc-if>
+</div>
+<div css="flex-grow: 1;"></div>
+<div css="padding: 14px 16px; border: 1px solid {{accent}}; display: flex; gap: 12px; align-items: flex-start;">
+<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" css="flex-shrink: 0; margin-top: 1px;"><path d="M10 2l8 15H2z M10 8v4 M10 14v1" stroke="{{accent}}" stroke-width="2" fill="none"></path></svg>
+<span css="font-size: 13px; line-height: 1.5; color: #D9D9D9;">No screenshots. Anyone who asks for these words, including someone claiming to be Zecnero support, is a scammer.</span>
+</div>
+<button type="button" onClick="{{next}}" disabled="{{notReady}}" css="margin-top: 16px; display: flex; align-items: center; justify-content: center; height: 56px; border: none; cursor: pointer; background: {{btnBg}}; color: {{btnFg}}; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 17px; letter-spacing: 0.04em; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);">I WROTE THEM DOWN</button>
+</div>
+</template>
+<script src="js/i18n-catalog.js"></script>
+<script src="js/vault-i18n.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/dc.js"></script>
+<script src="js/api.js"></script>
+<script src="js/secret.js"></script>
+<script src="js/seed.js"></script>
+</body>
+</html>

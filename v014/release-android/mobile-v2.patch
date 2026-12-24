@@ -1,0 +1,130 @@
+diff --git a/src-tauri/gen/android/build.gradle.kts b/src-tauri/gen/android/build.gradle.kts
+--- a/src-tauri/gen/android/build.gradle.kts
++++ b/src-tauri/gen/android/build.gradle.kts
+@@ -5,7 +5,7 @@
+     }
+     dependencies {
+         classpath("com.android.tools.build:gradle:8.11.0")
+-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.25")
++        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.21")
+     }
+ }
+ 
+diff --git a/src-tauri/gen/android/app/build.gradle.kts b/src-tauri/gen/android/app/build.gradle.kts
+--- a/src-tauri/gen/android/app/build.gradle.kts
++++ b/src-tauri/gen/android/app/build.gradle.kts
+@@ -15,13 +15,14 @@
+ 
+ android {
+     compileSdk = 36
+-    namespace = "org.zecnero.wallet"
++    ndkVersion = "28.2.13676358"
++    namespace = "app.zecmail.masquerade.mobile"
+     defaultConfig {
+         manifestPlaceholders["usesCleartextTraffic"] = "false"
+-        applicationId = "org.zecnero.wallet"
++        applicationId = "app.zecmail.masquerade.mobile"
+         minSdk = 24
+         targetSdk = 36
+-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
+-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
++        versionCode = 30014
++        versionName = "0.1.4"
+     }
+     buildTypes {
+diff --git a/src-tauri/gen/android/app/src/main/res/values/strings.xml b/src-tauri/gen/android/app/src/main/res/values/strings.xml
+--- a/src-tauri/gen/android/app/src/main/res/values/strings.xml
++++ b/src-tauri/gen/android/app/src/main/res/values/strings.xml
+@@ -1,4 +1,4 @@
+ <resources>
+-    <string name="app_name">"Zecnero Wallet"</string>
+-    <string name="main_activity_title">"Zecnero Wallet"</string>
++    <string name="app_name">Zecmail Masquerade</string>
++    <string name="main_activity_title">Zecmail Masquerade</string>
+ </resources>
+\ No newline at end of file
+diff --git a/src-tauri/gen/android/app/src/main/AndroidManifest.xml b/src-tauri/gen/android/app/src/main/AndroidManifest.xml
+--- a/src-tauri/gen/android/app/src/main/AndroidManifest.xml
++++ b/src-tauri/gen/android/app/src/main/AndroidManifest.xml
+@@ -10,7 +10,7 @@
+     <application
+         android:allowBackup="false"
+         android:dataExtractionRules="@xml/data_extraction_rules"
+-        android:icon="@mipmap/ic_launcher"
++        android:icon="@drawable/zecmail_logo"
+         android:label="@string/app_name"
+         android:theme="@style/Theme.zecnero_wallet_gui"
+         android:usesCleartextTraffic="${usesCleartextTraffic}">
+diff --git a/src-tauri/gen/android/app/src/main/java/org/zecnero/wallet/MainActivity.kt b/src-tauri/gen/android/app/src/main/java/org/zecnero/wallet/MainActivity.kt
+deleted file mode 100644
+--- a/src-tauri/gen/android/app/src/main/java/org/zecnero/wallet/MainActivity.kt
++++ /dev/null
+@@ -1,18 +0,0 @@
+-package org.zecnero.wallet
+-
+-import android.os.Bundle
+-import android.view.WindowManager
+-import androidx.activity.enableEdgeToEdge
+-
+-class MainActivity : TauriActivity() {
+-  override fun onCreate(savedInstanceState: Bundle?) {
+-    enableEdgeToEdge()
+-    super.onCreate(savedInstanceState)
+-    // The recovery phrase is shown on screen: keep it out of screenshots, screen
+-    // recordings and the recent-apps view. Debug builds leave this off so that
+-    // tests can take screenshots.
+-    if (!BuildConfig.DEBUG) {
+-      window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+-    }
+-  }
+-}
+diff --git a/src-tauri/gen/android/app/src/main/java/app/zecmail/masquerade/mobile/MainActivity.kt b/src-tauri/gen/android/app/src/main/java/app/zecmail/masquerade/mobile/MainActivity.kt
+new file mode 100644
+--- /dev/null
++++ b/src-tauri/gen/android/app/src/main/java/app/zecmail/masquerade/mobile/MainActivity.kt
+@@ -0,0 +1,28 @@
++package app.zecmail.masquerade.mobile
++
++import android.os.Bundle
++import android.view.View
++import android.view.WindowManager
++import androidx.activity.enableEdgeToEdge
++import androidx.core.view.ViewCompat
++import androidx.core.view.WindowInsetsCompat
++
++class MainActivity : TauriActivity() {
++    override fun onCreate(savedInstanceState: Bundle?) {
++        enableEdgeToEdge()
++        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
++        super.onCreate(savedInstanceState)
++        // Keep wallet controls clear of system bars, display cutouts and the keyboard.
++        val content = findViewById<View>(android.R.id.content)
++        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
++            val safe = insets.getInsets(
++                WindowInsetsCompat.Type.systemBars() or
++                    WindowInsetsCompat.Type.displayCutout() or
++                    WindowInsetsCompat.Type.ime()
++            )
++            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
++            WindowInsetsCompat.CONSUMED
++        }
++        ViewCompat.requestApplyInsets(content)
++    }
++}
+diff --git a/src-tauri/tauri.android.conf.json b/src-tauri/tauri.android.conf.json
+new file mode 100644
+--- /dev/null
++++ b/src-tauri/tauri.android.conf.json
+@@ -0,0 +1,12 @@
++{
++  "identifier": "app.zecmail.masquerade.mobile",
++  "productName": "Zecmail Masquerade",
++  "version": "0.1.4",
++  "bundle": {
++    "android": {
++      "minSdkVersion": 24,
++      "versionCode": 30014,
++      "autoIncrementVersionCode": false
++    }
++  }
++}
