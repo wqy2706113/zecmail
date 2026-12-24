@@ -9,7 +9,7 @@
 <p align="center">Public preview &nbsp; · &nbsp; macOS &nbsp; Windows &nbsp; Linux &nbsp; Android &nbsp; Web &nbsp; · &nbsp; <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
-  <a href="https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.3-masquerade"><img src="docs/masquerade/download.webp" width="28%" alt="Download v0.1.3" /></a> &nbsp;
+  <a href="https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-masquerade"><img src="docs/masquerade/download.webp" width="28%" alt="Download v0.1.5" /></a> &nbsp;
   <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Viewer.html"><img src="docs/masquerade/viewer.webp" width="28%" alt="Download read-only Viewer.html" /></a> &nbsp;
   <a href="https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013"><img src="docs/masquerade/source.webp" width="28%" alt="View source" /></a>
 </p>
