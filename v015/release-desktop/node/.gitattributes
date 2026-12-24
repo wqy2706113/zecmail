@@ -1,0 +1,2 @@
+# Signature and digests bind these exact bytes, including line endings.
+upstream/* -text

@@ -8,7 +8,6 @@ from pathlib import Path
 import platform
 import re
 import shutil
-import socket
 import struct
 import subprocess
 import sys
@@ -80,11 +79,12 @@ def verify_signature():
     # The verification job runs once per source revision on Ubuntu. Platform
     # jobs separately check the same public key, signature and manifest bytes.
     with tempfile.TemporaryDirectory() as td:
-        opts = ["gpg", "--no-options", "--homedir", td, "--batch", "--no-tty",
-                "--no-auto-key-retrieve", "--no-auto-check-trustdb", "--no-autostart"]
-        run(*opts, "--import", "zecnero.asc", cwd=INFO)
-        status = run(*opts, "--status-fd=1", "--verify", "SHA256SUMS.asc", "SHA256SUMS",
-                     cwd=INFO, capture=True)
+        for name in PINS:
+            shutil.copyfile(INFO / name, Path(td) / name)
+        run("gpg", "--no-options", "--homedir", ".", "--batch", "--no-tty", "--dearmor",
+            "--output", "release.gpg", "zecnero.asc", cwd=td)
+        status = run("gpgv", "--homedir", ".", "--keyring", "./release.gpg", "--status-fd=1",
+                     "SHA256SUMS.asc", "SHA256SUMS", cwd=td, capture=True)
         fingerprints = [s.split()[2] for s in status.splitlines()
                         if s.startswith("[GNUPG:] VALIDSIG ")]
         require(fingerprints == [KEY] and not any(
@@ -190,13 +190,10 @@ def check_mac(path, label):
 
 
 def smoke(binary, tmp):
-    # check-config briefly binds the ports. It never starts P2P, a miner or a chain scan.
+    # check-config checks the configuration without binding ports or starting a chain scan.
     data = json.dumps(str(tmp), ensure_ascii=False)
-    with socket.socket() as p2p, socket.socket() as rpc:
-        for s in (p2p, rpc):
-            s.bind(("127.0.0.1", 0))
-        listen = f"127.0.0.1:{p2p.getsockname()[1]}"
-        api = f"127.0.0.1:{rpc.getsockname()[1]}"
+    listen = "127.0.0.1:8733"
+    api = "127.0.0.1:8732"
     cfg = tmp / "smoke.toml"
     cfg.write_text(f'[network]\nnetwork = "Mainnet"\nlisten_addr = "{listen}"\n'
                    f'cache_dir = {data}\n[state]\ncache_dir = {data}\n'
@@ -240,7 +237,9 @@ def main():
             candidate = import_mac(args.import_binary) if args.import_binary else build_mac(tmp, args.platform)
             check_mac(candidate, args.platform)
         digest = sha(candidate)
-        staged = tmp / "tested"
+        # Some Clap commands derive their displayed binary name from argv[0].
+        staged = tmp / "test" / "zecnerod"
+        staged.parent.mkdir()
         shutil.copyfile(candidate, staged)
         staged.chmod(0o755)
         require(sha(staged) == digest, "staged bytes changed")

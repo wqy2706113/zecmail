@@ -3,6 +3,9 @@ on:
   push:
     branches: [release-zecmail-masquerade-015]
     paths: ['.github/workflows/full-node-015.yml', 'v015/release-desktop/node/**']
+concurrency:
+  group: zecmail-015-full-node
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -36,9 +39,9 @@ jobs:
       - name: Prepare host tools
         run: |
           set -eu
-          command -v protoc || brew install protobuf
-          command -v cmake || brew install cmake
-          command -v pkg-config || brew install pkgconf
+          cmake --version
+          xcrun --find clang
+          xcrun --find clang++
       - name: Build, sign locally and test pinned Zecnero node
         run: python3 -I -B v015/release-desktop/node/prepare.py "$PLATFORM" --out "$RUNNER_TEMP/node/zecnerod"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
