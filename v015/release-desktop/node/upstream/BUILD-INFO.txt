@@ -1,0 +1,51 @@
+Zecnero mainnet-v1.0.1
+
+The node (zecnerod and zecnero-keygen for Linux), 1.0.1:
+zecnerod commit:       bcb88b44054427dd4f5ee9396c784ccb0c33e8cb
+packaged:              2026-12-18T02:27:59Z
+build command:         scripts/release/build-release.sh --version 1.0.1 --network mainnet --repro --only node-linux --out build
+build environment:     ZECNEROD_REF=bcb88b44054427dd4f5ee9396c784ccb0c33e8cb WALLET_REF=HEAD GUI_REF=HEAD BRIDGE_REF=HEAD XMRIG_REF=HEAD JOBS=8 SNAPSHOT=20260915T000000Z
+build script commit:   d8e1ceaa7e9607b9babe64f49ac51b7eef3857be
+zecnerod             8e1065ce1127da8c0a6a58ab39689b6be1d566f8a3780d4f5482e3be37a49422  zecnerod 1.0.1
+zecnero-keygen       d572fe4cdeacaaf6561dcc7011d1db9d526661e7f8a5e71de30f09e4546449ba  zecnero-keygen 1.0.1
+
+Everything else, unchanged since mainnet-v1.0.0, which was published before the launch:
+
+Zecnero mainnet-v1.0.0
+
+node:                  comes at 2026-12-12 16:00:00 UTC (NODE-AT-T0): no zecnerod or zecnero-keygen here
+zecnerod commit:       eaf6a069ccde34ae3209e2ad9be8c3c9f70ae951
+zecnero-keygen commit: eaf6a069ccde34ae3209e2ad9be8c3c9f70ae951
+zecnero-wallet commit: fefe9b0f125bdd3bd200f62194d83c1f799a83f3
+zecnero-bridge commit: 5d6a69a121c1e87a803c74cf307b69395f9a666a
+xmrig-zecnero commit:  c0c92364c96a261e087752a66787feb4445cf0e1
+xmrig-zecnero.exe commit: c0c92364c96a261e087752a66787feb4445cf0e1
+zecnero-infra commit:  d8e1ceaa7e9607b9babe64f49ac51b7eef3857be
+packaged:              2026-12-10T19:05:11Z
+build recipe:          from BUILDINFO
+build command:         scripts/release/build-release.sh --version 1.0.0 --network mainnet --repro --only keygen-windows\,wallet-linux\,wallet-windows\,bridge-linux\,miner-linux\,miner-windows --out build
+build environment:     ZECNEROD_REF=eaf6a069ccde34ae3209e2ad9be8c3c9f70ae951 WALLET_REF=fefe9b0f125bdd3bd200f62194d83c1f799a83f3 GUI_REF=HEAD BRIDGE_REF=5d6a69a121c1e87a803c74cf307b69395f9a666a XMRIG_REF=c0c92364c96a261e087752a66787feb4445cf0e1 JOBS=8 SNAPSHOT=20260915T000000Z
+build script commit:   d8e1ceaa7e9607b9babe64f49ac51b7eef3857be
+
+binary               sha256 as built                                                  sha256 as shipped
+zecnero-bridge       4b12fb8c6c50b5efe25fdbe51c736793de4a9b0688d596745fe33948da87cb9e 4b12fb8c6c50b5efe25fdbe51c736793de4a9b0688d596745fe33948da87cb9e
+xmrig-zecnero        e81644f6f9a243086d0641ed85a909bb24a0f4e30f7b5a90c20f2a2860e9e6fa e81644f6f9a243086d0641ed85a909bb24a0f4e30f7b5a90c20f2a2860e9e6fa
+zecnero-keygen.exe   a8adfd706d19da505aa2400717164ff23f8067fd6cc76d8f37fdd877e2e64cf4 a8adfd706d19da505aa2400717164ff23f8067fd6cc76d8f37fdd877e2e64cf4
+zecnero-wallet       bc00a4c4784cf7181ccecb337cf5c2265a5f4adcfdb5ddd899462cfd92c64eb6 bc00a4c4784cf7181ccecb337cf5c2265a5f4adcfdb5ddd899462cfd92c64eb6
+zecnero-wallet.exe   36650c9399a661445394d5e91a7a41e0dcaf2bfc79f364eca76ce3a9d0e4e85b 36650c9399a661445394d5e91a7a41e0dcaf2bfc79f364eca76ce3a9d0e4e85b
+xmrig-zecnero.exe    d49db70a00fb94d09fd0bb188e476a33ab9174e90404380d0536916e90354f1c d49db70a00fb94d09fd0bb188e476a33ab9174e90404380d0536916e90354f1c
+zecnero-miner        (script, from zecnero-infra d8e1cea)                             e2fddcc2186de4bdeeb8ff76e314104c6638a48ed3413fff454ed4c23d35f854
+zecnero-miner.ps1    (script, from zecnero-infra d8e1cea)                             440ea496889a1535b4e2e84e4bc2cb9f996e7d01754dbc595e4f231ccfa2de1e
+zecnero-node         (script, from zecnero-infra d8e1cea)                             04b81177af2450cb919da28593cab31f7cd0ee315126aa9ceeaab8f4333baca8
+
+macOS (universal), built on an Apple Silicon Mac, signed ad hoc, not notarized:
+xmrig-zecnero commit:  c0c92364c96a261e087752a66787feb4445cf0e1
+zecnero-wallet commit: fefe9b0f125bdd3bd200f62194d83c1f799a83f3 (zcash_protocol of zecnerod eaf6a069ccde34ae3209e2ad9be8c3c9f70ae951)
+built on:              macOS 15.1 (24B83), Apple M1
+toolchain:             Apple clang version 16.0.0 (clang-1600.0.26.6); macOS SDK 15.2; cmake version 4.5.1; rustc 1.98.1 (48a229cea 2026-09-01)
+miner dependencies:    libuv 1.51.0, hwloc 2.12.1, OpenSSL 3.0.16 (the tarballs of scripts/build-static-release.sh)
+runs on:               macOS 11.0 or later; the x86_64 half was checked under Rosetta 2
+checks:                zecnero-test, zecnero-v2-test, cargo test, --bench=250K -a rx/zecnero2 = 85507AECB4CCA1A6 (-t 1: 8B415BFE66ADE1F2)
+binary               sha256                                                           architectures
+xmrig-zecnero        54bc633a16aa6bd2208733dc78548d7ddf2a91e128822c606acf5077e5f9c93c x86_64 arm64
+zecnero-wallet       8b11416c64aa442707d19c6a7e1259daceea6ad128c6d09e54c723a4f8103edd x86_64 arm64

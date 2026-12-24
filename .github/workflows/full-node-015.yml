@@ -1,0 +1,49 @@
+name: Zecmail 0.1.5 | Build and check Zecnero full nodes
+on:
+  push:
+    branches: [release-zecmail-masquerade-015]
+    paths: ['.github/workflows/full-node-015.yml', 'v015/release-desktop/node/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'wqy2706113/zecmail' && github.actor == 'wqy2706113'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -I -B v015/release-desktop/node/prepare.py verify
+          python3 -I -B v015/release-desktop/node/prepare.py linux-x86_64 --out "$RUNNER_TEMP/zecnerod"
+  mac:
+    if: github.repository == 'wqy2706113/zecmail' && github.actor == 'wqy2706113'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: macos-arm64, runner: macos-15}
+          - {platform: macos-intel, runner: macos-15-intel}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 130
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Prepare host tools
+        run: |
+          set -eu
+          command -v protoc || brew install protobuf
+          command -v cmake || brew install cmake
+          command -v pkg-config || brew install pkgconf
+      - name: Build, sign locally and test pinned Zecnero node
+        run: python3 -I -B v015/release-desktop/node/prepare.py "$PLATFORM" --out "$RUNNER_TEMP/node/zecnerod"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: full-node-${{ matrix.platform }}
+          path: ${{ runner.temp }}/node/
+          if-no-files-found: error
+          retention-days: 10
