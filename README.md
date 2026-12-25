@@ -1,411 +1,196 @@
 <a name="top"></a>
 
 <p align="center">
-  <img src="docs/masquerade/letter.webp" width="100%" alt="ZecMail Masquerade v0.1.3 · Your Identity. Your Keys. Your Mail." />
+  <img src="docs/masquerade/v015/masquerade.svg" width="100%" alt="Zecmail Masquerade v0.1.5. Your identity. Your keys. Your mail." />
 </p>
 
 <p align="center"><strong>Encrypted mail, a public forum and a self-custody ZMR wallet on Zecnero.</strong></p>
 
-<p align="center">Public preview &nbsp; · &nbsp; macOS &nbsp; Windows &nbsp; Linux &nbsp; Android &nbsp; Web &nbsp; · &nbsp; <a href="README.zh-CN.md">简体中文</a></p>
-
 <p align="center">
-  <a href="https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-masquerade"><img src="docs/masquerade/download.webp" width="28%" alt="Download v0.1.5" /></a> &nbsp;
-  <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Viewer.html"><img src="docs/masquerade/viewer.webp" width="28%" alt="Download read-only Viewer.html" /></a> &nbsp;
-  <a href="https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013"><img src="docs/masquerade/source.webp" width="28%" alt="View source" /></a>
+  <a href="#install"><img src="docs/masquerade/v015/get-en.svg" width="31%" alt="Get Zecmail v0.1.5" /></a>
+  <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Viewer.html"><img src="docs/masquerade/v015/viewer-en.svg" width="31%" alt="Download the read-only HTML Viewer" /></a>
+  <a href="#verify"><img src="docs/masquerade/v015/verify-en.svg" width="31%" alt="Verify the release and inspect the source" /></a>
 </p>
 
-<p align="center"><sub><a href="#private-mail">Mail</a> &nbsp; · &nbsp; <a href="#community">Community</a> &nbsp; · &nbsp; <a href="#z-identity">Z Identity</a> &nbsp; · &nbsp; <a href="#z-market">Market</a> &nbsp; · &nbsp; <a href="#download-and-installation">Install</a> &nbsp; · &nbsp; <a href="#backup-and-recovery">Backup</a> &nbsp; · &nbsp; <a href="#architecture">Architecture</a> &nbsp; · &nbsp; <a href="#build-from-source">Build</a> &nbsp; · &nbsp; <a href="#roadmap">Roadmap</a></sub></p>
+<p align="center"><a href="#tour">Community &amp; mail</a> &nbsp; &nbsp; <a href="#studio">Pixel studio</a> &nbsp; &nbsp; <a href="#network">Nodes &amp; fees</a> &nbsp; &nbsp; <a href="#backup">Backup</a> &nbsp; &nbsp; <a href="README.zh-CN.md">简体中文</a></p>
 
-## The tape from 2:17 a.m.
+**Curious? Start without a wallet.** [Get Viewer.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Viewer.html), [verify the file](#verify) and open it in your browser. Sync to read the five public boards, or stay offline and [paint a portrait](#studio). You need no seed phrase or ZMR for either.
 
-A cassette turns up in a drawer. Someone has crossed out the title and written *2:17 a.m.* on the label. The recording starts with rain, three piano notes and a train pulling away. Does anyone recognize it?
+<sub>Independent, unaudited software. Mainnet transactions spend real ZMR. The screens below use the v0.1.5 app with fictional accounts and simulated network data.</sub>
 
-You ask in **Ghost Files**. Luna has a copy. Her public profile includes a ZecMail card, so you check her fingerprint through a channel you both trust. She sends a private reply. Later, you return to the thread to share the name of the radio show.
+<a name="tour"></a>
 
-<img src="docs/masquerade/devices.webp" width="100%" alt="The Community screen in desktop and phone layouts, showing five boards and the cassette thread." />
+## A public question, a private reply
 
-<sub>Desktop and phone layouts rendered from the v0.1.3 interface. The people, messages, balances and market activity in this tour are simulated.</sub>
+> Which picture would you send to yourself ten years from now?
 
-## What is ZecMail?
+Orbit asks everyone on **Frequency**. Luna thinks of a photo she wants to share with just one person.
 
-ZecMail is an independent, open-source app built on Zecnero. A wallet delivers private letters through shielded transactions. A separate community key signs public conversations. You decide whether to connect them by publishing a mail card or a tip address.
-
-**Where to start** · [Read the public forum](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Viewer.html) without a wallet. [Download a native app](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.3-masquerade) to write, send, mint or trade. [Inspect the release source](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013) to see what runs on your device.
-
-### Design principles
-
-| Choice | What it means for you |
-| --- | --- |
-| Hold your own keys | You can move to another device. You also need to keep the backups and passwords that make the move possible. |
-| Choose the audience | A letter goes to a compatible recipient. A community post is readable by anyone, including people without wallets. |
-| Check the person | A signature establishes which key signed a letter. Verify the full fingerprint separately to connect that key to a person. |
-| Review each payment | Check the destination, amount and network fee before authorizing a transaction. |
-
-### What changed in Masquerade?
-
-The earlier mailbox now shares a home with five public boards, a pixel studio, Z Identity trading and paid pins. Native clients add optional HPKE mail, encrypted attachments and a complete backup for moving a community identity. The release includes both Mac architectures and two browser editions.
-
-**Native languages** · English · 简体中文 · 한국어
-
-## Private mail
-
-Luna can reply while your device is offline. Once your wallet syncs, it reconstructs the letter and checks who signed it. The inbox shows the signature and fingerprint checks separately.
-
-<img src="docs/masquerade/mail.webp" width="100%" alt="A signed HPKE reply from Luna in the English inbox, with the message list and fingerprint status." />
-
-1. **Exchange a card.** Pick an alias, then share a public card as a file or QR code. An alias such as `luna@zecmail` is a local label. Two people can choose the same one. ZecMail delivers to compatible wallets and cannot send to Gmail or other SMTP addresses.
-2. **Write and review.** Compose in plain text or Markdown. Check the recipient, encryption mode, memo count and total cost. More fragments can increase fees.
-3. **Follow the transaction.** Sent mail is archived locally in encrypted form. A confirmation records block inclusion. It says nothing about whether the recipient has opened the letter.
+[![The v0.1.5 community feed with five boards, Orbit’s question and a live block panel.](docs/masquerade/v015/forum-en.png)](docs/masquerade/v015/forum-en.png)
 
 <details>
-<summary><strong>When a message is missing or unwanted</strong></summary>
+<summary><strong>Open Luna’s letter</strong>　Which photo did she choose?</summary>
 
-Wait for the wallet to sync. If the outbox reports an uncertain broadcast, look up the transaction ID in History before sending again. A second submission can spend funds twice.
+Luna switches to **Compose**. She and Orbit have exchanged signed mail cards and checked their fingerprints. She selects **Require HPKE** to add a second layer of encryption before sending.
 
-Blocking a sender filters the local inbox. They can still publish transactions. When you unblock them, you can choose whether to restore messages from the blocked interval.
+![Luna composes a private letter about a rainy night at the observatory.](docs/masquerade/v015/mail-en.png)
+
+![The sender signs a letter, the wallet puts it in shielded memos, and the recipient decrypts and verifies it.](docs/masquerade/v015/route-en.svg)
+
+**How delivery works.** Standard ZMAIL1 letters travel in Orchard shielded memos. HPKE adds encryption with a separate mail key. The recipient can be offline when you send. They receive the letter after the transaction lands in a block and their wallet scans it. A confirmation records inclusion in a block. It is not a read receipt.
+
+Mail works between compatible wallets. An alias like `luna@zecmail` is a local label. Check the full address and fingerprint before sending. Gmail and other SMTP inboxes cannot receive these letters.
+
+[Mail encryption](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/MAIL-PRIVACY.zh-CN.md) (中文)　 [Attachments and Markdown](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/Markdown.md)
 
 </details>
 
-## Wallet
-
-The balance you see and the amount you can spend can differ. In particular, a pending market reservation can protect funds that would otherwise be available. Look at **Available to spend** before planning a transfer.
-
-<img src="docs/masquerade/wallet.webp" width="100%" alt="Wallet overview with an illustrative Orchard balance, reservation protection and recent receipts." />
-
-- Create a wallet or restore from a recovery phrase. Check the network and scan progress before spending.
-- Generate receiving addresses, display a QR code and preview a shielded payment. Compare the full address with the recipient before signing.
-- Inspect transaction IDs and confirmations. Choose a public node, your own node or a custom RPC endpoint in Settings.
-- Import a transparent WIF key or use a viewing key for observation. A viewing key can disclose private financial activity. An incoming-only key cannot calculate a reliable spendable balance.
-
-## Community
-
-<img src="docs/masquerade/community.webp" width="100%" alt="Community feed with the network panel, board selector, composer, trending topics and recent blocks." />
-
-| Board | A question that belongs here |
-| --- | --- |
-| Frequency | Which photograph would you save for yourself ten years from now? |
-| Deep Web | Who still maintains a text-only homepage? |
-| Ghost Files | Can anyone identify a radio show from three piano notes? |
-| Cypherpunk | What do you check before sharing a photo in public? |
-| Midnight | The city has gone quiet. What are you listening to? |
-
-**Find a thread.** Search names, post text or `#topics`. Switch between the latest posts, people you follow and the 24-hour or seven-day rankings. Tip amounts do not influence the ranking.
-
-**Join in.** Reply, repost, follow or like. Each of these actions in on-chain mode publishes a signed event and costs a network fee. Bookmarks, muted words, blocks and local reports stay on your device. Local reports hide a post for you without contacting a moderator.
-
-**Catch up.** New posts and replies can add to the unread count. Your own activity, blocked items and older posts loaded during backfill are excluded.
-
 <details>
-<summary><strong>Why an old thread can look incomplete</strong></summary>
+<summary><strong>What would everyone else see?</strong>　Public posts, photos and local bookmarks</summary>
 
-The native client reads recent blocks first. With both Wallet and Community unlocked, the background reader works backward toward block 1 even while you read mail. Unlocking resumes an interrupted scan. Older profiles, replies and parent posts can appear later.
+Posts, replies, likes and follows are public signed events. Deleting a post cannot erase its history on the chain. Bookmarks, blocked accounts and muted words stay on your device.
 
-Check **Sync details** for the indexed range. A lagging RPC node or a full local index can interrupt progress. The reader checks block links, transaction Merkle roots and event signatures, but relies on its configured node for the canonical chain. The optional relay mode has different visibility and retention rules.
+A post can reference up to nine public IPFS images. The chain records their content identifiers. A reachable peer must have the image bytes for a new reader to retrieve them. With the desktop defaults, keeping Community unlocked lets your device serve them. Another reader can choose **Help keep this image → Save and share**.
 
-[Chain reader](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/CHAIN.md) · [Community rules](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/COMMUNITY_RULES.md) · [Relay notes](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/RELAY.md) · [Phone layout](docs/masquerade/phone.webp)
+Public gateways can see the requested identifier and your network address. Android can view these images by default. Sharing from Android requires a separate local Kubo service.
+
+[Public image guide](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/IPFS.md)　 [Community rules](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/COMMUNITY_RULES.md)
 
 </details>
 
-## Z Identity
+<a name="studio"></a>
 
-### An avatar in 512 bytes
+## Your portrait, in 512 bytes
 
-<img src="docs/masquerade/pixel-studio.png" width="100%" alt="Five original studio templates showing a seedling, planet, fox, robot and sunset." />
+Pick a drawing and change one pixel. A 32 × 32 portrait uses 16 colors, so each byte holds two pixels. The **entire drawing** fits in 512 bytes.
 
-Start with a blank canvas or change a template. Turn on the mirror, draw one ear and watch the other appear. Use the eyedropper, flood fill and live preview to finish the portrait.
+![Three animated pixel portraits to remix. A rocket, a sunset on a lake and a fox in a space helmet.](docs/masquerade/v015/identity.svg)
 
-<img src="docs/masquerade/studio.webp" width="100%" alt="The pixel studio editing a fox on a 32 by 32 grid with a 16-color palette." />
+<p align="center"><strong>Download a 512-byte drawing</strong><br/>
+<a href="https://raw.githubusercontent.com/wqy2706113/zecmail/main/docs/masquerade/v015/rocket.bin">Rocket</a> &nbsp; &nbsp; <a href="https://raw.githubusercontent.com/wqy2706113/zecmail/main/docs/masquerade/v015/sunset.bin">Sunset</a> &nbsp; &nbsp; <a href="https://raw.githubusercontent.com/wqy2706113/zecmail/main/docs/masquerade/v015/fox.bin">Space fox</a></p>
 
-A 16-color palette needs four bits per pixel. **32 × 32 × 4 bits = 512 bytes.** Those bytes hold the artwork itself. Signatures and on-chain framing add more data. The mint preview shows the fee, and the portrait needs no IPFS host. Minting is optional for both posting and mail.
+In **[Viewer.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Viewer.html) → Pixel studio → Load BIN / HEX**, choose the saved `.bin` drawing. Paint with the mouse or use the arrow keys and Space. Save a PNG or export the 512 bytes before closing. This works offline and publishes nothing.
 
 <details>
-<summary><strong>My identity, public keys and device checks</strong></summary>
+<summary><strong>Explore the studio and Z Identity market</strong>　What transfers with a portrait?</summary>
 
-<img src="docs/masquerade/profile.webp" width="100%" alt="My identity showing Luna’s mint number, community credit and online progress." />
+![The native Pixel studio with a ringed planet, a 16-color palette and a preview.](docs/masquerade/v015/studio-en.png)
 
-Choose an avatar you own and optionally link a mail key. Open **My identity → Community account & devices** to compare the network and full community public key across devices. Two profiles created independently can have different community keys even when they restore the same wallet.
+The native app can mint the artwork itself on-chain without an IPFS host. Minting is optional. You can write mail and post without a Z Identity. The mint number is unique, and anyone can copy the art.
+
+**A sale transfers the portrait and mint number.** The seller keeps their community account, credit, level and keys. New atomic orders require six reservation confirmations before payment. Older ones may require 21. Always review the payment deadline in the app. Never transfer funds directly to a listing address.
+
+[Market rules](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/MASQUERADE.md#mainnet-z-identity-listings)　 [Illustrated guide to levels and trading](docs/masquerade/tour.md#z-market)
 
 </details>
 
-## From electron to observable universe
+<a name="install"></a>
 
-<img src="docs/masquerade/levels.webp" width="100%" alt="Fourteen online levels, from Electron at zero hours to Observable Universe at 3,200 hours." />
+## Get Zecmail Masquerade
 
-Three numbers describe different parts of the community experience.
+**New in v0.1.5**　The desktop app includes a Zecnero full node. Your computer can verify blocks and share public images over IPFS while Community is open. Android and the browser start with a public node.
 
-| Measure | How it changes |
-| --- | --- |
-| Online level | Hold a Z avatar, stay connected and keep Community unlocked. Up to eight hours count per UTC day, including time in Mail or Wallet. Publishing your minutes is optional, public and costs a fee. |
-| Community credit | Posts earn 2 points, replies or reposts of other people earn 1, and qualifying likes received earn 3. Daily caps are 10, 10 and 30 points respectively. Self-likes and duplicate likes do not count. |
-| Pin discount | The client counts distinct UTC hours with qualifying on-chain activity at a 21-confirmation checkpoint. Multiple contributions in one hour count once. The online clock cannot authorize a discount. |
+**[v0.1.5 release notes and all downloads](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-masquerade)**　 [Verify a file](#verify)　 [Moving from an older version?](#backup)
 
-## Z Market
-
-A creator can list an avatar for ZMR. The buyer reserves it at the listed price, reviews the payment and decides whether to sign. Compatible clients verify the qualifying payment before showing the new owner.
-
-**The portrait and mint number change hands.** The seller keeps their community account, credit, online level, mail keys and wallet.
-
-<img src="docs/masquerade/market.webp" width="100%" alt="Built-in sample candlestick chart and sample sales table. These figures are fictional." />
-
-<sub>Offline sample chart. Switch between hourly, daily and weekly candles in the native app. This example contains no real sales.</sub>
-
-<details>
-<summary><strong>What happens between a listing and a transfer?</strong></summary>
-
-1. **List.** A seller signs the listing terms. Check that the offer supports automatic transfer. A display-only listing does not authorize settlement.
-2. **Reserve.** Enable atomic orders for the session and review the exact mint ID, price and cost. A reservation alone does not transfer ownership.
-3. **Review.** New mainnet atomic orders use six confirmations. Legacy orders can still require 21. The winning reservation has a payment deadline 144 blocks after inclusion.
-4. **Pay in the app.** Authorize payment separately. Never pay a listing address directly. If submission is uncertain, check History before trying again. A chain reorganization can change the result.
-
-[Order rules](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/MASQUERADE.md#mainnet-z-identity-listings) · [Settlement code](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/src-tauri/src/community/zid/atomic.rs)
-
-</details>
-
-## Tips and paid pins
-
-If Luna publishes an Orchard tip address, you can send a thank-you from her post or profile. Anyone can paste an address into a profile. Verify it independently before paying.
-
-A post can also occupy a promoted position for **six hours**. The amounts below are service fees in ZMR. Network fees and any compensation are additional.
-
-| Placement | Standard | Service L7 | Service L10 |
-| --- | ---: | ---: | ---: |
-| All boards | 2 | 1.8 | 1.6 |
-| One board | 0.2 | 0.18 | 0.16 |
-
-<details>
-<summary><strong>Five seats, replacement bids and payment deadlines</strong></summary>
-
-Each area has five seats. To reserve one, finish syncing and choose your own original post after at least one confirmation. A new winning reservation needs six confirmations before payment review. The reservation fee is spent even if you lose. Payment requires separate approval before the displayed deadline.
-
-With a qualifying Z Identity, service level 7 covers 96–167 distinct hours and level 10 covers 480–799. Other levels pay the standard rate.
-
-A winning replacement bid repays the displaced author’s original service fee in full. The service fee goes to the designated treasury. Readers can hide promotions. Placement in participating clients cannot guarantee views.
-
-[Pin rules](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/MASQUERADE.md#mainnet-pins) · [Tipping](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/TIPPING.md)
-
-</details>
-
-## How it works
-
-### A letter’s route
-
-```mermaid
-flowchart TD
-  A["Ed25519 signature"] --> B["Standard mail"]
-  A --> C["HPKE encryption"]
-  B --> D["Orchard memos"]
-  C --> D
-  D --> E["Approve and send"]
-  E --> F["Scan and verify"]
-  classDef hot fill:#ff782d,stroke:#f6752d,color:#151516,stroke-width:1.5px
-  classDef ink fill:#232327,stroke:#59595f,color:#fafafa
-  class C,E hot
-  class A,B,D,F ink
-```
-
-A sender signs the message with Ed25519. In standard ZMAIL1 mail, Orchard protects the signed message inside shielded transaction memos. With HPKE, a second encrypted envelope goes into those memos. The recipient scans, reassembles the parts, decrypts the message and checks its signature against the sender’s key.
-
-<details>
-<summary><strong>HPKE, fingerprints and what a viewing key reveals</strong></summary>
-
-On mainnet, HPKE starts off. Both people need compatible clients. Create an independent mail vault under **Mail privacy**, exchange signed encryption cards, verify the full fingerprints through a trusted channel and select **Require HPKE** when composing. Locking the wallet ends the session authorization.
-
-The implementation uses X25519, HKDF-SHA256 and ChaCha20-Poly1305. An Orchard viewing key can expose standard mail. With HPKE the additional ciphertext needs the mail decryption key. **No forward secrecy is provided.** A compromised long-term mail key may expose earlier letters. One-time prekeys remain test-only.
-
-[Mail implementation](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet/src/mail_crypto.rs) · [Privacy notes](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/zecmail/PRIVACY.md) · [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180.html)
-
-</details>
-
-### Attachments and IPFS
-
-| What to share | Where it goes | Limits and visibility |
+| Your device | Download | Before you start |
 | --- | --- | --- |
-| A short note | Inside HPKE mail | One UTF-8 file up to 1,536 bytes. |
-| A thumbnail | Inside HPKE mail | An image up to 4 MiB becomes a still preview no larger than 128 px on its longest edge. |
-| A larger private file | Encrypted upload via Kubo | The recipient receives a reference inside the letter. Opening or adding a mainnet attachment requires approval each time. |
-| A public photo | Community media via IPFS | Up to nine images on a post. Other people can retain and redistribute them. |
+| Windows x64 | [Portable EXE](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Windows-x64.exe) | Requires WebView2. Built-in node mode uses WSL 2. |
+| Mac | [Apple silicon DMG](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-macos-arm64.dmg) or [Intel DMG](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-macos-intel.dmg) | Check **About This Mac** for your chip. The bundled Mac node is experimental. |
+| Linux x64 | [Debian package](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-linux-amd64.deb) | Built on Ubuntu 24.04 with WebKitGTK 4.1. |
+| Android ARM64 | [Signed APK](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Android-arm64.apk) | Android 7 or later. Uses the v0.1.4 signing certificate. |
+| Browser reader | [Viewer.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Viewer.html) | Sync to read public posts. Draw offline without a wallet. |
+| Browser wallet | [Web.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Web.html) | Manage a wallet, sign locally, send standard mail and read the forum. |
 
-An embedded letter, including its card and signature, must fit within 4,096 bytes. An IPFS upload can finish before you send the letter or publish the post. Cancelling the draft cannot recall an uploaded copy. Gateways can see requested content identifiers and connection details.
+Use a desktop or Android app for posting, HPKE mail, trading, paid pins and complete backups. Both HTML editions are downloadable files. Open a verified copy locally in a compatible browser.
 
-[Media handling](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/IPFS.md) · [Markdown and attachments](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/Markdown.md)
-
-### Architecture
-
-```mermaid
-flowchart TD
-  A["Desktop and Android"] --> B["Tauri 2 · Rust"]
-  B --> C["Wallet and mail"]
-  B --> D["Community index"]
-  B -.-> I["Optional IPFS"]
-  C --> G["Zecnero RPC"]
-  D --> G
-  W["Web · Viewer"] --> X["WebAssembly"]
-  X --> G
-  G --> H["Zecnero chain"]
-  classDef hot fill:#ff782d,stroke:#f6752d,color:#151516,stroke-width:1.5px
-  classDef ink fill:#232327,stroke:#59595f,color:#fafafa
-  class G,H hot
-  class A,B,C,D,I,W,X ink
-```
-
-The desktop and Android builds share a JavaScript interface and Rust commands through Tauri 2. The native wallet handles keys, fees, signing and broadcast. The community reader independently indexes public events. Its dedicated Orchard receiver has a publicly derivable viewing key, which is why anyone can read that channel. **Never send funds to the community protocol receiver.**
-
-The browser editions use WebAssembly. Viewer reads public blocks through RPC or opens an offline public snapshot. A snapshot reflects the time it was exported. Importing one does not verify the underlying chain signatures.
-
-[Native app](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui) · [Wallet](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013/zecnero-wallet) · [Web wallet](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013/web-wallet) · [Reader](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013/release-web) · [Social protocol](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/ZSOCIAL1.md)
-
-## Download and installation
-
-| Platform | Download v0.1.3 | Before you start |
-| --- | --- | --- |
-| macOS | [Apple silicon](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-macos-arm64.dmg) · [Intel](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-macos-intel.dmg) | Ad hoc signed, without Apple notarization. |
-| Windows | [x64 EXE](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Windows-x64.exe) | Portable, unsigned. Requires WebView2. |
-| Linux | [amd64 DEB](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-linux-amd64.deb) | Built on Ubuntu 24.04 with WebKitGTK 4.1. |
-| Android | [ARM64 APK](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Android-arm64-TEST.apk) | Separate test app with a temporary signature. |
-| Browser | [Viewer.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Viewer.html) · [Web.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Web.html) | Save locally and open in a desktop browser with WebAssembly. |
-
-[All downloads and release notes](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.3-masquerade) · [Source ZIP](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-src.zip) · [SHA256SUMS.txt](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/SHA256SUMS.txt)
-
-**Choose by task.** Viewer reads public discussions without a wallet and includes an offline pixel studio. Web adds wallet creation, local signing, transfers and standard ZMAIL1 mail. Choose a native build for posting, HPKE, trading, paid pins and complete backup migration.
-
-### Installation by platform
+<a name="network"></a>
 
 <details>
-<summary><strong>macOS · Apple silicon and Intel</strong></summary>
+<summary><strong>Which node will I use?</strong>　Setup, sync and public RPC traffic</summary>
 
-Choose the DMG for the chip listed in **About This Mac**. For the Apple silicon download, run the following in Terminal. Replace `arm64` with `intel` for an Intel Mac.
+New desktop profiles start a bundled Zecnero 1.0.1 full node. Allow **20 GiB free** for the first launch and space for growth. On Windows, prepare a default x86-64 WSL 2 distribution with a non-root user first. Zecmail leaves WSL setup to you.
 
-```sh
-cd "$HOME/Downloads"
-shasum -a 256 Zecmail-Masquerade-0.1.3-macos-arm64.dmg
-```
+Android and the browser default to the public endpoint. The browser reader starts only when you select sync. Its node choice is independent of the browser wallet. Upgrading keeps your saved native settings.
 
-After verification, open the disk image and drag the app to Applications. The release uses an ad hoc signature and has no Apple notarization. If macOS warns you, review [Apple’s guidance](https://support.apple.com/en-us/102445) before deciding whether to continue.
+Already running a node? Choose it in **Node settings → Save and test** to avoid a second chain download. Local mode will stay offline if it cannot connect. The native community reads recent blocks first, then fills in older history while both the wallet and community are unlocked.
+
+[Node setup](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/NODES-AND-IMAGES.md)　 [Desktop and Android traffic](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/COMMUNITY-RPC.md)　 [Browser traffic](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/release-web/RPC-BUDGET.md)
 
 </details>
 
 <details>
-<summary><strong>Windows · x64 portable</strong></summary>
+<summary><strong>What costs ZMR?</strong>　Mail, public posts and promoted posts</summary>
 
-Use PowerShell in the download folder.
+Read and draw for free. Before you sign a transaction, check the full recipient address, network fee and total. Network fees have no fixed recipient address.
 
-```powershell
-Get-FileHash .\Zecmail-Masquerade-0.1.3-Windows-x64.exe -Algorithm SHA256
-```
-
-This is an unsigned portable executable. It requires Microsoft Edge WebView2. Keep it in its own folder. Do not replace your previous wallet files.
-
-</details>
-
-<details>
-<summary><strong>Linux · amd64 DEB</strong></summary>
-
-The package targets an Ubuntu 24.04 amd64 environment with WebKitGTK 4.1. In the directory containing the package, calculate its digest.
-
-```sh
-sha256sum Zecmail-Masquerade-0.1.3-linux-amd64.deb
-```
-
-After matching the digest, install with `sudo apt install ./Zecmail-Masquerade-0.1.3-linux-amd64.deb`. Review the proposed dependency changes before accepting. Launch Zecmail Masquerade from the application menu.
-
-</details>
-
-<details>
-<summary><strong>Android ARM64 and browser editions</strong></summary>
-
-**Android.** Verify the APK on your computer before transfer. The test app has a separate profile and temporary signing certificate. It cannot automatically import an older app’s data. Keep the old app installed. Save a verified backup outside the app’s private directory before uninstalling anything.
-
-**Browser.** Download the HTML file and open the verified copy locally in a compatible desktop browser. Live history requires RPC access. Back up the web wallet before clearing browser data. Avoid using the same funds in Web while another device has an outstanding reservation.
-
-</details>
-
-**First launch** · Use a fresh profile, confirm the network, choose a node and let the wallet sync. Save the recovery phrase offline and verify it. Create a community identity only if you need one. If migrating, restore the complete backup first.
-
-## Backup and recovery
-
-**A recovery phrase alone cannot restore a community identity or an independent HPKE mail key.** Both native backup formats end in `.zmb`. Look at the export option you choose.
-
-| What you keep | What it can restore |
+| Action | Where the money goes |
 | --- | --- |
-| Wallet phrase | Wallet keys derived from that phrase. Imported private keys and local records need separate backups. |
-| Encrypted backup · v1 | Wallet, imported keys, supported local mail records, contacts, outbox, blocklist and an existing encrypted HPKE vault. |
-| Complete backup · v2 | All v1 data plus the community identity, local community records, unpublished progress and supported read-only group history. |
+| Send mail | Each memo fragment pays the recipient 0.00000054 ZMR. The project service fee is zero. |
+| Publish a post or reply | Network fee only. Expand the preview to inspect the zero-value memo addresses. |
+| Pin a post for six hours | Base service fee of 0.2 ZMR for one board or 2 ZMR for all boards. The preview shows the developer-controlled treasury address, the final service fee after any discount and any compensation owed to the displaced author. |
 
-<details>
-<summary><strong>Move your account to another device</strong></summary>
-
-1. On the original device, check **Z Identity → My identity → Community account & devices**. Record the network and full public key.
-2. With an existing community identity and a spending wallet, choose **Keys & backup → Complete backup**. Keep a copy off the device. Store the original wallet, community and any independent mail passwords separately.
-3. On the new device, select the same network and **Restore complete backup** on an empty profile. Existing accounts cannot be merged.
-4. Compare the public keys. After syncing, verify your wallet, mail and avatars. Reconfigure your node and relay settings. IPFS files require separate handling.
-5. Stop using the old copy once verified. Migration leaves its keys valid. Group transcripts are read-only.
-
-[Backup implementation](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/src-tauri/src/vault.rs) · [Migration guide](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/MASQUERADE.md#backup-and-device-migration)
+A pin reservation and its payment require separate approvals. A reservation can incur a network fee even if you lose the seat. [See fees and the full treasury address](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/PAYMENTS.md).
 
 </details>
 
-## Security and privacy
-
-Mainnet transactions use real ZMR. The experimental features have not yet undergone an independent security audit.
-
-| Surface | What others may learn |
-| --- | --- |
-| On-chain mail | Transaction IDs, fees, inclusion times and structure can remain observable. A recipient can copy the plaintext. |
-| Public activity | Posts, profiles, likes, follows, replies and their links to a public key may persist. Deleting in the app cannot erase on-chain copies. |
-| Identity links | Publishing a mail card or tip address can connect identities that previously appeared separate. |
-| Network and device | RPC nodes, relays and IPFS peers may observe network metadata. The local cache of public images can reveal viewing activity. |
-
-For sensitive findings, follow the [security policy](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/zecmail/SECURITY.md) and use private reporting when available. Never post recovery phrases, private keys, wallet files or private correspondence in issues.
-
-## Build from source
-
-The release tag is **`zecmail-v0.1.3-masquerade`**. Its build inputs live together under **`v013/`**. The [dedicated source ZIP](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-src.zip) puts those directories at the archive root. Some bundled notes retain the earlier alpha.10 label. Use the [release workflow](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/.github/workflows/release-masquerade-013.yml) for this build’s packaging steps.
-
-```sh
-git clone --depth 1 --branch zecmail-v0.1.3-masquerade https://github.com/wqy2706113/zecmail.git zecmail-013
-cd zecmail-013/v013
-```
+<a name="backup"></a>
 
 <details>
-<summary><strong>Native builds and offline tests</strong></summary>
+<summary><strong>Switching devices?</strong>　Keep your community identity and mail keys</summary>
 
-Keep `zecnero-wallet-gui`, `zecnero-wallet` and `zecnerod/vendor/zcash_protocol` together. Use a current stable Rust toolchain with the matching target, Python 3 and the host dependencies in the workflow. The package script checks versions, paths and Cargo features.
+**The wallet phrase alone cannot restore a separate community identity or an independent mail key.** Both native backup types end in `.zmb`.
 
-| Host | Entry point from `v013/` |
-| --- | --- |
-| macOS · Apple silicon | `python3 release-desktop/package.py macos-arm64` |
-| macOS · Intel | `python3 release-desktop/package.py macos-intel` |
-| Ubuntu 24.04 · amd64 | `python3 release-desktop/package.py linux-amd64` |
-| Windows x64 · Android ARM64 | [Use the platform jobs in the release workflow](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/.github/workflows/release-masquerade-013.yml) |
+1. With the wallet and Community unlocked, select **Keys & backup → Complete backup**. Save the file outside the app. Keep the original wallet, community and any separate mail passwords safe.
+2. On the new device, choose the same network and **Restore complete backup** in an empty profile. Do this before creating another wallet.
+3. Compare the full community keys, then check mail, progress and portraits after syncing. Keep the old copy until you verify the restore. Back up IPFS files separately.
 
-Run these JavaScript checks with a recent Node.js from `v013/`. The optional Playwright cases need a compatible browser and `ZECMAIL_CHART_BROWSER=1`. Offline tests do not establish live settlement or physical-device compatibility.
-
-```sh
-cd zecnero-wallet-gui
-node --test tools/z-pixel.test.cjs tools/z-chart.test.cjs tools/z-market.test.cjs tools/community-model.test.cjs tools/community-boards.test.cjs
-```
-
-[Desktop packaging](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/release-desktop/package.py) · [Android build](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/release-android/build_android.py) · [Web assembly and packaging](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/web-wallet/build.cjs)
+[Backup formats and migration](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/MASQUERADE.md#backup-and-device-migration)
 
 </details>
 
-## Roadmap
+<a name="verify"></a>
 
-**In this preview** · Public boards, replies, bookmarks, following, encrypted attachments, opt-in HPKE, Z Identity trading, paid pins, Intel Mac support, Android testing and two browser editions.
+## Verify the release and build from source
 
-**Work still needed** · More physical-device and cross-platform recovery tests, release signing and macOS notarization.
+[8 of 8 build jobs passed](https://github.com/wqy2706113/zecmail/actions/runs/51506975603) for [commit d593311](https://github.com/wqy2706113/zecmail/commit/d5933115adafdad22d57e2629256cd63021dc3b4). The release lives under [`v015/` on the release tag](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.5-masquerade/v015). The default branch includes older code.
 
-**Under consideration** · Searchable mail, encrypted drafts, mail read-state controls and an experimental iOS build. These are directions without a promised delivery date.
+<details>
+<summary><strong>Verify your download</strong>　Signed checksums and Android certificate</summary>
 
-## Contributing
+Download the [release public key](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-release-public.pem), [checksum list](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt) and [detached signature](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt.sig). Compute the public key’s [fingerprint](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/release-signing/FINGERPRINTS.txt) and compare it with a trusted copy from an independent source. If it matches, verify the signature on the list.
 
-Try one small test. Open the same thread in Viewer and the native app after both have synced. Does the text match? If anything differs, [open an issue](https://github.com/wqy2706113/zecmail/issues) with your platform, version, public block height and reproduction steps. Remove sensitive information first.
+```sh
+openssl pkey -pubin -in Zecmail-release-public.pem -outform DER | openssl dgst -sha256
+openssl dgst -sha256 -verify Zecmail-release-public.pem -signature SHA256SUMS.txt.sig SHA256SUMS.txt
+```
 
-Translations, accessibility checks and code review are welcome. [Contribution guide](CONTRIBUTING.md) · [All releases](https://github.com/wqy2706113/zecmail/releases)
+After `Verified OK`, compare your file’s exact name and SHA-256 with the signed list. Stop on any mismatch. The Android APK also uses a [long-term certificate](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Android-cert.pem). Windows has no Authenticode signature. macOS apps are ad hoc signed without Apple notarization.
 
-## Acknowledgements and license
+[Verification steps for each platform](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/release-signing/VERIFY.md)
 
-Special thanks to these three community members for their extensive testing of early ZecMail builds.
+</details>
+
+<details>
+<summary><strong>Build from source</strong>　Rust, Tauri and browser WASM</summary>
+
+```sh
+git clone --depth 1 --branch zecmail-v0.1.5-masquerade https://github.com/wqy2706113/zecmail.git zecmail-015
+cd zecmail-015/v015
+```
+
+Start with the [release workflow](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/.github/workflows/release-masquerade-015.yml) and the [full node build](https://github.com/wqy2706113/zecmail/actions/runs/51505677875). CI compiles the browser wallet from locked Rust sources and compares its WASM and workers with the contents of both HTML files. Offline transaction tests use synthetic data.
+
+[WASM build guide](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/wasm-core/BUILD.md)　 [Native app](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui)　 [Android build](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.5-masquerade/v015/release-android)　 [Release source ZIP](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-src.zip)
+
+</details>
+
+## Get involved
+
+[Illustrated walkthrough](docs/masquerade/tour.md)　 [Report a bug or suggest a feature](https://github.com/wqy2706113/zecmail/issues)　 [Upstream contribution guide](CONTRIBUTING.md)　 [Security policy](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/zecmail/SECURITY.md)
+
+Never share a seed phrase, private key, backup or private letter in an issue. Include the app version, OS and steps to reproduce the problem.
+
+Special thanks to **PyromaniHack**, **tamby_** and **CypherNayt** for testing early builds, and to everyone who reported a bug, translated a screen or reviewed the code.
 
 <table align="center">
   <tr>
@@ -415,10 +200,6 @@ Special thanks to these three community members for their extensive testing of e
   </tr>
 </table>
 
-We’re also grateful to everyone who reported bugs, suggested features, or shared feedback along the way.
+Built on the work of the Zecnero [node](https://gitlab.com/zecnero/zecnerod), [wallet](https://gitlab.com/zecnero/zecnero-wallet) and [desktop GUI](https://gitlab.com/zecnero/zecnero-wallet-gui) contributors. [Upstream README](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/UPSTREAM-README.md). Available under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). Third-party components retain their own licenses.
 
-ZecMail builds on the work of the Zecnero [node](https://gitlab.com/zecnero/zecnerod), [wallet](https://gitlab.com/zecnero/zecnero-wallet) and [desktop GUI](https://gitlab.com/zecnero/zecnero-wallet-gui) contributors. [Upstream README](UPSTREAM-README.md)
-
-Choose the [MIT License](LICENSE-MIT) or [Apache License 2.0](LICENSE-APACHE). Third-party components retain their original licenses.
-
-<p align="center"><strong>Your Identity. Your Keys. Your Mail.</strong><br/><a href="#top">Back to top ↑</a></p>
+<p align="center"><a href="#top">Back to top ↑</a></p>

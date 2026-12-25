@@ -1,412 +1,205 @@
 <a name="top"></a>
 
 <p align="center">
-  <img src="docs/masquerade/letter.webp" width="100%" alt="ZecMail Masquerade v0.1.3 · Your Identity. Your Keys. Your Mail." />
+  <img src="docs/masquerade/v015/masquerade-zh.svg" width="100%" alt="Zecmail Masquerade v0.1.5 化妆舞会。你的身份，你的密钥，你的邮件。" />
 </p>
 
-<p align="center"><strong>在 Zecnero 上收发加密邮件、参与公开讨论，自己掌管 ZMR 钱包。</strong></p>
-
-<p align="center">公开预览版 &nbsp; · &nbsp; macOS &nbsp; Windows &nbsp; Linux &nbsp; Android &nbsp; Web &nbsp; · &nbsp; <a href="README.md">English</a></p>
+<p align="center"><strong>Zecnero 加密邮件、公开社区与自托管钱包</strong></p>
 
 <p align="center">
-  <a href="https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.3-masquerade"><img src="docs/masquerade/cn-download.webp" width="28%" alt="下载 v0.1.3" /></a> &nbsp;
-  <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Viewer.html"><img src="docs/masquerade/cn-viewer.webp" width="28%" alt="下载只读社区" /></a> &nbsp;
-  <a href="https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013"><img src="docs/masquerade/cn-source.webp" width="28%" alt="查看源码" /></a>
+  <a href="#install"><img src="docs/masquerade/v015/get-zh.svg" width="31%" alt="下载 v0.1.5" /></a>
+  <a href="https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Viewer.html"><img src="docs/masquerade/v015/viewer-zh.svg" width="31%" alt="下载免钱包的 HTML 阅读器" /></a>
+  <a href="#verify"><img src="docs/masquerade/v015/verify-zh.svg" width="31%" alt="验证与源码" /></a>
 </p>
 
-<p align="center"><sub><a href="#私密邮件">邮件</a> &nbsp; · &nbsp; <a href="#链上社区">社区</a> &nbsp; · &nbsp; <a href="#z-身份">Z 身份</a> &nbsp; · &nbsp; <a href="#z-身份市场">市场</a> &nbsp; · &nbsp; <a href="#下载与安装">安装</a> &nbsp; · &nbsp; <a href="#备份与恢复">备份</a> &nbsp; · &nbsp; <a href="#技术架构">架构</a> &nbsp; · &nbsp; <a href="#从源码构建">构建</a> &nbsp; · &nbsp; <a href="#开发路线图">路线图</a></sub></p>
+<p align="center"><a href="#tour">社区与邮件</a> &nbsp; <a href="#studio">画室</a> &nbsp; <a href="#network">节点与费用</a> &nbsp; <a href="#backup">备份</a> &nbsp; <a href="README.md">English</a></p>
 
-## 凌晨 2:17 的那盒磁带
+**想先逛逛？不用创建钱包。** 下载 [Viewer.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Viewer.html)，[校验文件](#verify)后用浏览器打开。联网后可以浏览五个公开板块，也可以断网[画一张像素头像](#studio)。两种玩法都不需要助记词或 ZMR。
 
-你从抽屉里翻出一盒旧磁带。标签上的节目名被人划掉了，旁边用铅笔写着「凌晨 2:17」。按下播放键，先是一阵雨声，接着响起三个钢琴音，然后是一列火车驶出站台的声音。
+<sub>这是独立开发、未经审计的软件。主网交易会花费真实 ZMR。以下画面取自 v0.1.5 客户端，使用虚构账号和模拟网络数据。</sub>
 
-你在「幽灵档案」发帖，问有没有人听过这段录音。Luna 说她也有一份。她在主页留了 ZecMail 名片，你们通过彼此信任的渠道核对指纹后，她给你寄来一封私信。等弄清了电台节目的名字，你又回到帖子里，告诉那些一起找线索的人。
+<a name="tour"></a>
 
-<img src="docs/masquerade/cn-devices.webp" width="100%" alt="同一条旧磁带线索在 ZecMail 电脑端和手机端的社区界面中展示。" />
+## 公开提问，私下回信
 
-<sub>电脑与手机画面均由 v0.1.3 前端离线渲染。以下人物、邮件、余额和市场成交记录均为演示数据。</sub>
+> 如果只能给十年后的自己寄一张照片，你会选哪张？
 
-## 认识 ZecMail
+星轨在「自由频道」问了所有人。小月想起一张合照，答案只想讲给星轨听。
 
-ZecMail 是基于 Zecnero 的独立开源应用。钱包通过屏蔽交易传递私人信件，社区则用独立密钥为公开发言签名。你可以一直把这两种身份分开，也可以主动公布邮件名片或打赏地址，让读者找到你。
-
-**从这里开始** · 先用[只读社区](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Viewer.html)随意逛逛，无需创建钱包。想写信、发帖、铸造头像或交易，可以[下载原生客户端](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.3-masquerade)。想知道设备上运行了什么，可以[查看本版源码](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013)。
-
-### 设计原则
-
-| 你的选择 | 在 ZecMail 里意味着什么 |
-| --- | --- |
-| 自己保管密钥 | 你可以把身份带到新设备，也需要亲自保存好恢复所需的备份和密码。 |
-| 决定谁能看到 | 邮件发送给兼容的收件人。社区帖子则向所有人开放，连没有钱包的人也能阅读。 |
-| 核实通信对象 | 签名可以证明哪把密钥签过这封信。要确认密钥属于谁，还得通过可信渠道核对完整指纹。 |
-| 花费前先复核 | 每次授权交易前，先检查收款地址、金额和网络手续费。 |
-
-### 化妆舞会带来了什么
-
-过去打开 ZecMail，首先看到的是收件箱。现在，从同一个客户端还可以进入五个公共板块、像素画室、Z 身份市场和付费置顶。原生版增加了可选 HPKE 邮件、加密附件和社区身份完整迁移。本次发布同时覆盖两种 Mac 芯片，并提供两款浏览器版本。
-
-**原生客户端语言** · 简体中文 · English · 한국어
-
-## 私密邮件
-
-你离线时，Luna 也能把信寄出。等钱包同步到相关区块，客户端会重新组装邮件、解密正文并检查签名。在收件箱里，你能分别看到签名是否有效、联系人指纹是否核验过。
-
-<img src="docs/masquerade/cn-mail.webp" width="100%" alt="Luna 发来的加密回信，收件箱分别显示了 Orchard 保护、HPKE 加密和身份核验状态。" />
-
-1. **交换名片。** 取一个别名，通过文件或二维码分享公开名片。`luna@zecmail` 是本地身份标签，其他人也可能取同一个名字。邮件只能发送给兼容的钱包，无法投递到普通互联网邮箱。
-2. **写信和复核。** 使用纯文本或 Markdown 编辑。发送前查看收件人、加密方式、Memo 分片数量及总支出。分片增多可能提高手续费。
-3. **跟踪交易。** 发件箱在本地加密保存寄出的信件。「已确认」表示交易已被区块收录，无法据此判断对方是否读过信。
+[![v0.1.5 社区里的五个板块、星轨的提问和右侧区块动态。](docs/masquerade/v015/forum-zh.png)](docs/masquerade/v015/forum-zh.png)
 
 <details>
-<summary><strong>收不到邮件、发送结果不明确或遇到骚扰时怎么办？</strong></summary>
+<summary><strong>拆开小月的信</strong>　她选了哪张照片？</summary>
 
-先确认钱包同步进度。如果发件箱提示广播结果未知，请在交易记录里核对交易 ID。直接重发可能导致重复支出。
+两人已经交换过签名邮件名片，也核对了密钥指纹。小月打开「写邮件」，选择强制使用 HPKE，给这封信再加一层加密。
 
-屏蔽发件人后，本机收件箱会过滤对方的邮件。对方仍能提交链上交易。解除屏蔽时，可以选择是否恢复屏蔽期间的邮件。
+![小月写给星轨的信，讲起他们第一次去天文台的那个雨夜。](docs/masquerade/v015/mail-zh.png)
+
+![发件人在本机签名，信件装入 Orchard 屏蔽交易的备注里，收件人在本机解密、验签。](docs/masquerade/v015/route-zh.svg)
+
+**星轨当时没开电脑，也能收到吗？** 可以。普通 ZMAIL1 邮件装在 Orchard 屏蔽交易的备注里。启用 HPKE 后，正文还会用收件人的独立邮件公钥加密。交易进入区块后，星轨下次打开钱包，同步到这个区块就能收信。「已确认」说明交易已上链，无法判断对方是否已读。
+
+邮件只能在兼容的钱包之间收发。像 `luna@zecmail` 这样的别名方便你在本机辨认联系人。发送前请核对完整地址和指纹，Gmail 等普通邮箱收不到这种信。
+
+[了解邮件加密](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/MAIL-PRIVACY.zh-CN.md)　 [附件与 Markdown](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/Markdown.md)
 
 </details>
 
-## 隐私钱包
-
-总余额和此刻能花的钱可能不同。例如，一笔尚未结算的市场锁单可能暂时占用一部分资金。准备转账时，先看「可用余额」。
-
-<img src="docs/masquerade/cn-wallet.webp" width="100%" alt="钱包概览展示总余额、锁单保护金额、Orchard 可用余额及最近的收款记录。" />
-
-- 创建钱包或用助记词恢复。使用资金前核对网络并确认扫描进度。
-- 生成收款地址，展示收款二维码，预览屏蔽转账。签名前和收款人核对完整地址。
-- 查看交易 ID 和确认数。在设置中选择公共节点、自建节点或自定义 RPC 地址。
-- 支持导入透明地址 WIF 私钥，也可以用查看密钥建立观察钱包。查看密钥可能暴露交易隐私，仅有入账查看权限时无法准确计算可花费余额。
-
-## 链上社区
-
-<img src="docs/masquerade/cn-community.webp" width="100%" alt="社区首页包括节点同步面板、五个板块、发帖编辑器、热门话题和最近区块。" />
-
-| 板块 | 可以从这样一句话聊起 |
-| --- | --- |
-| 自由频道 · Frequency | 只能给十年后的自己留一张照片，你会选哪张？ |
-| 深网探索 · Deep Web | 还有人在维护自己的纯文本主页吗？ |
-| 幽灵档案 · Ghost Files | 有人能凭三个钢琴音认出一档电台节目吗？ |
-| 密码朋克 · Cypherpunk | 公开分享一张照片前，你会先检查哪些细节？ |
-| 午夜树洞 · Midnight | 城市终于安静下来了。今晚你在听哪首歌？ |
-
-**寻找感兴趣的内容。** 搜索昵称、正文或 `#话题`，在最新动态、关注列表、24 小时热榜和本周热榜之间切换。打赏金额不参与热度排名。
-
-**加入讨论。** 在链上模式中，回复、转发、关注和点赞都会发布签名事件，并产生网络手续费。收藏、关键词过滤、屏蔽和本地举报保存在本机。本地举报会在你的界面隐藏帖子，不会通知管理员。
-
-**从上次离开的地方继续读。** 新帖和回复会进入未读统计，自己的操作、被屏蔽内容和后台补齐的历史帖子不计入新增未读。
-
 <details>
-<summary><strong>为什么有些老帖一开始看不全？</strong></summary>
+<summary><strong>旁人能看到什么？</strong>　公开发帖、图片分享与本地收藏</summary>
 
-客户端优先读取最近的区块。钱包和社区同时解锁后，原生客户端会在后台向第 1 块回填。切换到信箱时扫描仍可继续，锁定后暂停，重新解锁后可续读。较早的作者资料、回复和原帖可能稍后才出现。
+帖子、回复、点赞和关注都会留下带签名的公开记录。删除请求无法抹去已经上链的历史。收藏、屏蔽名单和过滤词保存在本机。
 
-打开同步详情可以查看已经建立索引的区块范围。节点落后、索引容量不足都可能影响进度。客户端会检查区块之间的链接、交易 Merkle 根和事件签名，仍需依赖所选节点判断主链。可选中继模式另有数据可见性与留存规则。
+每篇帖子最多引用 9 张公开的 IPFS 图片，链上记录图片的内容标识。新读者要看到原图，至少需要一台持有该图片的设备在线并能与读者连通。桌面版按默认设置运行、社区保持解锁时，可以分享图片。其他读者也能选择「帮忙保存 → 保存并共享」，这样即使原作者关机，图片仍有机会被读到。
 
-[区块读取机制](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/CHAIN.md) · [社区规则](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/COMMUNITY_RULES.md) · [中继说明](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/RELAY.md) · [查看手机布局](docs/masquerade/cn-phone.webp)
+通过公共网关读图时，网关能看到图片标识和你的网络地址。Android 默认可以看图，共享图片则需要本地另行运行 Kubo 服务。
+
+[图片分享指南](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/IPFS.md)　 [社区规则](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/COMMUNITY_RULES.md)
 
 </details>
 
-## Z 身份
+<a name="studio"></a>
 
-### 一张头像，512 字节
+## 512 字节，画一张自己的头像
 
-<img src="docs/masquerade/pixel-studio.png" width="100%" alt="客户端内置的幼苗、行星、狐狸、机器人和落日五幅像素作品。" />
+试试给火箭换个颜色，或者在湖边点一盏灯。画布有 32 × 32 个像素，每个像素可以选 16 种颜色。一个字节放得下两个像素，**整幅画刚好 512 字节**。
 
-从一张空白画布开始，也可以打开现成的模板。开启镜像后，画好左耳，右耳就会一起出现。拿取色器调整毛色，再用填充工具补上围巾。右侧的实时预览会告诉你，这只狐狸缩成头像以后还能不能看清。
+![三幅可以下载改画的像素作品，依次为火箭、湖上日落和太空狐狸。](docs/masquerade/v015/identity.svg)
 
-<img src="docs/masquerade/cn-studio.webp" width="100%" alt="像素画室中的狐狸、32 乘 32 画布、16 色调色板及实时预览。" />
+<p align="center"><strong>选一幅原图下载，每幅 512 字节</strong><br/>
+<a href="https://raw.githubusercontent.com/wqy2706113/zecmail/main/docs/masquerade/v015/rocket.bin">小火箭</a> &nbsp; &nbsp; <a href="https://raw.githubusercontent.com/wqy2706113/zecmail/main/docs/masquerade/v015/sunset.bin">湖上日落</a> &nbsp; &nbsp; <a href="https://raw.githubusercontent.com/wqy2706113/zecmail/main/docs/masquerade/v015/fox.bin">太空狐狸</a></p>
 
-16 种颜色，每个像素只需 4 位。**32 × 32 × 4 位，刚好是 512 字节。** 这些字节保存了整张原图，签名和链上封装另占空间。头像可以直接上链，无需 IPFS 托管。铸造前会显示手续费。即使不铸造，也可以发帖和收发邮件。
+打开 [Viewer.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Viewer.html)，选「像素画室 → 导入 BIN / HEX」，载入刚才下载的 `.bin`。用鼠标画，也可以按方向键移动、空格键上色。关掉页面前记得保存 PNG 或导出 512 字节原图。整个过程可以离线完成，作品不会自动发布。
 
 <details>
-<summary><strong>查看我的身份、公钥与跨设备核对入口</strong></summary>
+<summary><strong>看看画室和 Z 身份市场</strong>　卖掉头像，等级会跟着走吗？</summary>
 
-<img src="docs/masquerade/cn-profile.webp" width="100%" alt="Luna 的身份页展示铸造编号、社区信用、头像和在线成长时长。" />
+![客户端像素画室的 16 色调色板、带光环的行星和头像预览。](docs/masquerade/v015/studio-zh.png)
 
-你可以从自己持有的头像里选择一个使用，也可以自行决定是否绑定邮件公钥。在「我的身份 → 社区账号与设备」里，可以对照两台设备的网络和完整社区公钥。即便恢复的是同一个钱包，分别新建的两个社区账号也可能拥有不同的密钥。
+在桌面或 Android 客户端里，你可以选择把头像原图直接铸造到链上，不依赖 IPFS。铸造编号唯一，图案可以复制。不铸造也能发帖和写信。
+
+**交易只转让头像和铸造编号。** 社区账号、信用、等级和密钥仍归原持有人。新版原子交易锁单后，需等 6 次确认才能付款，旧订单可能需要 21 次。请以应用给出的付款期限为准，切勿直接转账到挂单地址。
+
+[交易规则](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/MASQUERADE.md#mainnet-z-identity-listings)　 [图解等级与交易](docs/masquerade/tour.zh-CN.md#z-身份市场)
 
 </details>
 
-## 从电子到可观测宇宙
+<a name="install"></a>
 
-<img src="docs/masquerade/cn-levels.webp" width="100%" alt="全部 14 个成长等级，从零小时的电子到 3200 小时的可观测宇宙。" />
+## 下载 Zecmail Masquerade
 
-社区里有三套独立的记录，分别回答三个问题。
+v0.1.5 在桌面版里加入了 Zecnero 全节点。第一次使用时可以让自己的电脑核对区块，打开社区后还能通过 IPFS 分享公开图片。Android 和浏览器默认连接公共节点。
 
-| 记录 | 如何计算 |
-| --- | --- |
-| 在线等级 | 持有 Z 头像、保持社区解锁和节点在线时，使用钱包、邮件或社区都可累计。每个 UTC 日最多计 8 小时。你可以选择将累计分钟数公开上链，发布会产生手续费。 |
-| 社区信用 | 发帖加 2 分，回复或转发他人加 1 分，获得有效点赞加 3 分。三项每日上限依次为 10、10、30 分。自赞和重复点赞不计入。 |
-| 置顶优惠 | 按达到 21 次确认的链上记录统计符合条件的活跃小时。同一 UTC 小时贡献多次也只计一次。仅靠在线时长无法获得优惠。 |
+**[v0.1.5 更新说明与全部文件](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-masquerade)**　 [验证下载](#verify)　 [从旧版迁移](#backup)
 
-## Z 身份市场
-
-创作者用 ZMR 挂单，买家按标价锁单，核对付款详情后自行决定是否签名。兼容客户端验证符合规则的付款后，才会显示新的持有人。
-
-**成交时，头像与铸造编号一起转移。** 卖家仍保留自己的社区账号、信用分、成长等级、邮件密钥和钱包。
-
-<img src="docs/masquerade/cn-market.webp" width="100%" alt="客户端内置的示例 K 线和成交列表，图中数字均为离线样本。" />
-
-<sub>以上为客户端内置的离线示例行情，不含真实成交。原生客户端可以切换小时、日和周 K 线。</sub>
-
-<details>
-<summary><strong>从挂单到转让，中间发生了什么？</strong></summary>
-
-1. **挂单。** 卖家签署出售条款。买家应确认挂单支持付款后自动转让。仅供展示的挂单无法直接结算。
-2. **锁单。** 为本次会话启用原子交易，核对铸造编号、标价和费用。完成锁单时，头像仍归原持有人。
-3. **复核。** 新版主网原子订单需 6 次确认，旧单可能仍需 21 次。有效锁单的付款截止高度为入块高度加 144。
-4. **在应用内付款。** 付款需要单独授权。切勿向挂单地址直接转账。若广播结果不明，应先检查交易记录。区块链重组也可能影响结果。
-
-[订单规则](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/MASQUERADE.md#mainnet-z-identity-listings) · [结算代码](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/src-tauri/src/community/zid/atomic.rs)
-
-</details>
-
-## 打赏与付费置顶
-
-如果 Luna 公开了 Orchard 打赏地址，你可以从她的帖子或主页送出一份谢意。任何人都可以把某个地址填入个人资料，付款前请独立核对收款地址。
-
-帖子可在推广位展示 **6 小时**。下表以 ZMR 为单位，网络手续费和可能产生的替换补偿另计。
-
-| 展示范围 | 标准服务费 | 服务等级 L7 | 服务等级 L10 |
-| --- | ---: | ---: | ---: |
-| 全站 | 2 | 1.8 | 1.6 |
-| 单个板块 | 0.2 | 0.18 | 0.16 |
-
-<details>
-<summary><strong>五个席位、竞价补偿和付款期限</strong></summary>
-
-每个区域有五个席位。钱包和社区完成同步后，本人的原创帖获得至少 1 次确认即可申请锁单。新版有效锁单达到 6 次确认后才能复核付款。即使没有抢到席位，锁单的网络手续费也不会退还。实际付款还需要在界面显示的期限内另行授权。
-
-持有符合条件的 Z 身份时，服务等级 L7 对应 96 至 167 个有效小时，L10 对应 480 至 799 个有效小时。其他等级按标准价计费。
-
-竞价替换成功时，原作者会收到相当于原服务费全额的补偿。服务费进入指定金库。读者可以隐藏推广内容，购买席位无法保证实际阅读量。
-
-[置顶规则](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/MASQUERADE.md#mainnet-pins) · [打赏说明](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/TIPPING.md)
-
-</details>
-
-## 工作原理
-
-### 一封信怎样送达
-
-```mermaid
-flowchart TD
-  A["Ed25519 签名"] --> B["普通邮件"]
-  A --> C["HPKE 再加密"]
-  B --> D["Orchard 备注分片"]
-  C --> D
-  D --> E["复核费用与发送"]
-  E --> F["扫描、解密与验签"]
-  classDef hot fill:#ff782d,stroke:#f6752d,color:#151516,stroke-width:1.5px
-  classDef ink fill:#232327,stroke:#59595f,color:#fafafa
-  class C,E hot
-  class A,B,D,F ink
-```
-
-发件人先用 Ed25519 签名。标准 ZMAIL1 邮件将签名后的消息放进 Orchard 屏蔽交易的备注中。启用 HPKE 后，会先对签名邮件再加密，再把密文分片写入备注。收件人的钱包扫描交易、重组分片、解密正文，并通过发件人的公钥检查签名。
-
-<details>
-<summary><strong>HPKE、身份指纹与查看密钥的权限</strong></summary>
-
-主网默认关闭 HPKE。双方需使用兼容客户端。在「邮件隐私」中创建独立邮件密钥库，交换带签名的加密名片，通过可信渠道核对完整指纹。写信时勾选「要求 HPKE 加密」。锁定钱包后，本次授权结束。
-
-本版采用 X25519、HKDF-SHA256 和 ChaCha20-Poly1305。Orchard 查看密钥可能暴露普通邮件内容。启用 HPKE 后，读取内层密文还需要独立邮件解密密钥。**本版邮件尚不具备前向保密能力。** 长期解密密钥泄露可能暴露历史邮件。一次性预密钥仍限于测试。
-
-[邮件实现](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet/src/mail_crypto.rs) · [中文隐私说明](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/MAIL-PRIVACY.zh-CN.md) · [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180.html)
-
-</details>
-
-### 附件与 IPFS
-
-| 分享内容 | 传输方式 | 限制和可见范围 |
+| 设备 | 下载 | 使用前请留意 |
 | --- | --- | --- |
-| 简短文本 | 内嵌在 HPKE 邮件中 | 一份 UTF-8 文本文件，最多 1,536 字节。 |
-| 图片缩略图 | 内嵌在 HPKE 邮件中 | 输入图片不超过 4 MiB，转换为最长边不超过 128 像素的静态缩略图。 |
-| 较大的私人附件 | 通过 Kubo 加密上传 | 邮件内传递附件引用。主网每次添加或读取附件都需要单独授权。 |
-| 公开照片 | 社区使用 IPFS | 每帖最多 9 张图片，其他人可以另存和转发。 |
+| Windows x64 | [便携版 EXE](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Windows-x64.exe) | 需要 WebView2，内置节点需要 WSL 2。 |
+| Mac | [Apple 芯片 DMG](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-macos-arm64.dmg) 或 [Intel DMG](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-macos-intel.dmg) | 在「关于本机」里查看芯片型号。Mac 内置节点处于实验阶段。 |
+| Linux x64 | [Debian 安装包](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-linux-amd64.deb) | 在 Ubuntu 24.04 上构建，使用 WebKitGTK 4.1。 |
+| Android ARM64 | [签名 APK](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Android-arm64.apk) | Android 7 及以上，沿用 v0.1.4 的签名证书。 |
+| 浏览器阅读器 | [Viewer.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Viewer.html) | 联网看帖、离线画画，无需钱包。 |
+| 浏览器钱包 | [Web.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Web.html) | 管理钱包、本机签名、收发普通邮件、阅读社区。 |
 
-内嵌附件连同名片、签名和正文合计不得超过 4,096 字节。IPFS 上传可能在发送邮件或发布帖子之前就已完成，取消撰写无法撤回已经上传的副本。网关可以看到请求的内容标识和部分连接信息。
+发帖、HPKE 邮件、身份交易、付费置顶和完整备份请用桌面或 Android 客户端。两个 HTML 版本都可以下载，校验后用兼容的浏览器在本机打开。
 
-[媒体处理](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/IPFS.md) · [Markdown 与附件](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/Markdown.md)
-
-### 技术架构
-
-```mermaid
-flowchart TD
-  A["桌面与安卓界面"] --> B["Tauri 2 · Rust"]
-  B --> C["钱包与邮件"]
-  B --> D["社区索引"]
-  B -.-> I["可选 IPFS"]
-  C --> G["Zecnero RPC"]
-  D --> G
-  W["Web · Viewer"] --> X["WebAssembly"]
-  X --> G
-  G --> H["Zecnero 区块链"]
-  classDef hot fill:#ff782d,stroke:#f6752d,color:#151516,stroke-width:1.5px
-  classDef ink fill:#232327,stroke:#59595f,color:#fafafa
-  class G,H hot
-  class A,B,C,D,I,W,X ink
-```
-
-桌面和 Android 客户端共享 JavaScript 界面，通过 Tauri 2 调用 Rust 后端。原生钱包负责密钥、费用计算、签名和广播。社区读取器独立建立公开事件索引。社区协议专用的 Orchard 接收端采用可公开推导的入账查看密钥，因此所有人都能读取该频道。**请勿向社区协议的专用接收地址转入资金。**
-
-浏览器版采用 WebAssembly。Viewer 可通过 RPC 读取公开区块，也能打开离线公开快照。快照只呈现导出时的数据，导入快照不会重新验证底层链上签名。
-
-[原生客户端](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui) · [钱包内核](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013/zecnero-wallet) · [网页钱包](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013/web-wallet) · [阅读器](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.3-masquerade/v013/release-web) · [社区协议](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/ZSOCIAL1.md)
-
-## 下载与安装
-
-| 平台 | 下载 v0.1.3 | 使用说明 |
-| --- | --- | --- |
-| macOS | [Apple silicon](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-macos-arm64.dmg) · [Intel](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-macos-intel.dmg) | 临时签名，未经 Apple 公证。 |
-| Windows | [x64 EXE](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Windows-x64.exe) | 免安装，未签名。需要 WebView2。 |
-| Linux | [amd64 DEB](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-linux-amd64.deb) | 基于 Ubuntu 24.04 构建，需要 WebKitGTK 4.1。 |
-| Android | [ARM64 APK](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Android-arm64-TEST.apk) | 独立测试包，使用临时签名。 |
-| 浏览器 | [Viewer.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Viewer.html) · [Web.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-Web.html) | 下载后在支持 WebAssembly 的桌面浏览器中打开。 |
-
-[全部下载与更新说明](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.3-masquerade) · [专用源码包](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-src.zip) · [SHA256SUMS.txt](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/SHA256SUMS.txt)
-
-**按用途选择。** Viewer 可免钱包阅读公开讨论，也能离线体验像素画室。Web 增加了创建钱包、本地签名、转账和普通 ZMAIL1 邮件。发帖、HPKE、身份交易、付费置顶和完整备份迁移需要原生客户端。
-
-### 分平台安装
+<a name="network"></a>
 
 <details>
-<summary><strong>macOS · Apple 芯片与 Intel</strong></summary>
+<summary><strong>首次启动连哪个节点？</strong>　本地节点、历史回填和公共节点请求量</summary>
 
-在「关于本机」查看芯片，下载对应的 DMG。以下命令用于 Apple 芯片，Intel 机型请将文件名里的 `arm64` 改成 `intel`。
+全新安装的桌面版默认使用随附的 Zecnero 1.0.1 全节点。首次启动请至少留出 **20 GiB 可用空间**，之后还要给区块数据预留增长空间。Windows 用户需自行准备默认的 x86-64 WSL 2 发行版，并设置普通用户。
 
-```sh
-cd "$HOME/Downloads"
-shasum -a 256 Zecmail-Masquerade-0.1.3-macos-arm64.dmg
-```
+Android 和浏览器版默认使用公共节点。阅读器要点同步才会开始请求，它的节点设置和浏览器钱包相互独立。桌面和 Android 客户端升级时会保留已保存的设置。
 
-校验后打开磁盘映像，将应用拖入「应用程序」。该版本使用临时签名，未经 Apple 公证。遇到系统提示时，先阅读 [Apple 的相关说明](https://support.apple.com/zh-cn/102445)，再决定是否继续。
+如果你已经有自己的节点，在「节点设置」里选好并保存测试，就不用再下载一份区块链。本地模式连接失败时会保持离线。客户端先读取近期区块，钱包和社区都解锁时，会在后台继续回填较早的帖子。
+
+[节点设置](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/NODES-AND-IMAGES.md)　 [桌面与 Android 请求量](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/COMMUNITY-RPC.md)　 [浏览器请求量](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/release-web/RPC-BUDGET.md)
 
 </details>
 
 <details>
-<summary><strong>Windows · x64 便携版</strong></summary>
+<summary><strong>哪些操作花 ZMR？</strong>　邮件、发帖和付费置顶的费用去向</summary>
 
-在下载文件所在目录打开 PowerShell。
+看帖和画画免费。签名前请核对预览中的收款地址、网络手续费和总额。网络手续费没有固定收款地址。
 
-```powershell
-Get-FileHash .\Zecmail-Masquerade-0.1.3-Windows-x64.exe -Algorithm SHA256
-```
-
-本版为未签名的便携程序，依赖 Microsoft Edge WebView2。核验后放入独立目录，保留原有钱包文件。
-
-</details>
-
-<details>
-<summary><strong>Linux · amd64 DEB</strong></summary>
-
-软件包基于 Ubuntu 24.04 amd64 构建，需要 WebKitGTK 4.1。在软件包所在目录核验文件。
-
-```sh
-sha256sum Zecmail-Masquerade-0.1.3-linux-amd64.deb
-```
-
-确认摘要一致后，执行 `sudo apt install ./Zecmail-Masquerade-0.1.3-linux-amd64.deb`。确认前查看系统准备变更的依赖。安装后从应用菜单打开 Zecmail Masquerade。
-
-</details>
-
-<details>
-<summary><strong>Android ARM64 与浏览器版本</strong></summary>
-
-**Android。** 可以先在电脑上核验 APK，再传到手机。测试包使用独立应用目录和临时签名，不会自动导入旧版数据。请先保留旧应用，卸载前将备份保存到应用私有目录之外，并验证备份可用。
-
-**浏览器。** 下载 HTML 文件，校验后使用兼容的桌面浏览器在本机打开。读取最新历史需要访问 RPC。清除浏览器数据前先备份网页钱包。当另一台设备仍有尚未结算的锁单时，请避免在网页钱包中动用同一笔资金。
-
-</details>
-
-**首次启动** · 新建测试钱包时，先核对网络、配置节点和检查同步状态。离线保管助记词并完成核验。需要参与社区时再创建社区身份。如果正在换设备，请先恢复完整备份。
-
-## 备份与恢复
-
-**仅凭钱包助记词，无法恢复独立的社区身份和 HPKE 邮件密钥。** 原生客户端的两种加密备份都以 `.zmb` 结尾，请特别留意导出选项。
-
-| 保存的内容 | 可以恢复什么 |
+| 操作 | 除网络手续费外的支出 |
 | --- | --- |
-| 钱包助记词 | 由这组助记词派生的钱包密钥。单独导入的私钥和本地记录需要另行备份。 |
-| 加密备份 · v1 | 钱包、导入的私钥、支持备份的本地邮件数据、联系人、发件箱、黑名单和已经创建的加密 HPKE 密钥库。 |
-| 完整备份 · v2 | 在 v1 基础上，增加社区身份、本地社区记录、未公开的成长进度以及支持迁移的只读群聊历史。 |
+| 发邮件 | 每个备注分片向收件人支付 0.00000054 ZMR，项目服务费为零。 |
+| 发帖或回复 | 无额外费用。展开预览可以核对金额为零的备注地址。 |
+| 置顶 6 小时 | 单板块基础服务费 0.2 ZMR，全社区 2 ZMR。预览列出由开发者控制的金库地址、折扣后的实付服务费，以及替换席位时需另付的补偿。 |
 
-<details>
-<summary><strong>把同一个账号迁移到新设备</strong></summary>
-
-1. 在原设备打开「Z 身份 → 我的身份 → 社区账号与设备」，核对网络和完整社区公钥。
-2. 已拥有社区身份并使用可支出钱包时，选择「密钥与备份 → 完整备份」。另存一份到设备之外。原钱包密码、社区密码及独立邮件密码请与备份文件分开保管。
-3. 新设备选择相同网络，在空白配置中选择「恢复完整备份」。两个已经创建的账号无法自动合并。
-4. 对比两台设备的公钥。同步后检查钱包、邮件和头像，重新配置节点与中继。IPFS 文件需要单独处理。
-5. 验证完成后停用旧副本。迁移并不会使旧设备上的密钥失效。历史群聊记录仅供查阅。
-
-[备份实现](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/src-tauri/src/vault.rs) · [迁移指南](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/MASQUERADE.md#backup-and-device-migration)
+锁定席位和付款需要分两次确认。即使最终没有获得席位，锁单也可能产生网络手续费。[查看费用明细与完整金库地址](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/PAYMENTS.md)
 
 </details>
 
-## 安全与隐私
-
-主网交易使用真实 ZMR。实验功能尚未经过独立安全审计。
-
-| 使用场景 | 其他人可能看到什么 |
-| --- | --- |
-| 链上邮件 | 交易 ID、手续费、入块时间和交易结构可能仍然可见。收件人也可以保存明文副本。 |
-| 公开活动 | 帖子、个人资料、点赞、关注、回复及它们与公钥之间的关联可能长期保留。应用内删除无法抹除链上副本。 |
-| 身份关联 | 公开名片或打赏地址可能使他人将原本独立的身份关联起来。 |
-| 网络与设备 | RPC 节点、中继和 IPFS 对等节点可能观察到连接信息。本地公开图片缓存可能反映浏览活动。 |
-
-如发现敏感安全问题，请按照[安全说明](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/zecnero-wallet-gui/docs/zecmail/SECURITY.md)处理，优先使用可用的私密报告渠道。请勿在公开问题中贴出助记词、私钥、钱包文件或私人通信内容。
-
-## 从源码构建
-
-本次发布使用标签 **`zecmail-v0.1.3-masquerade`**，构建输入集中在 **`v013/`**。如果下载[专用源码包](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.3-masquerade/Zecmail-Masquerade-0.1.3-src.zip)，解压后根目录就对应这里的 `v013/`。部分随包文档保留了 alpha.10 的名称，打包步骤以[本版发布工作流](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/.github/workflows/release-masquerade-013.yml)为准。
-
-```sh
-git clone --depth 1 --branch zecmail-v0.1.3-masquerade https://github.com/wqy2706113/zecmail.git zecmail-013
-cd zecmail-013/v013
-```
+<a name="backup"></a>
 
 <details>
-<summary><strong>原生构建与离线测试</strong></summary>
+<summary><strong>准备换设备？</strong>　把社区身份和邮件密钥一起带走</summary>
 
-保留 `zecnero-wallet-gui`、`zecnero-wallet` 与 `zecnerod/vendor/zcash_protocol` 的相对位置。准备稳定版 Rust、目标平台工具链、Python 3 及发布工作流指定的系统依赖。打包脚本会检查版本、依赖路径与 Cargo 功能选项。
+**仅靠钱包助记词无法找回独立的社区身份和邮件密钥。** 两种备份都使用 `.zmb` 后缀，迁移时要认准「完整备份」。
 
-| 构建环境 | 在以下目录执行 `v013/` |
-| --- | --- |
-| macOS · Apple silicon | `python3 release-desktop/package.py macos-arm64` |
-| macOS · Intel | `python3 release-desktop/package.py macos-intel` |
-| Ubuntu 24.04 · amd64 | `python3 release-desktop/package.py linux-amd64` |
-| Windows x64 · Android ARM64 | [按发布工作流对应平台的任务构建](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/.github/workflows/release-masquerade-013.yml) |
+1. 解锁钱包和社区，在「密钥与备份」里选择「完整备份」。把文件保存到应用目录之外，妥善保管原钱包、社区和独立邮件密码。
+2. 在新设备选择相同网络，使用空白配置，先点「恢复完整备份」，不要提前创建钱包。
+3. 核对完整的社区公钥。同步后检查邮件、等级和头像，确认无误前保留原设备数据。IPFS 文件需另外备份。
 
-在 `v013/` 下使用较新版本的 Node.js 运行以下 JavaScript 检查。可选 Playwright 用例还需要兼容浏览器，并设置 `ZECMAIL_CHART_BROWSER=1`。离线测试不能证明主网结算或所有真机环境均已验证。
-
-```sh
-cd zecnero-wallet-gui
-node --test tools/z-pixel.test.cjs tools/z-chart.test.cjs tools/z-market.test.cjs tools/community-model.test.cjs tools/community-boards.test.cjs
-```
-
-[桌面打包](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/release-desktop/package.py) · [Android 构建](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/release-android/build_android.py) · [网页打包](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.3-masquerade/v013/web-wallet/build.cjs)
+[备份格式与设备迁移](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/MASQUERADE.md#backup-and-device-migration)
 
 </details>
 
-## 开发路线图
+<a name="verify"></a>
 
-**本版已提供** · 公共板块、回复、收藏、关注、加密附件、可选 HPKE、Z 身份交易、付费置顶、Intel Mac 支持、Android 测试包和两款浏览器版本。
+## 验证下载与查看源码
 
-**仍需推进** · 更多真机与跨平台恢复测试、发行签名和 macOS 公证。
+[8 项构建任务全部通过](https://github.com/wqy2706113/zecmail/actions/runs/51506975603)，对应提交 [d593311](https://github.com/wqy2706113/zecmail/commit/d5933115adafdad22d57e2629256cd63021dc3b4)。请从[发行标签的 `v015/` 目录](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.5-masquerade/v015)查看本版源码。默认分支中仍有旧版代码。
 
-**探索方向** · 邮件全文搜索、加密草稿、邮件已读状态管理和 iOS 实验版本。以上方向尚无承诺的交付日期。
+<details>
+<summary><strong>如何核对下载文件？</strong>　签名、校验值和 Android 证书</summary>
 
-## 参与开发
+下载[发布公钥](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-release-public.pem)、[校验清单](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt)和[清单签名](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt.sig)。在文件所在目录执行第一行，算出下载公钥的[指纹](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/release-signing/FINGERPRINTS.txt)。先与独立可信渠道提供的指纹核对，一致后再执行第二行验证清单签名。
 
-你可以从一个小测试开始。在 Viewer 和原生客户端打开同一条公开讨论，等待两边同步完成，再对比正文。如果有差异，欢迎[提交问题](https://github.com/wqy2706113/zecmail/issues)，附上系统、版本、公开区块高度和复现步骤，并提前移除敏感信息。
+```sh
+openssl pkey -pubin -in Zecmail-release-public.pem -outform DER | openssl dgst -sha256
+openssl dgst -sha256 -verify Zecmail-release-public.pem -signature SHA256SUMS.txt.sig SHA256SUMS.txt
+```
 
-同样欢迎参与翻译、无障碍测试和代码审阅。[贡献指南](CONTRIBUTING.md) · [全部版本](https://github.com/wqy2706113/zecmail/releases)
+看到 `Verified OK` 后，再将文件名和 SHA-256 与清单逐项比较。任一项不符，请停止安装。Android APK 还使用[长期签名证书](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Android-cert.pem)。Windows 版未做 Authenticode 签名，macOS 版使用临时签名，未经 Apple 公证。
 
-## 致谢与许可
+[各平台验证步骤](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/release-signing/VERIFY.md)
 
-感谢 Zecnero [节点](https://gitlab.com/zecnero/zecnerod)、[钱包](https://gitlab.com/zecnero/zecnero-wallet)和[桌面客户端](https://gitlab.com/zecnero/zecnero-wallet-gui)的贡献者为本项目奠定基础。[上游 README](UPSTREAM-README.md)
+</details>
 
-项目采用 [MIT](LICENSE-MIT) 或 [Apache 2.0](LICENSE-APACHE) 双许可证，第三方组件保留各自的许可条款。
+<details>
+<summary><strong>如何从源码构建？</strong>　Rust、Tauri 与浏览器 WASM</summary>
 
-<p align="center"><strong>你的身份，你的密钥，你的邮件。</strong><br/><a href="#top">返回顶部 ↑</a></p>
+```sh
+git clone --depth 1 --branch zecmail-v0.1.5-masquerade https://github.com/wqy2706113/zecmail.git zecmail-015
+cd zecmail-015/v015
+```
+
+先看[发布工作流](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/.github/workflows/release-masquerade-015.yml)和[内置节点构建记录](https://github.com/wqy2706113/zecmail/actions/runs/51505677875)。构建时会从锁定依赖的 Rust 源码编译浏览器钱包，并对比 HTML 文件内的 WASM 和工作线程代码。离线交易测试使用模拟数据。
+
+[WASM 构建说明](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/wasm-core/BUILD.md)　 [桌面客户端](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui)　 [Android 构建](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.5-masquerade/v015/release-android)　 [发行源码 ZIP](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-src.zip)
+
+</details>
+
+## 参与项目
+
+[图解手册](docs/masquerade/tour.zh-CN.md)　 [报告问题或提出建议](https://github.com/wqy2706113/zecmail/issues)　 [上游贡献指南](CONTRIBUTING.md)　 [安全问题反馈](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/docs/zecmail/SECURITY.md)
+
+反馈时请注明软件版本、操作系统和复现步骤。千万别在公开讨论区上传助记词、私钥、备份文件或私人邮件。
+
+特别感谢 **PyromaniHack**、**tamby_** 和 **CypherNayt** 对早期版本的反复测试，也感谢每位提交反馈、翻译和代码的朋友。
+
+<table align="center">
+  <tr>
+    <td align="center" width="33%"><img src="docs/masquerade/thanks-pyromanihack.webp" alt="PyromaniHack avatar" width="56" /><br /><sub><strong>PyromaniHack</strong></sub></td>
+    <td align="center" width="33%"><img src="docs/masquerade/thanks-tamby.webp" alt="tamby_ avatar" width="56" /><br /><sub><strong>tamby_</strong></sub></td>
+    <td align="center" width="33%"><img src="docs/masquerade/thanks-cyphernayt.webp" alt="CypherNayt avatar" width="56" /><br /><sub><strong>CypherNayt</strong></sub></td>
+  </tr>
+</table>
+
+感谢 Zecnero [节点](https://gitlab.com/zecnero/zecnerod)、[钱包](https://gitlab.com/zecnero/zecnero-wallet)和[桌面界面](https://gitlab.com/zecnero/zecnero-wallet-gui)的贡献者。[上游 README](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/zecnero-wallet-gui/UPSTREAM-README.md)　 [MIT](LICENSE-MIT) 或 [Apache 2.0](LICENSE-APACHE) 双许可，第三方组件保留各自许可。
+
+<p align="center"><a href="#top">返回顶部 ↑</a></p>
