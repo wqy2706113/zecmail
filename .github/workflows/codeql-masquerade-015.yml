@@ -1,0 +1,122 @@
+name: CodeQL · Masquerade v0.1.5
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/codeql-masquerade-015.yml']
+  schedule:
+    - cron: '17 4 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: codeql-masquerade-015
+  cancel-in-progress: false
+
+# This branch and the published tag point at the same commit. Fail closed if
+# the branch moves, and never attribute the release results to main.
+env:
+  RELEASE_REF: refs/heads/release-zecmail-masquerade-015
+  RELEASE_SHA: d5933115adafdad22d57e2629256cd63021dc3b4
+
+jobs:
+  analyze:
+    name: v0.1.5 / ${{ matrix.language }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.language == 'java-kotlin' && 100 || 35 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python, rust, java-kotlin]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_REF }}
+          persist-credentials: false
+
+      - name: Verify the release commit before running any project code
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          git log -1 --format='%H %s'
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.language == 'java-kotlin'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up the release Android toolchain
+        if: matrix.language == 'java-kotlin'
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.99.1 --profile minimal --target aarch64-linux-android --no-self-update
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;35.0.0" "ndk;28.2.13676358"
+          curl -fsSL --retry 3 https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-unknown-linux-gnu.tgz -o "$RUNNER_TEMP/cli.tgz"
+          echo "a7ce5f42f83c7c6d943b64497969a36d496ca7a10f5be1c4e231e4c29684a245  $RUNNER_TEMP/cli.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/tauri-cli"
+          tar -xzf "$RUNNER_TEMP/cli.tgz" -C "$RUNNER_TEMP/tauri-cli"
+          cli="$(find "$RUNNER_TEMP/tauri-cli" -name cargo-tauri -type f -print -quit)"
+          chmod +x "$cli"
+          dirname "$cli" >> "$GITHUB_PATH"
+          dirname "$sdkmanager" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      # The packaging script normally stages the patched Kotlin files outside
+      # the checkout and deletes them on exit. Keep those inputs in the runner's
+      # source tree until analysis finishes. No signing or publishing step.
+      - name: Prepare Android sources using the release staging checks
+        if: matrix.language == 'java-kotlin'
+        working-directory: v015
+        run: |
+          python3 -I -B - <<'PY'
+          import os, runpy, shutil, tempfile
+          from pathlib import Path
+          release = runpy.run_path('release-android/build_android.py')
+          gui = Path.cwd() / 'zecnero-wallet-gui'
+          with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
+              staged = release['stage'](gui, Path(tmp))
+              tauri = gui / 'src-tauri'
+              shutil.move(tauri / 'gen/android', Path(tmp) / 'original-android')
+              shutil.copytree(staged / 'gen/android', tauri / 'gen/android')
+              shutil.copy2(staged / 'tauri.android.conf.json', tauri)
+          PY
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'java-kotlin' && 'manual' || 'none' }}
+
+      - name: Trace compilation of the unsigned Android app
+        if: matrix.language == 'java-kotlin'
+        working-directory: v015
+        env:
+          RUSTUP_TOOLCHAIN: '1.99.1'
+          CARGO_BUILD_JOBS: '3'
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.caching=false
+        run: |
+          set -euo pipefail
+          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export ANDROID_NDK="$NDK_HOME" ANDROID_NDK_HOME="$NDK_HOME" ANDROID_NDK_ROOT="$NDK_HOME"
+          python3 -I -B - <<'PY'
+          import os, runpy
+          from pathlib import Path
+          release = runpy.run_path('release-android/build_android.py')
+          root = Path.cwd()
+          release['build'](root / 'zecnero-wallet-gui/src-tauri', Path(os.environ['RUNNER_TEMP']) / 'unsigned', root)
+          PY
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
+          sha: ${{ env.RELEASE_SHA }}
+          category: /language:${{ matrix.language }}
+          wait-for-processing: true
