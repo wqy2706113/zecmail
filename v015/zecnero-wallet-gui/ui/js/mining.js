@@ -54,17 +54,27 @@ let language=demo?'zh-CN':'en';
 if(!demo)try{language=localStorage.getItem(langKey)||'en';}catch{}
 const extended=['fr','ja','it','de'];
 if(!['en','zh-CN','ko',...extended].includes(language))language='en';
-const t=k=>window.ZecMiningLang?.[k]?.[extended.indexOf(language)]||dict[k]?.[language==='zh-CN'?0:language==='ko'?1:2]||k;
+// Only a signed Android build can provide native support. A user-agent
+// string can improve initial layout but can never enable a real session.
+const androidWebView=!demo&&/Android/i.test(navigator.userAgent)&&typeof window.__TAURI__?.core?.invoke==='function';
+let android=androidWebView;
+document.body.toggleAttribute('data-android',android);
+const t=k=>(android&&window.ZMiningPhone?.label(k,language))||window.ZecMiningLang?.[k]?.[extended.indexOf(language)]||dict[k]?.[language==='zh-CN'?0:language==='ko'?1:2]||k;
 const label=(name,s)=>{const el=$(name);if(el.textContent!==String(s))el.textContent=s;};
 const node=(tag,s,cl='')=>{const n=document.createElement(tag);n.textContent=s;n.className=cl;return n;};
 const put=(n,value)=>label(n,value??'—');
 const time=n=>[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
 const hash=n=>n==null?'—':n>=1e6?(n/1e6).toFixed(2)+' MH/s':n>=1000?(n/1000).toFixed(2)+' kH/s':n.toFixed(1)+' H/s';
-const error=e=>{const id=e?.message||e;$('notice').hidden=!e;label('notice',e?t(Object.hasOwn(dict,id)?id:'failed'):'');};
+const error=e=>{
+ const id=e?.message||e;
+ $('notice').hidden=!e;
+ label('notice',e?t(Object.hasOwn(dict,id)||(android&&window.ZMiningPhone?.has(id))?id:'failed'):'');
+ if(e&&android)$('notice').scrollIntoView({block:'nearest'});
+};
 const machine=MiningProcess.mount({t,hash,demo});
 let state,mode='pool',tier='eco',last={},running=false,busy=false,review,polling=false,formReady=false;
 const target=()=>$('server').value.trim().toLowerCase();
-const bridge=()=>mode==='solo'&&$('bridge').checked;
+const bridge=()=>!android&&mode==='solo'&&$('bridge').checked;
 const selected=()=>state?.pools.find(p=>p.host===target().split(':')[0]);
 function plan(){
  const kind=$('kind').value;
@@ -77,7 +87,7 @@ function update(){
  for(const b of $$('[data-mode]'))b.setAttribute('aria-pressed',b.dataset.mode===mode);
  for(const b of $$('[data-tier]'))b.setAttribute('aria-pressed',b.dataset.tier===tier);
  const p=selected(),solo=mode==='solo',manual=$('manual').checked;
- $('bridgeRow').hidden=!solo;
+ $('bridgeRow').hidden=android||!solo;
  $('tls').disabled=bridge();
  $('kind').disabled=bridge()||!!p;
  if(bridge())$('kind').value='N1';
@@ -92,22 +102,24 @@ function update(){
  put('fee',p?.fee);
  const min=p&&(solo?p.soloMin:p.min);put('minimum',min?min+' ZMR':null);
  label('count',(running?last.threads??'—':threadCount())+' / '+state.tiers[2]);
- label('usage',t({eco:'Eco',balanced:'Balanced',max:'Max'}[tier])+' · '+Math.round(100*threadCount()/state.tiers[2])+'%');
+ label('usage',t({eco:'Eco',balanced:'Balanced',max:'Max'}[tier])+(android?'':' · '+Math.round(100*threadCount()/state.tiers[2])+'%'));
  $('action').disabled=busy||!formReady||(!running&&!!state.component);
  $('controls').disabled=running||busy;
  $('directory').disabled=running||busy;
- $('install').disabled=busy||state.component!=='missing';
+ $('install').disabled=android||busy||state.component!=='missing';
  $('component').hidden=!state.component;
- $('install').hidden=state.component!=='missing';
- label('componentText',t(state.component||''));
+ $('install').hidden=android||state.component!=='missing';
+ label('componentText',t(android&&state.component==='missing'?'unavailable':state.component||''));
  label('action',running?'■  '+t(demo?'Stop demo':'Stop mining'):'▶  '+t(demo?'Play demo':'Start mining'));
  label('phase',t(last.phase||'idle'));
 }
 function translate(){
  document.documentElement.lang=language;
  $('language').value=language;
+ if(android)$('lock').setAttribute('aria-label',t('Lock wallet'));
  for(const n of $$('[data-i]'))n.textContent=t(n.dataset.i);
  $('demo').hidden=!demo;
+ $('phoneInfo').hidden=!android;
  label('network',demo?'DEMO':'MAINNET');
  update();
 }
@@ -147,6 +159,10 @@ $('server').onchange=()=>{
  if(m)choose(m[2].split(':')[0],m[2].split(':')[1]||'',m[1]!=='tcp');
 };
 $('home').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
+$('setupJump').onclick=()=>{
+ if(document.body.hasAttribute('data-theater'))$('theater').click();
+ $('settings').scrollIntoView({block:'start'});
+};
 for(const b of $$('[data-page]')){
  b.disabled=demo;
  b.onclick=()=>{if(!demo)go(b.dataset.page);};
@@ -192,6 +208,7 @@ $('directory').onclick=()=>{
  modal.showModal();modal.scrollTop=0;
 };
 $('install').onclick=()=>{
+ if(android)return;
  const pkg=state.package;if(!pkg)return;
  show('Get engine','installConsent','Download and verify');
  content.append(node('p',t('installNote')),node('address',pkg.url));
@@ -231,9 +248,9 @@ $('confirm').onclick=async e=>{
      label('componentText',t('Downloading…'));
      await apiCall('install',{confirmed:true});await init();
    }else{
-     const snap=await apiCall('start',{id:pending.id,confirmed:true});
+     const snap=await apiCall('start',{id:pending.id,confirmed:true,...(android?{locale:language}:{})});
      paint(snap);
-     if(!demo&&!sessionFlag(snap.running)){
+     if(!demo&&!android&&!sessionFlag(snap.running)){
        paint(await apiCall('stop'));error('storage');
      }
    }
@@ -245,7 +262,7 @@ function sessionFlag(active){
 // XMRig prints every five seconds. Most dashboard polls have no new data.
 let drawnTrend,drawnEvents,drawnRewards;
 function trend(history){
- const c=$('spark'),d=Math.min(2,devicePixelRatio||1);
+ const c=$('spark'),d=Math.min(android?1.25:2,devicePixelRatio||1);
  const w=Math.round(c.clientWidth*d),h=Math.round(c.clientHeight*d);
  const values=history.slice(-50),key=[w,h,...values].join(',');
  if(key===drawnTrend)return;
@@ -267,6 +284,7 @@ function trend(history){
 }
 function paint(s){
  const was=running;
+ if(android&&!s.running&&s.reason&&(was||s.reason!==last.reason))error(s.reason);
  const refreshControls=was!==!!s.running||s.phase!==last.phase||s.threads!==last.threads;
  last=s;running=!!s.running;
  if(!demo&&was!==running)sessionFlag(running);
@@ -318,6 +336,13 @@ async function poll(){
 }
 async function init(){
  const data=await apiCall('init');
+ if(!demo&&(data.android===true||androidWebView)){
+   if(!data.android||!window.ZMiningPhone)throw Error('unavailable');
+   android=true;
+   document.body.setAttribute('data-android','');
+   label('source','xmrig-zecnero · GPLv3');
+   translate();
+ }
  state=data;formReady=true;
  if(data.live&&data.snapshot.running){
    const i=data.live.input;
@@ -342,15 +367,17 @@ init().then(()=>{
  let timer;
  function schedule(){
    clearInterval(timer);
-   // Keep native session liveness checks even when the window is minimized.
-   // A hidden dashboard needs no history, reward list or canvas updates.
+   // Android owns a visible native service and notification. The hidden
+   // WebView has no work to do and cannot restart the service.
+   if(document.hidden&&android)return;
+   // Keep the desktop watchdog alive when the window is minimized.
    if(document.hidden&&!demo){
      timer=setInterval(async()=>{
        if(running&&!busy&&!polling){
          try{if(!await apiCall('heartbeat'))await poll();}catch{ /* native watchdog still applies */ }
        }
      },10000);
-   }else timer=setInterval(poll,demo?500:900);
+   }else timer=setInterval(poll,demo?500:android?1500:900);
  }
  function visibility(){schedule();if(!document.hidden)poll();}
  schedule();

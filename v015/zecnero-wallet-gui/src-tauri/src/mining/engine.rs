@@ -136,6 +136,8 @@ impl Process {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
+        #[cfg(target_os = "android")]
+        cmd.env("ZECMAIL_MINER_PARENT", std::process::id().to_string());
         for key in [
             "HOME",
             "USERPROFILE",

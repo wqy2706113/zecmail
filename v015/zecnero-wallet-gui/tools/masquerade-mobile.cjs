@@ -28,6 +28,7 @@ function fixtures(lang) {
     const label = [cmd, req?.op, a?.kind || a?.cmd].filter(Boolean).join('/');
     mock.calls.push(label);
     switch (cmd) {
+      case 'mining': if (req.op==='heartbeat') return false; break;
       case 'app_state': return {hasWallet:true, unlocked:true, needsBackup:false, network};
       case 'wallet_capabilities': return {watchOnly:false, incomingOnly:false, transparent:[]};
       case 'wallet_overview': return {network, shieldedTotal:'0.0 ZMR'};
@@ -134,6 +135,7 @@ function fixtures(lang) {
       });
       await visit('community', async () => {
         await $('#zid-open:enabled').waitFor();
+        await $('#mining-open:enabled').waitFor();
         await fit('community','html','#composer');
         assert.equal(await $('#circles-open,#services-open,#service-pins,#promotions-open').count(),0);
         await $('#timeline article header button.link').filter({hasText:'•••'}).tap();
@@ -146,6 +148,7 @@ function fixtures(lang) {
         await fit('forum editor','html','#composer','#composer .zmd-bar');
       });
       await visit('mail', async () => {
+        await $('#mining-open:enabled').waitFor();
         await $('.mail-block-sender').waitFor();
         await fit('navigation','.sidebar','.mail-navigation','.wallet-link','#mail-lock','#compose','#mail-privacy-open','#refresh');
         assert(await $('.mail-navigation button').evaluateAll(buttons => buttons.length >= 6 &&

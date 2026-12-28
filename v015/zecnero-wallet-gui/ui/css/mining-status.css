@@ -2,3 +2,5 @@
 #mining-status button{cursor:pointer;color:inherit;line-height:1.4;min-height:0;background:transparent;border:0;padding:6px 11px;font:600 13px system-ui}
 #mining-status button:hover{background:#593516}
 #mining-status button+button{border-left:1px solid #875c34;color:#ffe4c5}
+#mining-status[data-android]{right:10px;bottom:calc(10px + env(safe-area-inset-bottom));max-width:calc(100vw - 20px)}
+#mining-status[data-android] button{width:auto;min-height:42px;min-width:70px;display:block;padding:8px 12px}

@@ -48,6 +48,14 @@ android {
     kotlinOptions {
         jvmTarget = "1.8"
     }
+    // Installed by PackageManager inside the signed package's native directory.
+    // Never download executable code to writable app storage.
+    sourceSets.getByName("main").jniLibs.srcDir("phoneJni")
+    sourceSets.getByName("main").assets.srcDir("phoneAssets")
+    packaging {
+        jniLibs.useLegacyPackaging = true
+        jniLibs.keepDebugSymbols.add("**/libzecmailminer.so")
+    }
     buildFeatures {
         buildConfig = true
     }

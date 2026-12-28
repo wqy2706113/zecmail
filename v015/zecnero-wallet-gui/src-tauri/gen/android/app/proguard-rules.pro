@@ -23,3 +23,6 @@
 # Tauri resolves the native document picker and its callback by name.
 -keep class app.zecmail.masquerade.BackupExportPlugin { *; }
 -keep class app.zecmail.masquerade.ExportRequest { *; }
+-keep class app.zecmail.masquerade.MiningSafetyPlugin { *; }
+-keep class app.zecmail.masquerade.MiningAuthorization { *; }
+-keep class app.zecmail.masquerade.MiningLiveService { *; }

@@ -64,6 +64,49 @@ header{margin-bottom:14px}
 [data-theater] .visual{margin-bottom:0}
 [data-theater] header{margin-bottom:8px}
 [data-theater] #flow button{padding:14px 4px}
+/* Keep the mobile Stop action in reach while reading logs or pool details.
+   The notification is controlled by Android independently of this page. */
+[data-android] header{position:sticky;top:0;z-index:4;background:#0c0d10;padding:7px 0;box-shadow:0 1px #302921}
+[data-android] #notice{position:static}
+[data-android] :is(#notice,#settings){scroll-margin-top:105px}
+[data-android] header .primary,[data-android] #confirm,[data-android] .pool button{min-height:44px}
+[data-android] #phoneInfo{display:flex;align-items:center;gap:12px;margin:0 0 15px;color:#beb5a9;font-size:13px;line-height:1.5;justify-content:space-between}
+[data-android] #phoneInfo b{color:#ffbf80}
+[data-android] #setupJump{flex-shrink:0;max-width:36%;font-size:13px;min-height:44px;color:#ffcb93;background:#241c16;border-color:#67482e}
+[data-android] .choice button{min-height:38px}
+[data-android] .check input[type=checkbox]{width:19px;height:19px}
+[data-android] dialog .line{flex-wrap:wrap;gap:5px}
+[data-android] dialog .line b{max-width:100%;text-align:left}
+[data-android] #content .warn{line-height:1.65}
+[data-android] #reviewButtons .check{align-items:flex-start;font-size:14px}
+[data-android] #reviewButtons .check input{margin-top:2px}
+[data-android] #controls .check{min-height:40px}
+[data-android] #kind{min-height:43px}
+[data-android] #flow button small{overflow-wrap:anywhere}
+@media(max-width:850px){
+ body[data-android]{display:block}
+ body[data-android] aside{width:auto;position:static;height:auto;padding:7px 12px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;border:0;border-bottom:1px solid #302921}
+ [data-android] aside :is(nav,.end){display:flex;margin:0;align-items:center;gap:6px}
+ [data-android] aside :is(.brand,nav hr,nav button:not(:first-child),#lock span){display:none}
+ [data-android] aside nav button:first-child{display:flex;gap:7px;font-size:14px;padding-inline:4px}
+ [data-android] .end select{font-size:13px;max-width:32vw;padding:10px 7px}
+ [data-android] #lock{padding:10px}
+ [data-android] main,[data-android][data-theater] main{padding:0 12px 22px}
+ [data-android] .heading,[data-android] #settings>.row,[data-android] #phoneInfo{flex-wrap:wrap}
+ [data-android] #phoneInfo{align-items:start;gap:8px}
+ [data-android] #phoneInfo div{flex:1;min-width:150px;font-size:12px}
+ [data-android] #phoneInfo b{display:block}
+ [data-android] :is(#pauseFx,#theater,#follow,#directory){min-height:42px}
+ [data-android] #directory{white-space:normal}
+ [data-android] #action{white-space:normal;min-width:112px}
+ [data-android] .run{max-width:43vw}
+ [data-android] .status{text-align:center}
+ [data-android] .status b{flex-shrink:0}
+ [data-android] .options .choice button{min-width:0;padding-inline:4px;flex:1 1 0;overflow-wrap:anywhere}
+ [data-android] .options .choice{width:100%}
+ [data-android] .metrics>div:last-child{flex-wrap:wrap}
+ [data-android] .pool button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+}
 @media(min-width:1540px){.device{padding:17px 22px}#flow button b{font-size:16px}#flow button span{font-size:14px}#explain p{font-size:14px}}
 @media(max-width:1270px){.layout{grid-template-columns:1fr}.side{grid-template-columns:repeat(3,minmax(0,1fr))}.side .rewards{grid-column:auto}#lanes{display:none}.device{padding:13px;gap:9px}#flow button b{font-size:13px}#flow button small{font-size:10px}#flow button span{font-size:11px}#measured,#announce{font-size:11px}}
 @media(max-width:850px){.device{flex-wrap:wrap;gap:7px}#cpuMeta{font-size:11px}#theater,#pauseFx,#follow{padding:5px 8px}#machine{height:210px}#flow button span{font-size:10px}#flow button small{letter-spacing:0}#explain{padding:9px 11px;gap:10px}.side{display:flex}#measured,#announce{top:10px}#measured{right:10px}#announce{left:10px}#explain small{font-size:11px}.chip-mark{width:30px}}

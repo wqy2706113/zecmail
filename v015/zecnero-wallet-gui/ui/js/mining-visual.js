@@ -470,7 +470,7 @@ window.MiningVisual=(()=>{
    const hashing=()=>options.phase==='mining'&&options.rate>0;
    const preparing=()=>options.phase==='initializing';
    function paint(){
-     const ratio=Math.min(1.6,window.devicePixelRatio||1);
+     const ratio=Math.min(options.android?1.2:1.6,window.devicePixelRatio||1);
      const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
      if(!w||!h)return;
      if(canvas.width!==w||canvas.height!==h||base.width!==w||base.height!==h){
@@ -536,7 +536,7 @@ window.MiningVisual=(()=>{
        // At full worker capacity leave more time for hashing. Carry the
        // fractional frame deadline across refreshes, but skip missed frames.
        const full=hashing()&&options.capacity>0&&options.threads>=options.capacity;
-       const interval=1000/(full?20:30);
+       const interval=1000/(options.android?12:full?20:30);
        due=(last===null||now-due>interval/2?now:due)+interval;
        last=now;
        clock+=dt;

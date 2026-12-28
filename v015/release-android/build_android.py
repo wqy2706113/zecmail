@@ -21,7 +21,7 @@ APP = "app.zecmail.masquerade.mobile"
 # The backup picker has its own Kotlin package, independent of the launcher.
 PICKER = "app.zecmail.masquerade"
 VERSION = "0.1.5"
-CODE = 30016
+CODE = 30017
 LABEL = "Zecmail Masquerade"
 WALLET = "0.4.4"
 NAME = f"Zecmail-Masquerade-{VERSION}-Android-arm64-unsigned"
@@ -31,6 +31,7 @@ BT = "35.0.0"
 CARD_MODULES = ("zmath", "zdraw", "zcards")
 CARD_ASSETS = ("vendor/katex-source.js", *(f"css/{module}.css" for module in CARD_MODULES))
 UI = {
+    "mining.html": ("mining-visual", "mining-process", "mining-phone", "mining"),
     "index.html": (),
     "wallet.html": ("wallet", "link-safety", "z-common"),
     "restore.html": ("restore",),
@@ -69,6 +70,8 @@ def check_android(tauri):
             "Android launcher, keyboard insets or screenshot protection missing")
     plugin = (main / "java" / Path(*PICKER.split(".")) / "BackupExportPlugin.kt").read_text(encoding="utf-8")
     keep = (android / "app/proguard-rules.pro").read_text(encoding="utf-8")
+    for name in ("MiningSafetyPlugin", "MiningLiveService", "MiningAuthorization"):
+        require(f"-keep class {PICKER}.{name} " in keep, "missing " + name)
     require(plugin.startswith("package " + PICKER + "\n") and "Intent.ACTION_CREATE_DOCUMENT" in plugin
             and "class BackupExportPlugin" in plugin and "@ActivityCallback" in plugin
             and all(f"-keep class {PICKER}.{name} " in keep for name in ("BackupExportPlugin", "ExportRequest")),
@@ -95,6 +98,13 @@ def check_android(tauri):
     permissions = {p.get(attrs + "name") for p in manifest.findall("uses-permission")}
     require("android.permission.INTERNET" in permissions and not STORAGE_PERMISSIONS & permissions,
             "unexpected Android permissions")
+    require(permissions == {"android.permission."+p for p in ("INTERNET", "FOREGROUND_SERVICE",
+            "FOREGROUND_SERVICE_SPECIAL_USE", "POST_NOTIFICATIONS", "WAKE_LOCK")}, "unexpected app permissions")
+    service = app.find("service")
+    require(service is not None and service.get(attrs+"name") == PICKER+".MiningLiveService"
+            and service.get(attrs+"exported")=="false" and service.get(attrs+"stopWithTask")=="true"
+            and service.get(attrs+"foregroundServiceType")=="specialUse", "foreground service settings")
+    require("jniLibs.useLegacyPackaging = true" in settings, "installer extraction required")
     launcher = app.find("activity")
     require(launcher is not None and launcher.get(attrs + "name") == ".MainActivity"
             and launcher.get(attrs + "exported") == "true"
@@ -263,7 +273,7 @@ def elf_check(data):
                 and offset % align == addr % align, "invalid ARM64 segment or 16 KiB page alignment")
 
 
-def inspect_apk(apk, tools, receiver):
+def inspect_apk(apk, tools, receiver, engine_sha):
     run(tools / "zipalign", "-c", "-P", "16", "4", apk)
     badging = run(tools / "aapt", "dump", "badging", apk, capture=True)
     for token in (f"package: name='{APP}'", f"versionCode='{CODE}'", f"versionName='{VERSION}'",
@@ -273,6 +283,11 @@ def inspect_apk(apk, tools, receiver):
     require(not any(name in badging for name in STORAGE_PERMISSIONS), "unexpected storage access")
     require("application-debuggable" not in badging, "debuggable APK")
     tree = run(tools / "aapt2", "dump", "xmltree", "--file", "AndroidManifest.xml", apk, capture=True)
+    require("MiningLiveService" in tree and "FOREGROUND_SERVICE_SPECIAL_USE" in tree
+            and "POST_NOTIFICATIONS" in tree and "RECEIVE_BOOT_COMPLETED" not in tree,
+            "unexpected Android service configuration")
+    require(not re.search(r"android:extractNativeLibs\b[^\n]*=\s*(?:\(type 0x12\))?(?:false|0x0+)\s*$", tree, re.M),
+            "engine must be installed to the read-only native library directory")
     for name in ("allowBackup", "usesCleartextTraffic"):
         require(re.search(r"android:" + name + r"\b[^\n]*=\s*(?:\(type 0x12\))?(?:false|0x0+)\s*$", tree, re.M),
                 f"expected android:{name}=false")
@@ -283,6 +298,13 @@ def inspect_apk(apk, tools, receiver):
         require(any(plugin in z.read(n) for n in z.namelist() if re.fullmatch(r"classes\d*\.dex", n)),
                 "missing document picker class in DEX")
         libs = [n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
+        for klass in ("MiningLiveService", "MiningSafetyPlugin", "MiningAuthorization"):
+            desc = f"L{PICKER.replace('.', '/')}/{klass};".encode("ascii")
+            require(any(desc in z.read(n) for n in z.namelist() if re.fullmatch(r"classes\d*\.dex", n)),
+                    "missing native class " + klass)
+        engine = "lib/arm64-v8a/libzecmailminer.so"
+        require(engine in libs and sha256(z.read(engine)).hexdigest()==engine_sha and
+                len(z.read("assets/mining/LICENSES.txt")) > 1000, "bundled engine or license mismatch")
         main = "lib/arm64-v8a/libzecnero_wallet_gui_lib.so"
         require(main in libs and all(n.startswith("lib/arm64-v8a/") for n in libs),
                 "APK must contain only ARM64 native code with the wallet library")
@@ -290,6 +312,9 @@ def inspect_apk(apk, tools, receiver):
             data = z.read(lib)
             elf_check(data)
             if lib == main:
+                require(b"Java_app_zecmail_masquerade_MiningLiveService_nativeSignal" in data
+                        and engine_sha.encode("ascii") in data and b"ZECMAIL_MINER_PARENT" in data,
+                        "missing session guard or engine integrity pin")
                 jni = f"Java_{APP.replace('.', '_')}_Rust_create".encode("ascii")
                 require(receiver and receiver in data, "compiled-in public receiver missing")
                 for token in (jni, b"ZECMAIL:SALE:2:", b"zsettle2", b"wallet_backup", b"mail_blocklist",
@@ -313,6 +338,21 @@ def build(tauri, out, tmp):
     sdk = Path(os.environ["ANDROID_HOME"])
     tools = sdk / "build-tools" / BT
     ndk = Path(os.environ["NDK_HOME"])
+    folder = Path(os.environ["ZECMAIL_ANDROID_ENGINE"]).resolve(strict=True)
+    binary = folder / "libzecmailminer.so"
+    data = binary.read_bytes()
+    elf_check(data)
+    require(100000 <= len(data) <= 48*1024*1024 and b"rx/zecnero2" in data
+            and b"ZECMAIL_MINER_PARENT" in data and b"/system/bin/linker64" in data, "wrong engine")
+    engine_sha = sha256(data).hexdigest()
+    app = tauri / "gen/android/app"
+    jni = app / "phoneJni/arm64-v8a"
+    licenses = app / "phoneAssets/mining"
+    for dest in (jni, licenses):
+        dest.mkdir(parents=True, exist_ok=False)
+    shutil.copyfile(binary, jni / binary.name)
+    shutil.copyfile(folder / "LICENSES.txt", licenses / "LICENSES.txt")
+    (app / "phone-engine.sha256").write_text(engine_sha+"\n", encoding="ascii")
     require((sdk / "platforms/android-36/android.jar").is_file(), "missing Android platform 36")
     require(NDK in (ndk / "source.properties").read_text(), "expected NDK " + NDK)
     for item in ("aapt", "aapt2", "zipalign", "apksigner"):
@@ -353,7 +393,7 @@ def build(tauri, out, tmp):
     aligned = tmp / "aligned.apk"
     run(tools / "zipalign", "-P", "16", "4", choices[0], aligned)
     receiver = (tauri / "src/community/official_treasury.txt").read_bytes().strip()
-    package = inspect_apk(aligned, tools, receiver)
+    package = inspect_apk(aligned, tools, receiver, engine_sha)
     sha = digest(aligned)
     out.mkdir(parents=True, exist_ok=True)
     require(not any(out.iterdir()), "use an empty output directory")

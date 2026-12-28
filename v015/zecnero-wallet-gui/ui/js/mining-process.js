@@ -80,7 +80,7 @@ window.MiningProcess=(()=>{
      if(b.dataset.fire==='disconnected')b.textContent=t(s.phase==='disconnected'?'recover':'cut');
      b.disabled=!s.running||(s.phase!=='mining'&&b.dataset.fire!=='disconnected');
    }
-   fx.update({phase:offline?'lost':expired?'stale':s.phase||'idle',rate,threads,capacity,paused,focus,stage});
+   fx.update({phase:offline?'lost':expired?'stale':s.phase||'idle',rate,threads,capacity,paused,focus,stage,android:model.android===true});
   }
   function reset(){
     clearTimeout(timeout);alert=null;fx.reset();

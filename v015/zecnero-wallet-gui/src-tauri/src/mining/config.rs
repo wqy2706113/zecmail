@@ -53,6 +53,9 @@ pub(super) fn tiers(n: usize) -> [usize; 3] {
     [n.div_ceil(4), n.div_ceil(2), n]
 }
 pub(super) fn threads() -> [usize; 3] {
+    #[cfg(target_os = "android")]
+    return super::foreground::budgets(std::thread::available_parallelism().map(usize::from).unwrap_or(1));
+    #[cfg(not(target_os = "android"))]
     tiers(
         std::thread::available_parallelism()
             .map(usize::from)
@@ -116,6 +119,8 @@ pub(super) fn review(mut input: Input, ua: &str, ta: &str) -> Result<Plan, Strin
     input.server = input.server.trim().to_ascii_lowercase();
     let (host, port) = split_endpoint(&input.server)?;
     let bridge = input.mode == "bridge";
+    #[cfg(target_os = "android")]
+    if bridge {return Err("mode".into());}
     if bridge != matches!(host, "localhost" | "127.0.0.1")
         || bridge && (input.tls || input.kind != "N1" || port == 8732)
     {
@@ -205,7 +210,7 @@ pub(super) fn as_json(plan: &Plan) -> Value {
         "autosave":false,"background":false,"colors":false,"title":false,"watch":false,
         "print-time":5,"retries":3,"retry-pause":8,"pause-on-active":false,"dmi":false,
         "donate-level":0,"syslog":false,"log-file":null,"http":{"enabled":false},
-        "randomx":{"mode":"fast","init":plan.threads,"rdmsr":false,"wrmsr":false,
+        "randomx":{"mode":if cfg!(target_os="android") {"light"} else {"fast"},"init":plan.threads,"rdmsr":false,"wrmsr":false,
             "1gb-pages":false,"numa":false},
         "cpu":{"enabled":true,"huge-pages":false,"huge-pages-jit":false,"priority":priority,"yield":true,
             "rx/zecnero2":cpus,"rx":cpus,"*":cpus},

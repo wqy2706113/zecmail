@@ -10,7 +10,8 @@ use crate::{commands, crashlog};
 pub fn run() -> tauri::Result<()> {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(commands::android_documents::init());
+    let builder = builder.plugin(commands::android_documents::init())
+        .plugin(commands::mining::android_plugin());
     builder
         .setup(|app| {
             // The `dirs` crate, which zecnero-wallet uses for the wallet file, the logs and
@@ -52,7 +53,7 @@ pub fn run() -> tauri::Result<()> {
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
                 if let Some(app) = window.try_state::<commands::AppState>() {
-                    #[cfg(desktop)]
+                    #[cfg(any(desktop, target_os = "android"))]
                     commands::mining::shutdown(&app);
                     app.stop_ipfs();
                     app.full_node.shutdown();

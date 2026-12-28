@@ -13,6 +13,7 @@ function mock(locale) {
   localStorage.setItem('zecmail.ui.locale.v1',locale);
   const zero='0.00000000 ZMR';
   window.__TAURI__={core:{invoke:async (cmd,{req}={})=>{
+    if (cmd==='mining' && req.op==='heartbeat') return false;
     if (cmd==='community' && req.op==='z_pulse') return {seconds:0,unread_available:true};
     if (cmd==='community' && req.op==='unread') return {count:99};
     if (cmd==='wallet_overview') return {
@@ -69,8 +70,7 @@ async function inspect(buttons) {
       assert.equal(await page.evaluate(()=>window.ZecI18n.locale()),languages[locale]);
       if(locale!=='en')assert.notEqual(await page.locator('[data-nav-key=overview]').innerText(),'OVERVIEW');
       const rows=await page.locator('.side-nav button, .side-btn').evaluateAll(inspect);
-      const keys=['overview','send','receive','history','import','vault','community','mining','settings']
-        .filter(key=>!mobile || key!=='mining');
+      const keys=['overview','send','receive','history','import','vault','community','mining','settings'];
       assert.deepEqual(rows.map(r=>r.key).filter(Boolean),keys);
       if (shots && !mobile && locale!=='ko') {
         await page.screenshot({path:resolve(shots,'Wallet-'+(locale==='zh-CN'?'CN':locale.toUpperCase())+'.png')});

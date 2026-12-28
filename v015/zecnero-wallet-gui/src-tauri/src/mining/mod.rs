@@ -1,12 +1,18 @@
-//! Optional desktop-only mining. Nothing starts when the wallet is opened.
+//! Optional mining. Nothing starts when the wallet is opened.
 use super::{AppState, State};
 use serde_json::Value;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 mod config;
 #[cfg(desktop)]
 mod cpu;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 mod engine;
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+mod foreground;
+#[cfg(target_os = "android")]
+pub(crate) use android::{android_plugin, shutdown, Session};
 #[cfg(desktop)]
 mod package;
 
@@ -16,12 +22,12 @@ pub async fn mining(
     window: tauri::WebviewWindow,
     req: Value,
 ) -> Result<Value, String> {
-    #[cfg(mobile)]
+    #[cfg(all(mobile, not(target_os = "android")))]
     {
         let _ = (app, window, req);
         Err("platform".into())
     }
-    #[cfg(desktop)]
+    #[cfg(any(desktop, target_os = "android"))]
     {
         let page = window.url().map_err(|_| "page")?;
         let control = matches!(req["op"].as_str(), Some("stop" | "heartbeat"));
@@ -31,7 +37,17 @@ pub async fn mining(
         {
             return Err("page".into());
         }
-        super::blocking(&app, move |app| desktop::handle(app, req)).await
+        #[cfg(desktop)]
+        return super::blocking(&app, move |app| desktop::handle(app, req)).await;
+        #[cfg(target_os = "android")]
+        {
+            use tauri::Manager;
+            if !matches!(page.scheme(), "https" | "http") || page.port().is_some() {
+                return Err("page".into());
+            }
+            let handle = window.app_handle().clone();
+            super::blocking(&app, move |app| android::handle(app, &handle, req)).await
+        }
     }
 }
 #[cfg(desktop)]

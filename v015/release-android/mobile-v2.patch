@@ -28,7 +28,7 @@ diff --git a/src-tauri/gen/android/app/build.gradle.kts b/src-tauri/gen/android/
          targetSdk = 36
 -        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
 -        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
-+        versionCode = 30016
++        versionCode = 30017
 +        versionName = "0.1.5"
      }
      buildTypes {
@@ -123,7 +123,7 @@ new file mode 100644
 +  "bundle": {
 +    "android": {
 +      "minSdkVersion": 24,
-+      "versionCode": 30016,
++      "versionCode": 30017,
 +      "autoIncrementVersionCode": false
 +    }
 +  }
