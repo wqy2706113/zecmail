@@ -14,6 +14,39 @@
 
 <p align="center"><a href="#tour">社区与邮件</a> &nbsp; <a href="#studio">画室</a> &nbsp; <a href="#network">节点与费用</a> &nbsp; <a href="#backup">备份</a> &nbsp; <a href="README.md">English</a></p>
 
+<a name="preview"></a>
+
+## 画板与挖矿 · v0.1.5 预发布版
+
+**[安卓 ARM64 APK](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/Zecmail-Masquerade-0.1.5-Canvas-Android-arm64.apk)**　 [全平台下载](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-canvas-mining-preview.1)　 [验证文件](#verify)
+
+在手机上画出卫星轨道，把公式和图一起发到社区。读者打开帖子时，客户端会根据链上内容直接绘制图形，无需 IPFS。
+
+<p align="center">
+  <a href="docs/masquerade/v015/android/community-zh.png"><img src="docs/masquerade/v015/android/community-zh.png" width="32%" alt="安卓版社区首页，包含五个公开板块与发帖编辑器。" /></a>
+  <a href="docs/masquerade/v015/android/orbit-zh.png"><img src="docs/masquerade/v015/android/orbit-zh.png" width="32%" alt="一篇完整的社区帖子，同时展示 LaTeX 公式和卫星轨道图。" /></a>
+  <a href="docs/masquerade/v015/android/mining-zh.png"><img src="docs/masquerade/v015/android/mining-zh.png" width="32%" alt="安卓 CPU 挖矿页，包含示例算力、矿池反馈和停止挖矿按钮。" /></a>
+</p>
+
+<p align="center"><sub>社区首页　·　公式与画板　·　CPU 挖矿</sub><br/><sub>点击可看大图。手机界面使用模拟账号和算力。</sub></p>
+
+[查看画板编辑器](docs/masquerade/v015/android/canvas-zh.png)　 [试用离线画板](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/Zecmail-Canvas-Demo.html)　 [体验挖矿动画](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/Zecmail-Mining-Demo.html)
+
+<details>
+<summary><strong>在安卓手机上挖矿</strong>　启动、停止与耗电</summary>
+
+预发布版 30017 支持 Android 7 及以上的 ARM64 手机。升级前先做完整加密备份。挖矿默认关闭。
+
+1. 解锁已备份的主网钱包，打开「挖矿」，选择矿池或支持 SOLO 的端点，核对收款地址。
+2. 建议先用节能档（1 线程）。均衡档最多使用 2 线程，全速档最多 4 线程。允许通知，再手动确认本次启动。
+3. 切到后台、手机锁屏或低电量时仍可继续运行，会持续耗电。可在通知栏或应用内点「停止挖矿」。
+
+电池温度达到 42 °C 或系统发出严重过热警告时，应用会停止挖矿。锁定钱包、移除应用任务或关闭通知也会停止。系统省电策略可能中断运行。每次重新启动都需要你确认。
+
+[安卓构建记录](https://github.com/wqy2706113/zecmail/actions/runs/52287407777)　 [安卓客户端源码](https://github.com/wqy2706113/zecmail/tree/4635a9d5778e1ce17371cfe13f9d5fe513155fc5/v015)　 [矿工源码与许可证](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/Zecmail-Android-Miner-Sources.tar.gz)
+
+</details>
+
 **想先逛逛？不用创建钱包。** 下载 [Viewer.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Viewer.html)，[校验文件](#verify)后用浏览器打开。联网后可以浏览五个公开板块，也可以断网[画一张像素头像](#studio)。两种玩法都不需要助记词或 ZMR。
 
 <sub>这是独立开发、未经审计的软件。主网交易会花费真实 ZMR。以下画面取自 v0.1.5 客户端，使用虚构账号和模拟网络数据。</sub>
@@ -86,11 +119,13 @@
 
 <a name="install"></a>
 
-## 下载 Zecmail Masquerade
+## 下载 v0.1.5 标准版
+
+要使用画板或 CPU 挖矿，请选择**[预发布版](#preview)**。下表为标准版。
 
 v0.1.5 在桌面版里加入了 Zecnero 全节点。第一次使用时可以让自己的电脑核对区块，打开社区后还能通过 IPFS 分享公开图片。Android 和浏览器默认连接公共节点。
 
-**[v0.1.5 更新说明与全部文件](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-masquerade)**　 [验证下载](#verify)　 [从旧版迁移](#backup)
+**[标准版更新说明与下载](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-masquerade)**　 [验证下载](#verify)　 [从旧版迁移](#backup)
 
 | 设备 | 下载 | 使用前请留意 |
 | --- | --- | --- |
@@ -152,12 +187,14 @@ Android 和浏览器版默认使用公共节点。阅读器要点同步才会开
 
 ## 验证下载与查看源码
 
-[8 项构建任务全部通过](https://github.com/wqy2706113/zecmail/actions/runs/51506975603)，对应提交 [d593311](https://github.com/wqy2706113/zecmail/commit/d5933115adafdad22d57e2629256cd63021dc3b4)。请从[发行标签的 `v015/` 目录](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.5-masquerade/v015)查看本版源码。默认分支中仍有旧版代码。
+**画板与挖矿预发布版**　[校验清单](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/SHA256SUMS.txt) · [清单签名](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/SHA256SUMS.txt.sig) · [发布公钥](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/Zecmail-release-public.pem) · [各平台源码说明](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-canvas-mining-preview.1)
+
+**标准版**　[8 项构建任务全部通过](https://github.com/wqy2706113/zecmail/actions/runs/51506975603)，对应提交 [d593311](https://github.com/wqy2706113/zecmail/commit/d5933115adafdad22d57e2629256cd63021dc3b4)。请从[发行标签的 `v015/` 目录](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.5-masquerade/v015)查看本版源码。默认分支中仍有旧版代码。
 
 <details>
 <summary><strong>如何核对下载文件？</strong>　签名、校验值和 Android 证书</summary>
 
-下载[发布公钥](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-release-public.pem)、[校验清单](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt)和[清单签名](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt.sig)。在文件所在目录执行第一行，算出下载公钥的[指纹](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/release-signing/FINGERPRINTS.txt)。先与独立可信渠道提供的指纹核对，一致后再执行第二行验证清单签名。
+请使用**同一版本**的校验文件。预发布版使用上方链接。标准版请下载[发布公钥](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-release-public.pem)、[校验清单](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt)和[清单签名](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt.sig)。在文件所在目录执行第一行，算出下载公钥的[指纹](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/release-signing/FINGERPRINTS.txt)。先与独立可信渠道提供的指纹核对，一致后再执行第二行验证清单签名。
 
 ```sh
 openssl pkey -pubin -in Zecmail-release-public.pem -outform DER | openssl dgst -sha256
@@ -171,7 +208,7 @@ openssl dgst -sha256 -verify Zecmail-release-public.pem -signature SHA256SUMS.tx
 </details>
 
 <details>
-<summary><strong>如何从源码构建？</strong>　Rust、Tauri 与浏览器 WASM</summary>
+<summary><strong>如何从源码构建标准版？</strong>　Rust、Tauri 与浏览器 WASM</summary>
 
 ```sh
 git clone --depth 1 --branch zecmail-v0.1.5-masquerade https://github.com/wqy2706113/zecmail.git zecmail-015

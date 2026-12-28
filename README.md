@@ -14,6 +14,39 @@
 
 <p align="center"><a href="#tour">Community &amp; mail</a> &nbsp; &nbsp; <a href="#studio">Pixel studio</a> &nbsp; &nbsp; <a href="#network">Nodes &amp; fees</a> &nbsp; &nbsp; <a href="#backup">Backup</a> &nbsp; &nbsp; <a href="README.zh-CN.md">简体中文</a></p>
 
+<a name="preview"></a>
+
+## Canvas & mining · Preview
+
+**[Android ARM64 APK](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/Zecmail-Masquerade-0.1.5-Canvas-Android-arm64.apk)**　 [All platforms](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-canvas-mining-preview.1)　 [Verify](#verify)
+
+Draw a satellite’s orbit on your phone and add the equation. Zecmail renders both from the post itself, without IPFS.
+
+<p align="center">
+  <a href="docs/masquerade/v015/android/community-en.png"><img src="docs/masquerade/v015/android/community-en.png" width="32%" alt="Five public boards and the post composer in the Android community." /></a>
+  <a href="docs/masquerade/v015/android/orbit-en.png"><img src="docs/masquerade/v015/android/orbit-en.png" width="32%" alt="A post with a LaTeX equation and a drawing of a satellite orbiting Earth." /></a>
+  <a href="docs/masquerade/v015/android/mining-en.png"><img src="docs/masquerade/v015/android/mining-en.png" width="32%" alt="The Android CPU mining dashboard with sample hashrate and a Stop mining button." /></a>
+</p>
+
+<p align="center"><sub>Community　·　LaTeX and Canvas　·　CPU mining</sub><br/><sub>Tap to enlarge. Mobile previews use sample accounts and simulated hashrates.</sub></p>
+
+[Canvas editor](docs/masquerade/v015/android/canvas-en.png)　 [Canvas demo](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/Zecmail-Canvas-Demo.html)　 [Mining demo](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/Zecmail-Mining-Demo.html)
+
+<details>
+<summary><strong>Android CPU mining</strong>　Start, stop and power use</summary>
+
+Preview build 30017 runs on ARM64 phones with Android 7 or later. Make a complete encrypted backup before upgrading. Mining is off by default.
+
+1. Unlock your backed-up Mainnet wallet. Open **Mining**, select a pool or a compatible solo endpoint and check the payout address.
+2. Try **Eco** first (1 thread). **Balanced** uses up to 2 threads and **Max** up to 4. Allow notifications and confirm each session on your phone.
+3. Mining can keep using power in the background, with the screen locked or when the battery is low. Tap **Stop mining** in the notification or the app.
+
+The app stops mining at a reported battery temperature of 42 °C or a severe thermal warning. Locking the wallet, removing the app from Recents or disabling the notification also ends the session. Android power management can interrupt it. Each restart requires your approval.
+
+[Android build checks](https://github.com/wqy2706113/zecmail/actions/runs/52287407777)　 [Android source](https://github.com/wqy2706113/zecmail/tree/4635a9d5778e1ce17371cfe13f9d5fe513155fc5/v015)　 [Miner source and licenses](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/Zecmail-Android-Miner-Sources.tar.gz)
+
+</details>
+
 **Curious? Start without a wallet.** [Get Viewer.html](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-Masquerade-0.1.5-Viewer.html), [verify the file](#verify) and open it in your browser. Sync to read the five public boards, or stay offline and [paint a portrait](#studio). You need no seed phrase or ZMR for either.
 
 <sub>Independent, unaudited software. Mainnet transactions spend real ZMR. The screens below use the v0.1.5 app with fictional accounts and simulated network data.</sub>
@@ -86,11 +119,13 @@ The native app can mint the artwork itself on-chain without an IPFS host. Mintin
 
 <a name="install"></a>
 
-## Get Zecmail Masquerade
+## Standard v0.1.5 downloads
+
+For Canvas or CPU mining, choose the **[public preview](#preview)**. The downloads below are the standard edition.
 
 **New in v0.1.5**　The desktop app includes a Zecnero full node. Your computer can verify blocks and share public images over IPFS while Community is open. Android and the browser start with a public node.
 
-**[v0.1.5 release notes and all downloads](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-masquerade)**　 [Verify a file](#verify)　 [Moving from an older version?](#backup)
+**[Standard release notes and downloads](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-masquerade)**　 [Verify a file](#verify)　 [Moving from an older version?](#backup)
 
 | Your device | Download | Before you start |
 | --- | --- | --- |
@@ -152,12 +187,14 @@ A pin reservation and its payment require separate approvals. A reservation can 
 
 ## Verify the release and build from source
 
-[8 of 8 build jobs passed](https://github.com/wqy2706113/zecmail/actions/runs/51506975603) for [commit d593311](https://github.com/wqy2706113/zecmail/commit/d5933115adafdad22d57e2629256cd63021dc3b4). The release lives under [`v015/` on the release tag](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.5-masquerade/v015). The default branch includes older code.
+**Canvas and mining preview**　[Checksums](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/SHA256SUMS.txt) · [Signature](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/SHA256SUMS.txt.sig) · [Public key](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-canvas-mining-preview.1/Zecmail-release-public.pem) · [Source by platform](https://github.com/wqy2706113/zecmail/releases/tag/zecmail-v0.1.5-canvas-mining-preview.1)
+
+**Standard edition**　[8 of 8 build jobs passed](https://github.com/wqy2706113/zecmail/actions/runs/51506975603) for [commit d593311](https://github.com/wqy2706113/zecmail/commit/d5933115adafdad22d57e2629256cd63021dc3b4). The release lives under [`v015/` on the release tag](https://github.com/wqy2706113/zecmail/tree/zecmail-v0.1.5-masquerade/v015). The default branch includes older code.
 
 <details>
 <summary><strong>Verify your download</strong>　Signed checksums and Android certificate</summary>
 
-Download the [release public key](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-release-public.pem), [checksum list](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt) and [detached signature](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt.sig). Compute the public key’s [fingerprint](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/release-signing/FINGERPRINTS.txt) and compare it with a trusted copy from an independent source. If it matches, verify the signature on the list.
+Choose the files for **the same edition** as your download. For the preview, use the links above. For the standard edition, download the [release public key](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/Zecmail-release-public.pem), [checksum list](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt) and [detached signature](https://github.com/wqy2706113/zecmail/releases/download/zecmail-v0.1.5-masquerade/SHA256SUMS.txt.sig). Compute the public key’s [fingerprint](https://github.com/wqy2706113/zecmail/blob/zecmail-v0.1.5-masquerade/v015/release-signing/FINGERPRINTS.txt) and compare it with a trusted copy from an independent source. If it matches, verify the signature on the list.
 
 ```sh
 openssl pkey -pubin -in Zecmail-release-public.pem -outform DER | openssl dgst -sha256
@@ -171,7 +208,7 @@ After `Verified OK`, compare your file’s exact name and SHA-256 with the signe
 </details>
 
 <details>
-<summary><strong>Build from source</strong>　Rust, Tauri and browser WASM</summary>
+<summary><strong>Build the standard edition from source</strong>　Rust, Tauri and browser WASM</summary>
 
 ```sh
 git clone --depth 1 --branch zecmail-v0.1.5-masquerade https://github.com/wqy2706113/zecmail.git zecmail-015
