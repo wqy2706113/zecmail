@@ -1036,7 +1036,23 @@
     function list(items, fn, empty = 'Nothing here yet') {
       if (!items.length) area.append(el('p', 'empty', t(empty)));
       for (const item of items.slice(0, limit)) area.append(fn(item));
-      if (items.length > limit) area.append(button(t('Show more'), () => { limit += 25; render(); }, 'more'));
+      if (items.length > limit) area.append(button(t('Show more'), () => {
+        // Rebuilding the feed can temporarily shorten the document and reset scrollY.
+        const top = scrollY;
+        const anchor = kind === 'feed' && [...area.children].find(node => {
+          if (!node.matches('article')) return false;
+          const bounds = node.getBoundingClientRect();
+          return bounds.bottom > 0 && bounds.top < innerHeight;
+        });
+        const id = anchor && anchor.querySelector('.post-body')?.id;
+        const offset = anchor && anchor.getBoundingClientRect().top;
+        limit += 25;
+        render();
+        if (kind !== 'feed') return;
+        const replacement = id && $(id)?.closest('article');
+        if (replacement) scrollBy(0, replacement.getBoundingClientRect().top - offset);
+        else scrollTo(scrollX, top);
+      }, 'more'));
     }
     switch (kind) {
       case 'feed':
