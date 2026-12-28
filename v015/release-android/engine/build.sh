@@ -27,8 +27,8 @@ fetch() {
   printf '%s  %s\n' "$sha" "$dist/$name" | sha256sum -c -
 }
 commit=c0c92364c96a261e087752a66787feb4445cf0e1
-fetch libuv-v1.53.0.tar.gz cb0d6dd2128d5a95bd242c6cc982a24fe608fa93da57b6b4ec763b0018c53e64 \
-  https://dist.libuv.org/dist/v1.53.0/libuv-v1.53.0.tar.gz
+fetch libuv-v1.51.0.tar.gz 5f0557b90b1106de71951a3c3931de5e0430d78da1d9a10287ebc7a3f78ef8eb \
+  https://dist.libuv.org/dist/v1.51.0/libuv-v1.51.0.tar.gz
 fetch openssl-3.5.10.tar.gz 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 \
   https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
 if [[ -d "$here/xmrig-zecnero" ]]; then
@@ -44,7 +44,7 @@ else
   tar xzf "$tmp/xmrig.tar.gz" --exclude='*/bin/WinRing0*' --strip-components=1 -C "$dist/xmrig-zecnero"
 fi
 test ! -e "$dist/xmrig-zecnero/bin/WinRing0/WinRing0x64.sys"
-tar xzf "$dist/libuv-v1.53.0.tar.gz" --strip-components=1 -C "$tmp/uv"
+tar xzf "$dist/libuv-v1.51.0.tar.gz" --strip-components=1 -C "$tmp/uv"
 tar xzf "$dist/openssl-3.5.10.tar.gz" --strip-components=1 -C "$tmp/openssl"
 cp -R "$dist/xmrig-zecnero/." "$tmp/xmrig/"
 python3 -I -B "$here/adapt.py" "$tmp/xmrig"
@@ -88,7 +88,7 @@ cp "$here/"{build.sh,android_main.h,adapt.py,verify.py,README.md} "$dist/"
     echo "Zecmail Masquerade for Android. Foreground CPU mining component."
     echo "xmrig-zecnero 6.26.0-zmr $commit (GPL-3.0-or-later)"
     echo "Zecmail Android changes 2026-12-28. See adapt.py and android_main.h."
-    echo "libuv 1.53.0 and OpenSSL 3.5.10. See README.md for source and build instructions."
+    echo "libuv 1.51.0 and OpenSSL 3.5.10. See README.md for source and build instructions."
     for file in xmrig/LICENSE uv/LICENSE uv/LICENSE-extra openssl/LICENSE.txt \
         xmrig/src/3rdparty/{argon2/LICENSE,epee/LICENSE.txt,fmt/LICENSE.rst,rapidjson/license.txt}; do
       printf '\n\n--- %s ---\n' "$file"

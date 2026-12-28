@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -20,6 +21,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import java.util.UUID
 
 // This service can only acknowledge or revoke one Rust-held request. It never
 // launches a miner, saves an intent for restart or touches the wallet.
@@ -27,6 +29,7 @@ class MiningLiveService : Service() {
     companion object {
         private const val CHANNEL = "zecmail-mining-v1"
         private const val ID = 5015
+        private const val DISPLAY_MARKER = "app.zecmail.masquerade.MINING_DISPLAY"
         private const val START = "app.zecmail.masquerade.MINING_CONFIRM"
         private const val STOP = "app.zecmail.masquerade.MINING_STOP"
         private val format = Regex("[a-f0-9]{32}")
@@ -51,6 +54,7 @@ class MiningLiveService : Service() {
 
     private external fun nativeSignal(high: Long, low: Long, code: Int): Boolean
     private var active: String? = null
+    private var displayMarker: String? = null
     private val main = Handler(Looper.getMainLooper())
     private var wake: PowerManager.WakeLock? = null
     private var visibleSince = 0L
@@ -68,6 +72,7 @@ class MiningLiveService : Service() {
         main.removeCallbacks(pulse)
         signal(code)
         active = null
+        displayMarker = null
         wake?.let { if (it.isHeld) it.release() }
         wake = null
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -81,7 +86,11 @@ class MiningLiveService : Service() {
             if (!isVisible(this)) return finish(3)
             val now = SystemClock.elapsedRealtime()
             val nm = getSystemService(NotificationManager::class.java) ?: return finish(3)
-            if (nm.activeNotifications.none { it.id == ID }) {
+            // An old notification can briefly remain visible during a restart.
+            val marker = displayMarker ?: return finish(3)
+            if (nm.activeNotifications.none {
+                    it.id == ID && it.notification.extras?.getString(DISPLAY_MARKER) == marker
+                }) {
                 if (acknowledged || now - visibleSince > 5000L) return finish(3)
                 main.postDelayed(pulse, 150L)
                 return
@@ -135,10 +144,14 @@ class MiningLiveService : Service() {
             val threads = intent.getIntExtra("threads", 0)
             require(threads in 1..4 && isVisible(this))
             val pool = intent.getStringExtra("pool").orEmpty()
+            // Independent public marker. Never put the authorization token in notification extras.
+            val marker = UUID.randomUUID().toString()
+            displayMarker = marker
             val stop = PendingIntent.getService(this, token.hashCode(),
                 Intent(this, MiningLiveService::class.java).setAction(STOP).putExtra("token", token),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val notification = NotificationCompat.Builder(this,CHANNEL)
+                .addExtras(Bundle().apply { putString(DISPLAY_MARKER, marker) })
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setContentTitle("Zecmail · $title")
                 .setContentText("$threads $label  ·  $pool")

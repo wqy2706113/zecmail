@@ -164,6 +164,10 @@ impl App {
     /// state at once and starts the sync worker; closing stops the worker
     /// and drops the wallet, which zeroizes its secrets.
     fn set_wallet(self: &Arc<Self>, w: Option<Wallet>) -> Result<(), String> {
+        // Revoke the Android session before waiting on sync or the wallet
+        // mutex. The second close below also invalidates any intervening review.
+        #[cfg(target_os = "android")]
+        mining::shutdown(self);
         self.worker.stop();
         let mut guard = lock_for(&self.wallet, Duration::from_secs(60))?;
         #[cfg(any(desktop, target_os = "android"))]

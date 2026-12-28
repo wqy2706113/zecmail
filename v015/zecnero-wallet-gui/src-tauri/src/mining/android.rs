@@ -171,7 +171,8 @@ fn monitor(app: &AppState, generation: u64) -> Result<(), String> {
 }
 fn start(app: &AppState, handle: &AppHandle, id: String, locale: String) -> Result<Value, String> {
     eligible(app)?;
-    let (review, generation) = {
+    let key = rand::random::<u128>();
+    let (review, generation, ticket) = {
         let mut m = lock(&app.mining);
         let r = m.review.take().ok_or("expired")?;
         if r.id != id
@@ -183,13 +184,14 @@ fn start(app: &AppState, handle: &AppHandle, id: String, locale: String) -> Resu
         if m.ticket.is_some() || m.engine.snapshot().running {
             return Err("running".into());
         }
+        // Another request can be waiting for native consent with its ticket
+        // held locally. A rejected duplicate must not invalidate that request.
+        let ticket = Ticket::new(key)?;
         m.generation = m.generation.wrapping_add(1);
-        (r, m.generation)
+        (r, m.generation, ticket)
     };
     let plan = review.plan;
-    let key = rand::random::<u128>();
     let token = format!("{key:032x}");
-    let ticket = Ticket::new(key)?;
     let input = &plan.input;
     // Never hold an application or session lock across the OS prompt.
     let answer = native(
