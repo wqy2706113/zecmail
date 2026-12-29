@@ -1,0 +1,142 @@
+name: Zecmail v0.1.5 | Apple silicon package cross-check
+on:
+  push:
+    branches: [mac-015-session-cross]
+permissions:
+  contents: read
+concurrency:
+  group: isolated-mac-session-cross-015
+  cancel-in-progress: true
+jobs:
+  native:
+    if: >-
+      github.repository == 'wqy2706113/zecmail' &&
+      github.actor == 'wqy2706113' &&
+      github.triggering_actor == 'wqy2706113' &&
+      github.ref == 'refs/heads/mac-015-session-cross' &&
+      github.event.repository.default_branch != 'mac-015-session-cross'
+    name: Apple silicon cross-build and package validation from 2c9c6dc
+    permissions:
+      contents: read
+      actions: read
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    env:
+      TARGET: aarch64-apple-darwin
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      PLATFORM: macos-arm64
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_BUILD_JOBS: '3'
+      RUSTFLAGS: '--cfg curve25519_dalek_backend="serial"'
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    defaults:
+      run:
+        working-directory: v015
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 2c9c6dcb0bdcbc0d4e7f3f150ea04d218011bf2e
+          persist-credentials: false
+          path: checked
+      - name: Extract tracked sources into a clean build directory
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$(git -C checked rev-parse HEAD)" = 2c9c6dcb0bdcbc0d4e7f3f150ea04d218011bf2e
+          test "$(uname -m)" = x86_64
+          git -C checked archive HEAD v015 | tar -xf -
+          test -f v015/zecnero-wallet-gui/src-tauri/Cargo.toml
+          if [ "$RUNNER_OS" = macOS ]; then
+            echo 'MACOSX_DEPLOYMENT_TARGET=11.0' >> "$GITHUB_ENV"
+            echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+          fi
+      - name: Fetch pinned desktop IPFS and verify the official Linux ELF for Linux or WSL
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          "$py" -I -B zecnero-wallet-gui/tools/fetch-kubo.py "$TARGET" "$RUNNER_TEMP/kubo-download"
+          if [ "$RUNNER_OS" != macOS ]; then
+            "$py" -I -B release-desktop/node/prepare.py linux-x86_64 --out "$RUNNER_TEMP/zecnerod"
+          fi
+      - name: Verify the upstream source job and import the matching macOS full node
+        if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NODE_RUN: '51505677875'
+          NODE_HEAD: '2ae5cf4e2a61a0f18007473ede5494a4df6ae04f'
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          for i in {1..90}; do
+            gh api "$api/runs/$NODE_RUN" > "$RUNNER_TEMP/run.json"
+            jq -e --arg sha "$NODE_HEAD" '.head_sha==$sha and .head_repository.full_name=="wqy2706113/zecmail" and .event=="push" and .path==".github/workflows/full-node-015.yml" and .actor.login=="wqy2706113"' "$RUNNER_TEMP/run.json"
+            if jq -e '.status=="completed"' "$RUNNER_TEMP/run.json"; then break; fi
+            sleep 45
+          done
+          jq -e '.conclusion=="success"' "$RUNNER_TEMP/run.json"
+          gh api "$api/runs/$NODE_RUN/artifacts" | jq -e --arg name "full-node-$PLATFORM" --arg sha "$NODE_HEAD" '[.artifacts[] | select(.name==$name and (.expired|not) and .workflow_run.head_sha==$sha)] | if length==1 then .[0] else error("missing or ambiguous build") end' > "$RUNNER_TEMP/input.json"
+          id="$(jq -r .id "$RUNNER_TEMP/input.json")"
+          digest="$(jq -r .digest "$RUNNER_TEMP/input.json")"
+          [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          gh api "$api/artifacts/$id/zip" > "$RUNNER_TEMP/node.zip"
+          echo "${digest#sha256:}  $RUNNER_TEMP/node.zip" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/from-ci"
+          unzip -q "$RUNNER_TEMP/node.zip" zecnerod zecnerod.sha256 -d "$RUNNER_TEMP/from-ci"
+          python3 -I -B release-desktop/node/prepare.py "$PLATFORM" --import-binary "$RUNNER_TEMP/from-ci/zecnerod" --out "$RUNNER_TEMP/zecnerod"
+      - name: Set up Rust
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET" --no-self-update
+          rustc -vV
+      - name: Compile the ARM64 wallet and GUI test binaries without executing on Intel
+        run: |
+          set -euo pipefail
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet/Cargo.toml --lib --no-run
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features embedded-node,bundled-kubo --bin zecnero-wallet-gui --no-run
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features embedded-node,bundled-kubo --test orchard_treasury --no-run
+          for name in zecnero_wallet zecnero_wallet_gui orchard_treasury; do
+            count=0
+            for testbin in "$CARGO_TARGET_DIR/$TARGET/release/deps/$name-"*; do
+              if [ -x "$testbin" ] && [ -f "$testbin" ]; then
+                test "$(lipo -archs "$testbin")" = arm64
+                count=$((count+1))
+              fi
+            done
+            test "$count" -gt 0
+          done
+      - name: Package and verify the standard desktop app
+        if: runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          python3 -B release-desktop/package.py "$PLATFORM" --out "$PWD/dist"
+          stem="dist/Zecmail-Masquerade-0.1.5-$PLATFORM"
+          if [ "$RUNNER_OS" = macOS ]; then
+            mkdir -p "$RUNNER_TEMP/mac-check"
+            hdiutil attach "$stem.dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mac-check"
+            trap 'hdiutil detach "$RUNNER_TEMP/mac-check"' EXIT
+            app="$RUNNER_TEMP/mac-check/Zecmail Masquerade.app"
+            plist="$app/Contents/Info.plist"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            test "$(plutil -extract CFBundleIdentifier raw "$plist")" = app.zecmail.masquerade.desktop
+            test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = 0.1.5
+            test "$(plutil -extract CFBundleDisplayName raw "$plist")" = 'Zecmail Masquerade'
+            arch=arm64
+            if [ "$PLATFORM" = macos-intel ]; then arch=x86_64; fi
+            test "$(lipo -archs "$app/Contents/MacOS/Zecmail Masquerade")" = "$arch"
+            unzip -tq "$stem.app.zip" > /dev/null
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bundle-macos-arm64
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+          path: |
+            v015/dist/*.app.zip
+            v015/dist/*.dmg
