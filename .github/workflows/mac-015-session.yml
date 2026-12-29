@@ -1,11 +1,11 @@
 name: Zecmail Masquerade v0.1.5 | macOS session tests and packages
 on:
   push:
-    branches: [mac-015-native-session]
+    branches: [mac-015-native-arm64]
 permissions:
   contents: read
 concurrency:
-  group: isolated-mac-session-015
+  group: isolated-mac-arm64-session-015
   cancel-in-progress: true
 
 jobs:
@@ -14,8 +14,8 @@ jobs:
       github.repository == 'wqy2706113/zecmail' &&
       github.actor == 'wqy2706113' &&
       github.triggering_actor == 'wqy2706113' &&
-      github.ref == 'refs/heads/mac-015-native-session' &&
-      github.event.repository.default_branch != 'mac-015-native-session'
+      github.ref == 'refs/heads/mac-015-native-arm64' &&
+      github.event.repository.default_branch != 'mac-015-native-arm64'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -67,8 +67,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {label: macOS ARM64 tests and package, platform: macos-arm64, runner: macos-15, target: aarch64-apple-darwin}
-          - {label: macOS Intel tests and package, platform: macos-intel, runner: macos-15-intel, target: x86_64-apple-darwin}
+          - {label: macOS ARM64 tests and package, platform: macos-arm64, runner: macos-26, target: aarch64-apple-darwin}
     env:
       TARGET: ${{ matrix.target }}
       RUSTUP_TOOLCHAIN: '1.99.1'
