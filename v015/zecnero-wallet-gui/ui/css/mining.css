@@ -87,6 +87,11 @@ fieldset{border:none;margin:14px 0 0;padding:0;min-width:0}
 p{line-height:1.55;margin-top:10px;font-size:12px}
 #poolInfo{color:#d7b790}
 .log{flex:1}
+#lastStop{margin-top:12px;padding:10px 12px;background:linear-gradient(110deg,#f9963314,#ffa86405);border:1px solid #ffae562b;border-left:3px solid var(--gold);border-radius:8px;overflow-wrap:anywhere}
+#lastStop>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px 8px;font-size:12px;font-weight:600;color:var(--gold)}
+#stopTime{font:11px/1.5 var(--mono);color:#d2c6b9}
+#stopReason{display:block;margin:5px 0 3px;font-size:14px;line-height:1.4;color:var(--fg)}
+#lastStop small{display:block;font-size:11px;line-height:1.45;color:var(--sub)}
 #events{max-height:198px;overflow:auto;font:12px/1.6 var(--mono);color:#cbccd2;margin-top:12px}
 #events>div{padding:4px 0;border-top:1px solid #ffffff08}
 #events time{color:#9194a2;margin-right:9px}

@@ -164,12 +164,16 @@ impl App {
     /// state at once and starts the sync worker; closing stops the worker
     /// and drops the wallet, which zeroizes its secrets.
     fn set_wallet(self: &Arc<Self>, w: Option<Wallet>) -> Result<(), String> {
+        let reason = if w.is_some() { "wallet_changed" } else { "wallet_locked" };
+        self.set_wallet_for(w, reason)
+    }
+    fn set_wallet_for(self: &Arc<Self>, w: Option<Wallet>, _reason: &'static str) -> Result<(), String> {
         self.worker.stop();
         let mut guard = lock_for(&self.wallet, Duration::from_secs(60))?;
         #[cfg(desktop)]
         let mut mining_session = lock(&self.mining);
         #[cfg(desktop)]
-        mining_session.close();
+        mining_session.close_for(_reason);
         self.mail_epoch.fetch_add(1, Ordering::SeqCst);
         self.reset_hpke_grant();
         self.social.clear();
@@ -691,7 +695,7 @@ pub async fn settings_set(app: State<'_, AppState>, settings: SettingsView) -> R
             // A wallet belongs to one network; switching closes it.
             lock(&app.previews).clear();
             *lock(&app.onboarding) = None;
-            return app.set_wallet(None);
+            return app.set_wallet_for(None, "network_changed");
         }
         if app.unlocked.load(Ordering::SeqCst) {
             with_wallet(app, |w| {

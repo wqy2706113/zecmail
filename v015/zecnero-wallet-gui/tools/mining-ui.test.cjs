@@ -128,20 +128,23 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
  const pools=JSON.parse(fs.readFileSync(path.join(__dirname,'../ui/assets/mining-pools.json')));
  await q.addInitScript(pools=>{
    const ua='nu1fixture',ta='N1fixture';let installed=false,run=false;
+   const mac=location.hash==='#mac';
+   if(mac)installed=true;
+   window.stopRecord=mac?{at:1700000000,reason:'wallet_locked'}:undefined;
    window.calls=[];
    window.fixture={threads:3,huge_pages:'2/3',memory_kib:6144,difficulty:'45K',rate_age_secs:1,
      accepted:4,rejected:0,event_seq:1,events:[{seq:1,kind:'accepted',value:4,at_secs:1}]};
    window.__TAURI__={core:{invoke:async(cmd,{req})=>{
      if(cmd!=='mining')throw Error('wrong command');
      window.calls.push(req);
-     const snapshot={phase:run?'mining':'idle',running:run,hashrate:run?3500:null,history:[3333,3500],...(run?window.fixture:{})};
-     if(req.op==='init')return {ua,ta,pools,cpu_model:'Fixture CPU 6-Core',tiers:[3,6,12],component:installed?null:'missing',package:{url:'https://example.invalid/fixture',name:'fixture'},snapshot};
+     const snapshot={phase:run?'mining':'idle',running:run,hashrate:run?3500:null,history:[3333,3500],...(run?window.fixture:{}),last_stop:window.stopRecord};
+     if(req.op==='init')return {native_session:mac,ua,ta,pools,cpu_model:'Fixture CPU 6-Core',tiers:[3,6,12],component:installed?null:'missing',package:{url:'https://example.invalid/fixture',name:'fixture'},snapshot};
      if(req.op==='install'){installed=true;return true;}
      if(req.op==='status')return {snapshot,rewards:[],tip:400,peers:4};
      if(req.op==='heartbeat')return run;
      if(req.op==='review')return {id:'one-shot',plan:{input:req.input,threads:3,pool:'Zecnero',pin:'pin',scheme:'PPLNS'}};
      if(req.op==='start'){run=true;return {...snapshot,...window.fixture,running:true,phase:'starting'};}
-     if(req.op==='stop'){run=false;return {phase:'stopped',running:false};}
+     if(req.op==='stop'){run=false;if(mac)window.stopRecord={at:1700000800,reason:'manual'};return {phase:'stopped',running:false,last_stop:window.stopRecord};}
      throw Error(req.op);
    }}};
  },pools);
@@ -211,6 +214,35 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
  await q.click('#action');assert.equal(await q.evaluate(()=>sessionStorage.getItem('zecmail.mining.active')),null);
  assert.deepEqual(errors,[]);
  console.log('PASS desktop mock IPC, separate consent for package and session, token-only start, hashrate, stop');
+ assert(await q.isHidden('#lastStop'));
+ await q.goto(pathToFileURL(path.join(__dirname,'../ui/mining.html')).href+'?fixture#mac');
+ await q.waitForSelector('#lastStop');
+ assert.equal(await q.textContent('#stopReason'),'Wallet locked');
+ assert.equal(await q.getAttribute('#stopTime','datetime'),new Date(1700000000000).toISOString());
+ for(const lang of ['zh-CN','ko','fr','ja','it','de','en']){
+   await q.selectOption('#language',lang);
+   assert.equal(await q.textContent('#stopTime'),await q.evaluate(l=>new Date(1700000000000).toLocaleString(l,{dateStyle:'short',timeStyle:'medium'}),lang));
+   assert(!(await q.textContent('#lastStop')).includes('wallet_locked'));
+ }
+ await q.fill('#server','stratum.zecnero.org:3334');
+ await q.click('#action');assert(await q.isDisabled('#confirm'));
+ assert.match(await q.textContent('#dialog'),/minimize the window/);
+ await q.check('#consent');await q.click('#confirm');await q.waitForSelector('body[data-mining]');
+ assert.equal(await q.textContent('#stopReason'),'Wallet locked');
+ await q.evaluate(()=>{
+   Object.defineProperty(document,'hidden',{configurable:true,value:true});
+   document.dispatchEvent(new Event('visibilitychange'));
+   window.fixture.hashrate=4100;
+   delete document.hidden;
+   document.dispatchEvent(new Event('visibilitychange'));
+ });
+ await q.waitForFunction(()=>document.getElementById('rate').textContent==='4.10 kH/s');
+ await q.click('#action');await q.waitForFunction(()=>document.getElementById('stopReason').textContent==='Stopped manually');
+ await q.evaluate(()=>window.stopRecord.reason='private-pool.example.invalid');
+ await q.waitForFunction(()=>document.getElementById('stopReason').textContent==='Mining session interrupted');
+ assert(!(await q.textContent('#lastStop')).includes('private-pool'));
+ assert.deepEqual(errors,[]);
+ console.log('PASS macOS session consent, retained last stop, localized time, visibility refresh, safe stop reasons');
  const link=await browser.newPage({offline:true});
  link.setDefaultTimeout(5000);
  link.on('pageerror',e=>errors.push(e.message));

@@ -101,7 +101,14 @@
   <div class="line"><small data-i="Fee"></small><b id="fee">—</b></div>
   <div class="line"><small data-i="Minimum payout"></small><b id="minimum">—</b></div>
 </section>
-<section class="log"><div class="row"><h2 data-i="Engine log"></h2><span class="lamp"></span></div><div id="events"></div></section>
+<section class="log"><div class="row"><h2 data-i="Engine log"></h2><span class="lamp"></span></div>
+  <div id="lastStop" role="status" aria-atomic="true" hidden>
+    <div><span data-i="lastStopTitle"></span><time id="stopTime"></time></div>
+    <strong id="stopReason"></strong>
+    <small data-i="stopPrivacy"></small>
+  </div>
+  <div id="events"></div>
+</section>
 <section class="rewards"><h2 data-i="Block rewards"></h2><div id="rewards"></div><p data-i="rewardsHint"></p></section>
 </div>
 </div>

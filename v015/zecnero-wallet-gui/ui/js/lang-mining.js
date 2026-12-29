@@ -1,5 +1,18 @@
 // French, Japanese, Italian, German. These keys refer to UI tokens, never to pool data.
 window.ZecMiningLang=Object.freeze({
+  "lastStopTitle":["Dernier arrêt","前回の停止理由","Ultimo arresto","Letzter Stopp"],
+  "stopPrivacy":["Seuls le motif et l’heure sont enregistrés sur ce Mac, sans données privées.","このMacには理由と時刻のみを保存します。個人情報は記録しません。","Questo Mac salva solo il motivo e l’ora, senza dati privati.","Dieser Mac speichert nur Grund und Zeitpunkt, keine privaten Daten."],
+  "macSession":["Le minage continue lorsque vous réduisez la fenêtre. Il s’arrête si vous verrouillez le portefeuille ou quittez l’application.","ウィンドウを最小化してもマイニングは続きます。ウォレットをロックするかアプリを終了すると停止します。","Il mining continua quando riduci la finestra a icona. Si interrompe quando blocchi il portafoglio o esci dall’app.","Beim Minimieren läuft das Mining weiter. Wenn du die Wallet sperrst oder die App beendest, stoppt das Mining."],
+  "stop_manual":["Arrêt manuel","手動で停止しました","Arresto manuale","Manuell gestoppt"],
+  "stop_wallet_locked":["Portefeuille verrouillé","ウォレットがロックされました","Portafoglio bloccato","Wallet gesperrt"],
+  "stop_network_changed":["Changement de réseau du portefeuille","ウォレットのネットワークが切り替わりました","Rete del portafoglio cambiata","Wallet-Netzwerk gewechselt"],
+  "stop_wallet_changed":["Changement de portefeuille","ウォレットが切り替わりました","Portafoglio cambiato","Wallet gewechselt"],
+  "stop_app_exit":["Application fermée","アプリが終了しました","App chiusa","App beendet"],
+  "stop_engine_exit":["Processus de minage terminé","マイニングプロセスが終了しました","Processo di mining terminato","Mining-Prozess beendet"],
+  "stop_telemetry_lost":["Communication avec le mineur interrompue","マイナーとの通信が途切れました","Comunicazione con il miner interrotta","Verbindung zum Miner verloren"],
+  "stop_unexpected_algorithm":["Algorithme de minage inattendu","想定外のマイニングアルゴリズムです","Algoritmo di mining imprevisto","Unerwarteter Mining-Algorithmus"],
+  "stop_launch_failed":["Échec du démarrage du mineur","マイナーを起動できませんでした","Avvio del miner non riuscito","Miner konnte nicht starten"],
+  "stop_interrupted":["Session de minage interrompue","マイニングが中断されました","Sessione di mining interrotta","Mining-Sitzung unterbrochen"],
   "demoLive":["Démo hors ligne · Données simulées · Choisissez un événement","オフラインデモ · サンプルデータ · イベントを選択","Demo offline · Dati di esempio · Scegli un evento","Offline-Demo · Beispieldaten · Ereignis wählen"],
   "newJob":["Nouvelle tâche","新しいジョブ","Nuovo lavoro","Neuer Auftrag"],
   "boost":["Changer le débit","速度切替","Cambia velocità","Tempo ändern"],

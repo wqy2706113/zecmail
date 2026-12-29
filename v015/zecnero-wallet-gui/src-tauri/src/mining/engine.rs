@@ -34,6 +34,8 @@ pub struct Event {
 pub struct Snapshot {
     pub running: bool,
     pub phase: String,
+    #[cfg(target_os = "macos")]
+    pub last_stop: Option<super::LastStop>,
     pub uptime_secs: u64,
     pub hashrate: Option<f64>,
     pub hashrate_60s: Option<f64>,
@@ -59,6 +61,8 @@ impl Default for Snapshot {
         Self {
             running: false,
             phase: "idle".into(),
+            #[cfg(target_os = "macos")]
+            last_stop: None,
             uptime_secs: 0,
             hashrate: None,
             hashrate_60s: None,
@@ -200,6 +204,41 @@ impl Drop for Process {
     }
 }
 
+enum StopSource {
+    Requested,
+    Algorithm,
+    Channel,
+}
+
+#[cfg(target_os = "macos")]
+impl StopSource {
+    fn diagnostic(&self, child: &mut Child) -> Option<super::LastStop> {
+        // The supervisor supplies the reason for a requested stop. Never
+        // include the command line, child output or OS error text in IPC.
+        let reason = match self {
+            Self::Requested => return None,
+            Self::Algorithm => "unexpected_algorithm",
+            Self::Channel => {
+                // macOS may deliver pipe EOF just before the exit status
+                // becomes waitable. Give it a bounded 100 ms to settle, then
+                // treat a still-live process as a lost telemetry channel.
+                for _ in 0..10 {
+                    if !matches!(child.try_wait(), Ok(None)) {
+                        break;
+                    }
+                    thread::sleep(std::time::Duration::from_millis(10));
+                }
+                if matches!(child.try_wait(), Ok(Some(_))) {
+                    "engine_exit"
+                } else {
+                    "telemetry_lost"
+                }
+            }
+        };
+        Some(super::LastStop::new(reason))
+    }
+}
+
 #[derive(Default)]
 struct Run {
     process: Option<Process>,
@@ -230,14 +269,26 @@ impl Run {
             self.speed_at = None;
         }
         if self.data.phase == "error" {
-            let _ = self.end("error");
+            let _ = self.end(StopSource::Algorithm);
         }
     }
 
-    fn end(&mut self, event: &'static str) -> Result<()> {
+    fn end(&mut self, source: StopSource) -> Result<()> {
         if let Some(proc) = self.process.as_mut() {
+            // Only the first successful end of this run owns the diagnosis.
+            // In particular, a late pipe EOF cannot overwrite an explicit stop.
+            #[cfg(target_os = "macos")]
+            let diagnosis = source.diagnostic(&mut proc.child);
             proc.finish().map_err(|_| "stop")?;
             self.process = None;
+            #[cfg(target_os = "macos")]
+            {
+                self.data.last_stop = diagnosis;
+            }
+            let event = match source {
+                StopSource::Requested => "stopped",
+                StopSource::Algorithm | StopSource::Channel => "error",
+            };
             self.tick();
             self.started = None;
             self.data.running = false;
@@ -261,6 +312,14 @@ fn lock(run: &Mutex<Run>) -> MutexGuard<'_, Run> {
 }
 
 impl Engine {
+    #[cfg(all(test, target_os = "macos"))]
+    pub(super) fn inert_session(&mut self, marker: PathBuf) {
+        // Exercise the real child ownership and monitor without hashing or networking.
+        let mut cmd = Command::new("/bin/sleep");
+        cmd.arg("240");
+        self.launch(cmd, Config(marker)).unwrap();
+    }
+
     /// Accept only a verified, absolute executable path and a fresh, validated
     /// config file. The basename is relative to the private working directory
     /// to avoid non-ASCII profile paths in Windows miner argument parsing.
@@ -302,7 +361,7 @@ impl Engine {
                 });
                 // Any unexpected exit, broken pipe, or loss of the telemetry
                 // channel shuts this session down. Never restart automatically.
-                let _ = lock(&reader).end("error");
+                let _ = lock(&reader).end(StopSource::Channel);
             })
             .map_err(|_| "spawn")?;
         self.run = next;
@@ -310,7 +369,7 @@ impl Engine {
     }
 
     pub fn stop(&mut self) -> Result<()> {
-        lock(&self.run).end("stopped")
+        lock(&self.run).end(StopSource::Requested)
     }
 
     pub fn snapshot(&mut self) -> Snapshot {
@@ -836,11 +895,47 @@ mod tests {
                 assert!(engine.snapshot().running);
                 engine.stop().unwrap();
                 assert_eq!(engine.snapshot().phase, "stopped");
+                #[cfg(target_os = "macos")]
+                {
+                    lock(&engine.run).end(StopSource::Channel).unwrap();
+                    assert!(engine.snapshot().last_stop.is_none());
+                }
             } else {
                 assert_eq!(engine.snapshot().phase, "error");
+                #[cfg(target_os = "macos")]
+                {
+                    let previous = engine.snapshot().last_stop.unwrap();
+                    assert_eq!(
+                        previous.reason,
+                        if marker == EXIT {
+                            "engine_exit"
+                        } else {
+                            "unexpected_algorithm"
+                        }
+                    );
+                    assert!(previous.at > 0);
+                    engine.stop().unwrap();
+                    lock(&engine.run).end(StopSource::Channel).unwrap();
+                    let current = engine.snapshot().last_stop.unwrap();
+                    assert_eq!(current.reason, previous.reason);
+                    assert_eq!(current.at, previous.at);
+                }
             }
             assert!(!engine.snapshot().running);
             assert!(engine.snapshot().hashrate.is_none());
+            assert!(!file.exists());
+        }
+        #[cfg(target_os = "macos")]
+        {
+            // Simulate losing the reader while the inert child is still alive.
+            let file = fixture();
+            engine.launch(child(WAIT), Config(file.clone())).unwrap();
+            assert!(engine.snapshot().last_stop.is_none());
+            lock(&engine.run).end(StopSource::Channel).unwrap();
+            let s = engine.snapshot();
+            assert!(!s.running);
+            assert_eq!(s.phase, "error");
+            assert_eq!(s.last_stop.unwrap().reason, "telemetry_lost");
             assert!(!file.exists());
         }
         let file = fixture();

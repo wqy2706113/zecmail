@@ -11,7 +11,7 @@ pub fn run() -> tauri::Result<()> {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "android")]
     let builder = builder.plugin(commands::android_documents::init());
-    builder
+    let builder = builder
         .setup(|app| {
             // The `dirs` crate, which zecnero-wallet uses for the wallet file, the logs and
             // parameter files, finds no data folder on Android (no HOME there). Point it at
@@ -124,6 +124,20 @@ pub fn run() -> tauri::Result<()> {
             commands::receive_new_unified_address,
             commands::shield_preview,
             commands::move_to_orchard_preview,
-        ])
-        .run(tauri::generate_context!())
+        ]);
+    #[cfg(target_os = "macos")]
+    {
+        // Cmd+Q can bypass the normal close-window path.
+        let app = builder.build(tauri::generate_context!())?;
+        app.run(|handle, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(state) = handle.try_state::<commands::AppState>() {
+                    commands::mining::shutdown(&state);
+                }
+            }
+        });
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    builder.run(tauri::generate_context!())
 }

@@ -1,0 +1,187 @@
+name: Zecmail Masquerade v0.1.5 | macOS session tests and packages
+on:
+  push:
+    branches: [mac-015-native-session]
+permissions:
+  contents: read
+concurrency:
+  group: isolated-mac-session-015
+  cancel-in-progress: true
+
+jobs:
+  sources:
+    if: >-
+      github.repository == 'wqy2706113/zecmail' &&
+      github.actor == 'wqy2706113' &&
+      github.triggering_actor == 'wqy2706113' &&
+      github.ref == 'refs/heads/mac-015-native-session' &&
+      github.event.repository.default_branch != 'mac-015-native-session'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.stage.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Validate source tree and long-term public keys
+        id: stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if git ls-files | grep -Ei '([.](wasm|apk|p12|pfx|jks|key|dpapi|zmb|exe|dmg)$|/wasm-core/pkg/)' ; then exit 1; fi
+          test "$(git rev-parse HEAD:v015/release-desktop/node)" = 62b8e774cf1cb8b83b06a62dcf404b62cbe221f6
+          python3 -I -B v015/release-desktop/node/prepare.py verify
+          test -f v015/wasm-core/build/Cargo.lock
+          test -f v015/zecnero-wallet-gui/ui/js/fee-disclosure.js
+          cd v015/release-signing
+          release=$(openssl pkey -pubin -in Zecmail-release-public.pem -outform DER | sha256sum | cut -d' ' -f1)
+          android=$(openssl x509 -in Zecmail-Android-cert.pem -outform DER | sha256sum | cut -d' ' -f1)
+          test "$release" = f5af04babcfefa284137b4f71ea351c43225c6762126f7d6f235c5fd62ef481b
+          test "$android" = 1481be442b51d3e7abf13edf911aef6b57e799834b4fbd86da7bbfeee93da887
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - name: Check the bundled JS and run local model tests
+        working-directory: v015
+        run: |
+          set -euo pipefail
+          cd zecnero-wallet-gui
+          for source in ui/js/*.js; do node --check "$source"; done
+          node tools/build-markdown-source.cjs --check
+          node tools/build-katex-source.cjs --check
+          node --test tools/community-*.test.cjs tools/z-*.test.cjs tools/zdraw.test.cjs tools/zmath.test.cjs tools/mining-provenance.test.cjs tools/extended-languages.test.cjs
+
+  native:
+    needs: sources
+    name: ${{ matrix.label }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: macOS ARM64 tests and package, platform: macos-arm64, runner: macos-15, target: aarch64-apple-darwin}
+          - {label: macOS Intel tests and package, platform: macos-intel, runner: macos-15-intel, target: x86_64-apple-darwin}
+    env:
+      TARGET: ${{ matrix.target }}
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      PLATFORM: ${{ matrix.platform }}
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_BUILD_JOBS: '3'
+      RUSTFLAGS: '--cfg curve25519_dalek_backend="serial"'
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    defaults:
+      run:
+        working-directory: v015
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.sources.outputs.sha }}
+          persist-credentials: false
+          path: checked
+      - name: Extract tracked sources into a clean build directory
+        working-directory: .
+        run: |
+          set -euo pipefail
+          git -C checked archive HEAD v015 | tar -xf -
+          test -f v015/zecnero-wallet-gui/src-tauri/Cargo.toml
+          echo 'MACOSX_DEPLOYMENT_TARGET=11.0' >> "$GITHUB_ENV"
+          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+      - name: Fetch pinned desktop IPFS
+        run: python3 -I -B zecnero-wallet-gui/tools/fetch-kubo.py "$TARGET" "$RUNNER_TEMP/kubo-download"
+      - name: Verify the upstream source job and import the matching macOS full node
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NODE_RUN: '51505677875'
+          NODE_HEAD: '2ae5cf4e2a61a0f18007473ede5494a4df6ae04f'
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          for i in {1..90}; do
+            gh api "$api/runs/$NODE_RUN" > "$RUNNER_TEMP/run.json"
+            jq -e --arg sha "$NODE_HEAD" '.head_sha==$sha and .head_repository.full_name=="wqy2706113/zecmail" and .event=="push" and .path==".github/workflows/full-node-015.yml" and .actor.login=="wqy2706113"' "$RUNNER_TEMP/run.json"
+            if jq -e '.status=="completed"' "$RUNNER_TEMP/run.json"; then break; fi
+            sleep 45
+          done
+          jq -e '.conclusion=="success"' "$RUNNER_TEMP/run.json"
+          gh api "$api/runs/$NODE_RUN/artifacts" | jq -e --arg name "full-node-$PLATFORM" --arg sha "$NODE_HEAD" '[.artifacts[] | select(.name==$name and (.expired|not) and .workflow_run.head_sha==$sha)] | if length==1 then .[0] else error("missing or ambiguous build") end' > "$RUNNER_TEMP/input.json"
+          id="$(jq -r .id "$RUNNER_TEMP/input.json")"
+          digest="$(jq -r .digest "$RUNNER_TEMP/input.json")"
+          [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          gh api "$api/artifacts/$id/zip" > "$RUNNER_TEMP/node.zip"
+          echo "${digest#sha256:}  $RUNNER_TEMP/node.zip" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/from-ci"
+          unzip -q "$RUNNER_TEMP/node.zip" zecnerod zecnerod.sha256 -d "$RUNNER_TEMP/from-ci"
+          python3 -I -B release-desktop/node/prepare.py "$PLATFORM" --import-binary "$RUNNER_TEMP/from-ci/zecnerod" --out "$RUNNER_TEMP/zecnerod"
+      - name: Set up Rust
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET" --no-self-update
+          rustc -vV
+      - name: Offline wallet and desktop command tests
+        run: |
+          set -euo pipefail
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet/Cargo.toml --lib -- --test-threads=2
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features embedded-node,bundled-kubo --bin zecnero-wallet-gui -- --test-threads=2
+          cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features embedded-node,bundled-kubo --test orchard_treasury
+          isolated=(cargo test --release --locked --target "$TARGET" --manifest-path zecnero-wallet-gui/src-tauri/Cargo.toml --features embedded-node,bundled-kubo --bin zecnero-wallet-gui -- --ignored --test-threads=1)
+          "${isolated[@]}" managed_ipfs_roundtrip image_sharing_ipc | tee "$RUNNER_TEMP/images.log"
+          grep -Fq '2 passed; 0 failed' "$RUNNER_TEMP/images.log"
+          # Wait for both loopback ports before starting the isolated regtest node.
+          python3 -I -B - <<'PY'
+          import errno, socket, time
+          deadline = time.monotonic() + 120
+          while True:
+              try:
+                  with socket.socket() as rpc, socket.socket() as p2p:
+                      rpc.bind(("127.0.0.1", 39732))
+                      p2p.bind(("127.0.0.1", 39733))
+                  break
+              except OSError as exc:
+                  if exc.errno != errno.EADDRINUSE or time.monotonic() >= deadline:
+                      raise
+                  print("Waiting for both loopback regtest ports to become free", flush=True)
+                  time.sleep(2)
+          PY
+          "${isolated[@]}" managed_full_node_roundtrip | tee "$RUNNER_TEMP/regtest.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/regtest.log"
+      - name: Package and verify the standard desktop app
+        run: |
+          set -euo pipefail
+          python3 -B release-desktop/package.py "$PLATFORM" --out "$PWD/dist"
+          stem="dist/Zecmail-Masquerade-0.1.5-$PLATFORM"
+          mkdir -p "$RUNNER_TEMP/mac-check"
+          hdiutil attach "$stem.dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mac-check"
+          trap 'hdiutil detach "$RUNNER_TEMP/mac-check"' EXIT
+          app="$RUNNER_TEMP/mac-check/Zecmail Masquerade.app"
+          plist="$app/Contents/Info.plist"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = app.zecmail.masquerade.desktop
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = 0.1.5
+          test "$(plutil -extract CFBundleDisplayName raw "$plist")" = 'Zecmail Masquerade'
+          arch=arm64
+          if [ "$PLATFORM" = macos-intel ]; then arch=x86_64; fi
+          test "$(lipo -archs "$app/Contents/MacOS/Zecmail Masquerade")" = "$arch"
+          unzip -tq "$stem.app.zip" > /dev/null
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bundle-${{ matrix.platform }}
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+          path: |
+            v015/dist/*.app.zip
+            v015/dist/*.dmg

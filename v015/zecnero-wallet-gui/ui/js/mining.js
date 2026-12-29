@@ -3,6 +3,19 @@
 const $=id=>document.getElementById(id), $$=s=>Array.from(document.querySelectorAll(s));
 const dict={
  ...MiningProcess.labels,
+lastStopTitle:['上次停止原因','최근 중지 사유','Last stop'],
+stopPrivacy:['本机仅记录原因和时间，不含私密信息。','사유와 시각만 이 기기에 저장하며 개인 정보는 포함하지 않습니다.','Only the reason and time are saved on this Mac. No private data is recorded.'],
+macSession:['最小化窗口后仍会挖矿。锁定钱包或退出应用会停止挖矿。','창을 최소화해도 채굴이 계속됩니다. 지갑을 잠그거나 앱을 종료하면 채굴이 중지됩니다.','Mining continues when you minimize the window. Locking the wallet or quitting the app stops mining.'],
+stop_manual:['已手动停止','직접 중지함','Stopped manually'],
+stop_wallet_locked:['钱包已锁定','지갑 잠김','Wallet locked'],
+stop_network_changed:['已切换钱包网络','지갑 네트워크 변경됨','Wallet network changed'],
+stop_wallet_changed:['已切换钱包','지갑 변경됨','Wallet changed'],
+stop_app_exit:['已退出应用','앱 종료됨','App closed'],
+stop_engine_exit:['挖矿进程已退出','채굴 프로세스 종료됨','Miner process exited'],
+stop_telemetry_lost:['与挖矿进程的通信中断','채굴 프로세스와 통신이 끊김','Lost contact with the miner'],
+stop_unexpected_algorithm:['挖矿任务的算法不符合要求','채굴 작업의 알고리즘 불일치','Unexpected mining algorithm'],
+stop_launch_failed:['挖矿组件启动失败','채굴기 시작 실패','Miner failed to start'],
+stop_interrupted:['上次挖矿意外中断','이전 채굴 세션이 중단됨','Mining session interrupted'],
 Wallet:['钱包','지갑'],Inbox:['收件箱','받은 편지함'],Compose:['写邮件','편지 쓰기'],Contacts:['联系人','연락처'],Community:['社区','커뮤니티'],Mining:['挖矿','채굴'],Settings:['设置','설정'],'Lock wallet':['锁定钱包','지갑 잠금'],
 Worker:['矿工名','작업자'],Uptime:['运行时长','가동 시간'],Hashrate:['实时算力','해시레이트'],Accepted:['接受份额','승인된 셰어'],Rejected:['拒绝份额','거부된 셰어'],Jobs:['收到任务','작업 수'],'CPU threads':['CPU 线程','CPU 스레드'],
 'Mining process':['挖矿过程','채굴 과정'],illustration:['运行状态驱动的示意图','상태 기반 시각화','Status visualization'],'RandomX VM':['随机程序','가상 머신'],Scratchpad:['内存读写','메모리 접근'],'Target check':['目标校验','목표 확인'],
@@ -219,6 +232,7 @@ $('action').onclick=async()=>{
      if(i.mode==='solo')content.append(node('p',t('soloHint')));
    }
    content.append(node('p',t(demo?'demo':local?'bridgePower':'disclosure'),'warn'));
+   if(!demo&&state.native_session===true)content.append(node('p',t('macSession')));
    modal.showModal();modal.scrollTop=0;
  }catch(e){error(e);}finally{busy=false;update();}
 };
@@ -265,7 +279,26 @@ function trend(history){
   fill.addColorStop(0,'#ff96284a');fill.addColorStop(1,'#ff962800');ctx.fillStyle=fill;ctx.fill();
  }
 }
+// Only display known reason tokens. Never render arbitrary process or pool text.
+let drawnStop;
+function paintLastStop(stop){
+ if(demo||state.native_session!==true)return;
+ const box=$('lastStop');
+ if(!Number.isSafeInteger(stop?.at)||stop.at<=0||stop.at>8640000000000){
+   box.hidden=true;drawnStop=undefined;return;
+ }
+ const key='stop_'+stop.reason;
+ const reason=Object.hasOwn(dict,key)?key:'stop_interrupted';
+ const signature=[language,reason,stop.at].join('/');
+ if(signature===drawnStop)return;
+ const at=new Date(stop.at*1000);
+ label('stopReason',t(reason));
+ $('stopTime').dateTime=at.toISOString();
+ label('stopTime',at.toLocaleString(language,{dateStyle:'short',timeStyle:'medium'}));
+ box.hidden=false;drawnStop=signature;
+}
 function paint(s){
+ paintLastStop(s.last_stop);
  const was=running;
  const refreshControls=was!==!!s.running||s.phase!==last.phase||s.threads!==last.threads;
  last=s;running=!!s.running;
@@ -345,6 +378,8 @@ init().then(()=>{
    // Keep native session liveness checks even when the window is minimized.
    // A hidden dashboard needs no history, reward list or canvas updates.
    if(document.hidden&&!demo){
+     // macOS owns the worker independently. Resume status polling on visibility.
+     if(state.native_session===true)return;
      timer=setInterval(async()=>{
        if(running&&!busy&&!polling){
          try{if(!await apiCall('heartbeat'))await poll();}catch{ /* native watchdog still applies */ }

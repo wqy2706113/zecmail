@@ -10,6 +10,27 @@ mod engine;
 #[cfg(desktop)]
 mod package;
 
+#[cfg(target_os = "macos")]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LastStop {
+    pub reason: String,
+    pub at: u64,
+}
+#[cfg(target_os = "macos")]
+impl LastStop {
+    fn new(reason: &str) -> Self {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        Self {
+            reason: reason.to_owned(),
+            at: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn mining(
     app: State<'_, AppState>,
@@ -38,6 +59,8 @@ pub async fn mining(
 pub(crate) use desktop::{shutdown, Session};
 #[cfg(desktop)]
 mod desktop {
+    #[cfg(target_os = "macos")]
+    mod native;
     use super::super::{lock, status};
     use super::{config, cpu, engine, package, AppState};
     use serde::Deserialize;
@@ -56,6 +79,8 @@ mod desktop {
         live: Option<config::Plan>,
         heartbeat: Option<Instant>,
         generation: u64,
+        #[cfg(target_os = "macos")]
+        native: native::Supervisor,
     }
     struct Review {
         id: String,
@@ -64,9 +89,26 @@ mod desktop {
         plan: config::Plan,
     }
     impl Session {
-        pub(crate) fn close(&mut self) {
+        fn snapshot(&mut self) -> engine::Snapshot {
+            let data = self.engine.snapshot();
+            #[cfg(target_os = "macos")]
+            let data = self.native.observe(data);
+            data
+        }
+        fn stop(&mut self, _reason: &'static str) -> Result<(), String> {
             self.pending = None;
-            if self.engine.stop().is_ok() {
+            self.engine.stop()?;
+            #[cfg(target_os = "macos")]
+            self.native
+                .finish(self.engine.snapshot().last_stop, _reason);
+            self.heartbeat = None;
+            Ok(())
+        }
+        pub(crate) fn close(&mut self) {
+            self.close_for("interrupted");
+        }
+        pub(crate) fn close_for(&mut self, reason: &'static str) {
+            if self.stop(reason).is_ok() {
                 self.live = None;
                 self.heartbeat = None;
                 self.generation = self.generation.wrapping_add(1);
@@ -85,7 +127,12 @@ mod desktop {
         }
     }
     pub(crate) fn shutdown(app: &AppState) {
-        lock(&app.mining).close();
+        let mut m = lock(&app.mining);
+        #[cfg(target_os = "macos")]
+        {
+            m.native.exiting = true;
+        }
+        m.close_for("app_exit");
     }
 
     #[derive(Deserialize)]
@@ -110,18 +157,34 @@ mod desktop {
         }
         Ok(())
     }
-    // Stop if the UI disappears or stalls even if a process retains the wallet.
+    // On Mac the main window owns the session, not its suspendable WebKit timers.
+    // One native observer per generation. It can stop, but never start a child.
     fn monitor(app: &AppState, generation: u64) -> Result<(), String> {
         let weak = Arc::downgrade(app);
+        #[cfg(target_os = "macos")]
+        let epoch = app.mail_epoch.load(Ordering::SeqCst);
         std::thread::Builder::new()
             .name("mining-session".into())
             .spawn(move || loop {
-                std::thread::sleep(Duration::from_secs(10));
+                std::thread::sleep(Duration::from_secs(if cfg!(target_os = "macos") {
+                    2
+                } else {
+                    10
+                }));
                 let Some(app) = weak.upgrade() else { break };
                 let mut m = lock(&app.mining);
-                if m.generation != generation || !m.engine.snapshot().running {
+                if m.generation != generation || !m.snapshot().running {
                     break;
                 }
+                #[cfg(target_os = "macos")]
+                if let Some(reason) = native::stop_reason(
+                    m.native.exiting,
+                    app.unlocked.load(Ordering::SeqCst),
+                    app.mail_epoch.load(Ordering::SeqCst) == epoch,
+                ) {
+                    m.close_for(reason);
+                }
+                #[cfg(not(target_os = "macos"))]
                 if m.heartbeat
                     .is_none_or(|t| t.elapsed() > Duration::from_secs(130))
                 {
@@ -147,19 +210,22 @@ mod desktop {
             return Ok(json!(true));
         }
         let mut m = lock(&app.mining);
+        #[cfg(target_os = "macos")]
+        if m.native.exiting && !matches!(cmd, Request::Stop) {
+            return Err("locked".into());
+        }
         match cmd {
             Request::Stop => {
-                m.pending = None;
-                m.engine.stop()?;
-                m.heartbeat = None;
-                Ok(json!(m.engine.snapshot()))
+                m.stop("manual")?;
+                Ok(json!(m.snapshot()))
             }
             Request::Cancel => {
                 m.pending = None;
                 Ok(json!(true))
             }
             Request::Heartbeat => {
-                let running = m.engine.snapshot().running;
+                let running = m.snapshot().running;
+                #[cfg(not(target_os = "macos"))]
                 if running {
                     m.heartbeat = Some(Instant::now());
                 }
@@ -167,20 +233,25 @@ mod desktop {
             }
             Request::Init => {
                 eligible(app)?;
+                #[cfg(target_os = "macos")]
+                m.native.load(&app.config_dir);
                 let cpu_model = cpu::model();
                 let component = package::locate(&app.config_dir).err();
                 let v = lock(&app.view);
                 let pools: Value = serde_json::from_str(config::CATALOG).map_err(|_| "catalog")?;
+                let snapshot = m.snapshot();
                 Ok(
                     json!({"ua":v.u_address,"ta":v.t_address,"cpu_model":cpu_model,"tiers":config::threads(),"pools":pools,
-                    "package":package::package(),"component":component,"live":m.live,"snapshot":m.engine.snapshot()}),
+                    "package":package::package(),"component":component,"live":m.live,"snapshot":snapshot,
+                    "native_session":cfg!(target_os = "macos")}),
                 )
             }
             Request::Status => {
                 if !app.unlocked.load(Ordering::SeqCst) {
                     return Err("locked".into());
                 }
-                let data = m.engine.snapshot();
+                let data = m.snapshot();
+                #[cfg(not(target_os = "macos"))]
                 if data.running {
                     m.heartbeat = Some(Instant::now());
                 }
@@ -199,7 +270,7 @@ mod desktop {
             Request::Review { input } => {
                 eligible(app)?;
                 m.pending = None;
-                if m.engine.snapshot().running {
+                if m.snapshot().running {
                     return Err("running".into());
                 }
                 let v = lock(&app.view);
@@ -220,7 +291,7 @@ mod desktop {
                 if !confirmed || cfg!(test) {
                     return Err("denied".into());
                 }
-                if m.engine.snapshot().running {
+                if m.snapshot().running {
                     return Err("running".into());
                 }
                 let (exe, _verified_file) = package::locate(&app.config_dir)?;
@@ -239,15 +310,28 @@ mod desktop {
                     let _ = fs::remove_dir(&dir);
                     return Err(e);
                 }
-                m.engine.start(&exe, &file)?;
+                #[cfg(target_os = "macos")]
+                m.native.load(&app.config_dir);
+                if let Err(e) = m.engine.start(&exe, &file) {
+                    #[cfg(target_os = "macos")]
+                    m.native.record(super::LastStop::new("launch_failed"));
+                    return Err(e.into());
+                }
                 m.generation = m.generation.wrapping_add(1);
-                m.heartbeat = Some(Instant::now());
+                #[cfg(target_os = "macos")]
+                {
+                    m.native.active = true;
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    m.heartbeat = Some(Instant::now());
+                }
                 if let Err(e) = monitor(app, m.generation) {
-                    m.close();
+                    m.close_for("launch_failed");
                     return Err(e);
                 }
                 m.live = Some(plan);
-                Ok(json!(m.engine.snapshot()))
+                Ok(json!(m.snapshot()))
             }
             Request::Install { .. } => Err("denied".into()),
         }
@@ -256,6 +340,48 @@ mod desktop {
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn mac_native_child_survives_webview_silence_and_honors_stop_paths() {
+            let root = std::env::temp_dir().join(nonce());
+            package::private_dir(&root).unwrap();
+            let app = crate::commands::App::with_wallet_dir(root.clone(), None);
+            app.unlocked.store(true, Ordering::SeqCst);
+            for reason in ["manual", "wallet_locked", "network_changed", "app_exit"] {
+                let dir = root.join(nonce());
+                package::private_dir(&dir).unwrap();
+                let marker = dir.join("inert");
+                fs::write(&marker, b"test").unwrap();
+                {
+                    let mut m = lock(&app.mining);
+                    m.native.load(&root);
+                    m.engine.inert_session(marker.clone());
+                    m.native.active = true;
+                    m.generation += 1;
+                    assert!(m.heartbeat.is_none());
+                    monitor(&app, m.generation).unwrap();
+                }
+                if reason == "manual" {
+                    // No status, heartbeat, WebView or keyboard input for longer
+                    // than the former 130 s limit plus a full monitor interval.
+                    std::thread::sleep(Duration::from_secs(145));
+                    assert!(lock(&app.mining).snapshot().running);
+                    handle(&app, json!({"op":"stop"})).unwrap();
+                } else if reason == "app_exit" {
+                    shutdown(&app);
+                } else {
+                    app.set_wallet_for(None, reason).unwrap();
+                    app.unlocked.store(true, Ordering::SeqCst);
+                }
+                let data = lock(&app.mining).snapshot();
+                assert!(!data.running && !marker.exists());
+                assert_eq!(data.last_stop.unwrap().reason, reason);
+            }
+            shutdown(&app);
+            drop(app);
+            fs::remove_file(root.join("mining-last-stop.json")).unwrap();
+            let _ = fs::remove_dir(root);
+        }
         fn pending() -> Session {
             let p = zecnero_wallet::keys::encode_p2pkh(Network::Mainnet, &[11; 20]);
             let plan = config::review(
