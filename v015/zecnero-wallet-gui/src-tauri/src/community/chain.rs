@@ -105,6 +105,11 @@ pub(super) struct Index {
     market_version: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) read_through: Option<u32>,
+    // Local to the encrypted index. Older clients ignore unknown index
+    // fields, but reject unknown fields in the account vault.
+    #[cfg(all(windows, feature = "bundled-kubo"))]
+    #[serde(default)]
+    pub(super) no_auto_share: bool,
 }
 impl Index {
     // Older readers skipped v2 events. They also strip this version field on

@@ -1,6 +1,8 @@
 //! Tauri boundary. Only opaque order identifiers, funding commitments
 //! and deadlines enter the encrypted wallet for V2 protection. The only
 //! permitted public link to mail is an explicitly selected signed public card.
+#[cfg(all(windows, feature = "bundled-kubo"))]
+mod autoshare;
 mod chain;
 mod circles;
 mod history;
@@ -49,6 +51,10 @@ pub(super) struct Session {
     history: Mutex<history::Progress>,
     peer_hint: Mutex<Option<peers::Hint>>,
     ipfs: Mutex<Option<ipfs::Node>>,
+    #[cfg(all(windows, feature = "bundled-kubo"))]
+    share_worker: Mutex<std::sync::Weak<autoshare::Worker>>,
+    #[cfg(all(test, windows, feature = "bundled-kubo"))]
+    shared_pairs: std::sync::atomic::AtomicUsize,
     starting: AtomicBool,
     saving: AtomicBool,
 }
@@ -334,6 +340,8 @@ pub(crate) enum Request {
         gateway: String,
         personalized: bool,
         auto_media: bool,
+        #[cfg(all(windows, feature = "bundled-kubo"))]
+        auto_share_public: Option<bool>,
     },
 }
 
@@ -456,7 +464,12 @@ impl Vault {
                 }
             }
         }
+        #[cfg(all(windows, feature = "bundled-kubo"))]
+        let sharing = Some(!self.chain.no_auto_share);
+        #[cfg(not(all(windows, feature = "bundled-kubo")))]
+        let sharing: Option<bool> = None;
         json!({"me":self.me,"network":self.network,"events":events,"saved":d.saved,"blocked":d.blocked,
+               "auto_share_public":sharing,
                "chain_heights":heights,"promotions":promotion::summary(self),
                "community_unread":self.unread_count(),
                "treasury_admin":cfg!(feature = "treasury-admin"),
@@ -555,6 +568,8 @@ impl Vault {
     fn update(&mut self, req: Request) -> Result<(), String> {
         let mut d = self.data.clone();
         let mut change_mode = None;
+        #[cfg(all(windows, feature = "bundled-kubo"))]
+        let mut change_sharing = None;
         match req {
             Request::Publish {
                 kind,
@@ -595,6 +610,8 @@ impl Vault {
                 gateway,
                 personalized,
                 auto_media,
+                #[cfg(all(windows, feature = "bundled-kubo"))]
+                auto_share_public,
             } => {
                 if relays.len() > 6 || filters.len() > 32 || filters.iter().any(|v| v.len() > 96) {
                     return Err("Too many relays or filters".into());
@@ -618,6 +635,10 @@ impl Vault {
                 d.personalized = personalized;
                 d.auto_media = auto_media;
                 change_mode = chain.filter(|enabled| *enabled != self.chain.enabled);
+                #[cfg(all(windows, feature = "bundled-kubo"))]
+                {
+                    change_sharing = auto_share_public.filter(|on| *on == self.chain.no_auto_share);
+                }
                 self.quote.take();
                 self.generation = rand::random();
             }
@@ -625,10 +646,21 @@ impl Vault {
         }
         self.save(&d)?;
         self.data = d;
-        if let Some(enabled) = change_mode {
-            self.chain.enabled = enabled;
+        #[cfg(not(all(windows, feature = "bundled-kubo")))]
+        let change_sharing: Option<bool> = None;
+        if change_mode.is_some() || change_sharing.is_some() {
+            let previous = self.chain.enabled;
+            self.chain.enabled = change_mode.unwrap_or(previous);
+            #[cfg(all(windows, feature = "bundled-kubo"))]
+            if let Some(enabled) = change_sharing {
+                self.chain.no_auto_share = !enabled;
+            }
             if let Err(e) = self.save_index(&self.chain) {
-                self.chain.enabled = !enabled;
+                self.chain.enabled = previous;
+                #[cfg(all(windows, feature = "bundled-kubo"))]
+                if let Some(enabled) = change_sharing {
+                    self.chain.no_auto_share = enabled;
+                }
                 return Err(e);
             }
         }
@@ -710,7 +742,8 @@ pub(super) fn run(app: &App, mut req: Request) -> Result<Value, String> {
     match req {
         Request::Status => {
             return Ok(
-                json!({"exists":path.try_exists().map_err(|_|"Community storage unavailable")?,"network":network}),
+                json!({"exists":path.try_exists().map_err(|_|"Community storage unavailable")?,"network":network,
+                    "supports_auto_share_public":cfg!(all(windows, feature="bundled-kubo"))}),
             )
         }
         Request::PrivateInline {
@@ -1336,9 +1369,15 @@ pub(crate) async fn community(app: State<'_, AppState>, req: Request) -> Result<
                 | Request::Sync
                 | Request::ZHistory
         );
+        #[cfg(all(windows, feature = "bundled-kubo"))]
+        let share = check || matches!(&req, Request::IpfsStart {..} | Request::IpfsAuto);
         let result = run(app, req)?;
         if check {
             history::start(app);
+        }
+        #[cfg(all(windows, feature = "bundled-kubo"))]
+        if share {
+            autoshare::start(app);
         }
         Ok(result)
     })

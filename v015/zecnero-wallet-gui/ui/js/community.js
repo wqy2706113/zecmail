@@ -738,6 +738,20 @@
     const personal = check('Personalized recommendations', state.personalized);
     const promotions = ZPromotions.preference();
     const auto = check('Allow automatic image downloads via the active IPFS node or gateway', state.auto_media);
+    // Only builds with the native public image provider expose this preference.
+    const share = typeof state.auto_share_public === 'boolean'
+      ? check('Temporarily share images from recent public posts via built-in IPFS', state.auto_share_public)
+      : null;
+    const mediaFields = [auto.label];
+    if (share) {
+      const hint = el('small', '', t('Requires automatic downloads. While Wallet and Community are unlocked, the built-in node downloads and shares images from confirmed posts. This does not pin images or share private attachments.'));
+      hint.id = 'public-image-sharing-help';
+      share.box.setAttribute('aria-describedby', hint.id);
+      const updateSharing = () => { share.box.disabled = !auto.box.checked; };
+      auto.box.addEventListener('change', updateSharing);
+      updateSharing();
+      mediaFields.push(el('section', '', share.label, hint));
+    }
     const muted = el('section');
     const relayFields = el('section', 'fields',
       el('label', '', t('Relays') + ' · 0–6', relays),
@@ -753,7 +767,7 @@
       relayFields,
       ipfs.manualFields(kubo, gateway),
       el('small', 'muted', t('Relays and gateways can see your IP. A gateway also sees the requested CIDs.')),
-      auto.label, personal.label, promotions.label,
+      ...mediaFields, personal.label, promotions.label,
       el('label', '', t('Muted words, one per line'), filters), muted);
     const dlg = dialog(t('Community settings'), section);
     for (const target of state.blocked) {
@@ -775,7 +789,8 @@
       const switching = Boolean(state.chain) !== useChain;
       await change('configure', {
         chain: useChain, relays: urls, kubo: kubo.value.trim(), gateway: gateway.value.trim(),
-        personalized: personal.box.checked, auto_media: auto.box.checked, filters: lines(filters)
+        personalized: personal.box.checked, auto_media: auto.box.checked, filters: lines(filters),
+        ...(share && typeof state.auto_share_public === 'boolean' ? { auto_share_public: share.box.checked } : {})
       });
       ZPromotions.hidePromotions(promotions.box.checked);
       dlg.close();
@@ -1175,7 +1190,7 @@
     nav();
     const app = await api('app_state');
     if (!app.unlocked || app.needsBackup) return go('index.html');
-    const { exists, network } = await ipc('status');
+    const { exists, network, supports_auto_share_public } = await ipc('status');
     $('network').textContent = network;
     try {
       enter(await ipc('snapshot'));
@@ -1189,7 +1204,9 @@
     if (!exists) $('gate-text').textContent += ' ' + t('This creates a separate community account. To keep an existing Z Identity, restore a complete backup on a fresh profile.');
     $('again').hidden = exists;
     $('confirm-password').required = !exists;
-    $('gate-text').textContent += ' ' + t('Desktop IPFS can share pinned images while Community is unlocked. Public image requests may reveal your IP address and the requested CID. Manage sharing and downloads in Community settings.');
+    $('gate-text').textContent += ' ' + t(supports_auto_share_public === true
+      ? 'When Wallet and Community are unlocked, built-in IPFS can share pinned images. By default it also downloads and temporarily shares images from recent public posts. Peers may see your IP address and image CIDs. Manage sharing in Community settings.'
+      : 'Desktop IPFS can share pinned images while Community is unlocked. Public image requests may reveal your IP address and the requested CID. Manage sharing and downloads in Community settings.');
     $('open').textContent = t(exists ? 'Unlock community' : 'Create a social identity');
     handle($('gate-form'), 'submit', async e => {
       e.preventDefault();

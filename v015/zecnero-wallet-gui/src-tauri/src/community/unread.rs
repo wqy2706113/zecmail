@@ -25,7 +25,7 @@ fn caption(e: &Event) -> &str {
 
 // A reply to a hidden, deleted or still missing parent is not visible.
 // Cache ancestry decisions and reject cycles without recursing.
-fn visible_thread<'a>(
+pub(super) fn visible_thread<'a>(
     mut id: &'a str,
     rows: &HashMap<&'a str, &'a Event>,
     cache: &mut HashMap<&'a str, bool>,
@@ -68,6 +68,18 @@ impl Vault {
         if candidates().next().is_none() {
             return 0;
         }
+        let rows = self.visible_posts();
+        let mut cache = HashMap::new();
+        candidates()
+            .filter(|r| visible_thread(&r.event.id, &rows, &mut cache))
+            .take(99)
+            .count() as u8
+    }
+
+    // The background public image reader follows the same visibility
+    // rules as the unread badge, including mute words and removed parents.
+    pub(super) fn visible_posts(&self) -> HashMap<&str, &Event> {
+        let index = &self.chain;
         let d = &self.data;
         let deleted: HashSet<_> = index
             .entries
@@ -81,7 +93,7 @@ impl Vault {
             .map(|k| k.trim().to_lowercase())
             .filter(|k| !k.is_empty())
             .collect();
-        let rows: HashMap<_, _> = index
+        index
             .entries
             .iter()
             .filter(|r| r.height.is_some())
@@ -106,12 +118,7 @@ impl Vault {
                 }
                 Some((e.id.as_str(), e))
             })
-            .collect();
-        let mut cache = HashMap::new();
-        candidates()
-            .filter(|r| visible_thread(&r.event.id, &rows, &mut cache))
-            .take(99)
-            .count() as u8
+            .collect()
     }
 
     pub(super) fn unread_status(&self) -> Value {

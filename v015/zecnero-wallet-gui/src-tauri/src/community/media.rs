@@ -108,7 +108,7 @@ impl Backend {
         Ok(self.authorize(req))
     }
 
-    fn pin(&self, bytes: &[u8]) -> Result<String, String> {
+    fn put(&self, bytes: &[u8], pin: bool) -> Result<String, String> {
         let cid = raw_cid(bytes);
         let boundary = format!("zecmail-{:032x}", rand::random::<u128>());
         let mut body = format!(
@@ -117,7 +117,7 @@ impl Backend {
         body.extend_from_slice(bytes);
         body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
         let req = self
-            .rpc("block/put?cid-codec=raw&mhtype=sha2-256&pin=true")?
+            .rpc(&format!("block/put?cid-codec=raw&mhtype=sha2-256&pin={pin}"))?
             .set(
                 "Content-Type",
                 &format!("multipart/form-data; boundary={boundary}"),
@@ -128,6 +128,11 @@ impl Backend {
         if reply["Key"] != cid || reply["Size"].as_u64() != Some(bytes.len() as u64) {
             return Err("Kubo returned an unexpected CID or length.".into());
         }
+        Ok(cid)
+    }
+
+    fn pin(&self, bytes: &[u8]) -> Result<String, String> {
+        let cid = self.put(bytes, true)?;
         let check = self
             .rpc(&format!("pin/ls?arg={cid}&type=recursive"))?
             .call();
@@ -466,6 +471,46 @@ impl Backend {
             );
         }
         Ok(blocks)
+    }
+
+    /// Only the native Windows reader calls this. Cached display copies can
+    /// outlive a Kubo repository, so put the exact checked blocks back into
+    /// the managed node before announcing. Never add or remove a pin.
+    #[cfg(all(windows, feature = "bundled-kubo"))]
+    pub(super) fn share_temporarily(
+        &self,
+        cache: &Path,
+        media: &Media,
+        allowed: impl Fn() -> bool,
+    ) -> Result<(), String> {
+        let check = || {
+            if self.is_managed() && allowed() {
+                Ok(())
+            } else {
+                Err("Public image sharing paused.")
+            }
+        };
+        if !validate_cid(&media.cid) || !validate_cid(&media.thumb) {
+            return Err("Invalid media CID.".into());
+        }
+        let mut blocks = Vec::with_capacity(2);
+        let mut ids = vec![&media.cid];
+        if media.thumb != media.cid {
+            ids.push(&media.thumb);
+        }
+        for cid in ids {
+            check()?;
+            let (bytes, _) = self.verified_block(cache, cid, Duration::from_secs(8))?;
+            blocks.push(bytes);
+        }
+        // Validate both the full picture and thumbnail before publishing either.
+        for bytes in blocks {
+            check()?;
+            let cid = self.put(&bytes, false)?;
+            check()?;
+            self.announce_public(&cid)?;
+        }
+        Ok(())
     }
 
     /// Validate the entire pair before the first write. A Kubo error on the

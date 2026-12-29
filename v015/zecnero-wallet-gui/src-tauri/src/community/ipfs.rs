@@ -18,6 +18,17 @@ pub(super) struct Backend {
 }
 
 impl Backend {
+    #[cfg(all(windows, feature = "bundled-kubo"))]
+    pub(super) fn is_managed(&self) -> bool {
+        self.gateway.is_none() && self.authorization.is_some()
+    }
+    #[cfg(all(windows, feature = "bundled-kubo"))]
+    pub(super) fn same_managed_node(&self, other: &Self) -> bool {
+        self.is_managed()
+            && other.is_managed()
+            && self.authorization == other.authorization
+            && self.kubo == other.kubo
+    }
     pub(super) fn manual(kubo: &str, gateway: &str) -> Self {
         Self {
             kubo: kubo.into(),
