@@ -17,7 +17,7 @@ window.communityIPFS = function ({ ipc, el, button, icon, dialog, confirmAction,
     const running = status?.running;
     const stopped = status?.stopped;
     const locked = Boolean(!status || running || stopped || transition);
-    const label = t(transition || (running ? 'Running' : stopped ? 'Stopped unexpectedly' :
+    const label = t(transition || (running ? 'Running' : status?.busy ? 'Repository busy' : stopped ? 'Stopped unexpectedly' :
       status ? 'Off' : reading ? 'Loading…' : 'Unavailable'));
     for (const trigger of document.querySelectorAll('.ipfs-trigger')) {
       trigger.classList.toggle('is-running', Boolean(running));
@@ -34,7 +34,8 @@ window.communityIPFS = function ({ ipc, el, button, icon, dialog, confirmAction,
       panel.classList.toggle('is-running', Boolean(running));
       panel.querySelector('.ipfs-value').textContent = label;
       panel.querySelector('.ipfs-sharing').textContent = status?.supported ? t(schedule) + ' ' + t(online) : t(readOnly);
-      panel.querySelector('.ipfs-description').textContent = t(stopped ?
+      panel.querySelector('.ipfs-description').textContent = t(status?.busy ?
+        'IPFS repository busy. Retry after the other node exits.' : stopped ?
         'Built-in IPFS stopped. Start it again to continue.' : status && !status.supported ?
         'Built-in IPFS is not included in this build.' :
         'Share images from this device without setting up a service. Connect to the internet to fetch images from other people.');
@@ -62,7 +63,7 @@ window.communityIPFS = function ({ ipc, el, button, icon, dialog, confirmAction,
 
   async function openSession() {
     const current = await refresh();
-    if (!current.supported || !current.autostart || current.running || current.stopped) return;
+    if (current.busy || !current.supported || !current.autostart || current.running || current.stopped) return;
     if (current.starting) {
       // Reopening the WebView must never launch a second provider.
       for (let n = 0; n < 26; n++) {
@@ -142,6 +143,7 @@ window.communityIPFS = function ({ ipc, el, button, icon, dialog, confirmAction,
   async function destination() {
     if (starting) await starting;
     const current = await refresh();
+    if (current.busy) throw Error(t('IPFS repository busy. Retry after the other node exits.'));
     if (current.stopped) throw Error(t('Built-in IPFS stopped. Start it again to continue.'));
     return current.running ? t('Built-in IPFS on this device') : t('External Kubo') + ' · ' + manualNode();
   }

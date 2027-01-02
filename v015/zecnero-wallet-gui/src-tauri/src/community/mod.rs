@@ -1063,6 +1063,10 @@ pub(super) fn run(app: &App, mut req: Request) -> Result<Value, String> {
             let mut node = lock(&session.ipfs);
             let running = node.as_mut().is_some_and(ipfs::Node::running);
             let mut result = ipfs::status(running);
+            #[cfg(all(target_os = "linux", feature = "bundled-kubo"))]
+            if !running {
+                result["busy"] = json!(ipfs::Node::occupied(&dir.join("ipfs-v1").join(network)));
+            }
             result["stopped"] = json!(node.is_some() && !running);
             result["autostart"] = json!(ipfs::automatic(&v.data) && network != "regtest");
             result["starting"] = json!(session.starting.load(Ordering::Acquire));

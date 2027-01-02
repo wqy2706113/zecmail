@@ -45,8 +45,10 @@ const ERROR: &str = "Could not start built-in IPFS. Check disk space and restart
 
 #[cfg(windows)]
 type Job = OwnedHandle;
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "linux")))]
 type Job = ();
+#[cfg(target_os = "linux")]
+type Job = std::sync::mpsc::Sender<()>;
 
 pub(in super::super) struct Node {
     pub(super) backend: Backend,
@@ -121,6 +123,68 @@ fn checked_image(root: &Path) -> io::Result<(PathBuf, File)> {
     Ok((exe, image))
 }
 
+// Linux delivers PDEATHSIG when the spawning *thread* exits. Keep that
+// thread alive for the lifetime of the child, even on a short-lived IPC worker.
+#[cfg(target_os = "linux")]
+fn supervised(mut cmd: Command) -> io::Result<(Child, Job)> {
+    use std::os::unix::process::CommandExt;
+    use std::sync::mpsc;
+    let (send, receive) = mpsc::sync_channel(0);
+    let (guard, released) = mpsc::channel();
+    let parent = std::process::id();
+    std::thread::Builder::new().spawn(move || {
+        // SAFETY: only raw system calls and errno access between fork and exec.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM, 0, 0, 0) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                if libc::getppid() as u32 != parent {
+                    return Err(io::Error::from_raw_os_error(libc::ECHILD));
+                }
+                Ok(())
+            });
+        }
+        let result = cmd.spawn();
+        drop(cmd);
+        if send.send(result).is_ok() {
+            let _ = released.recv();
+        }
+    })?;
+    let child = receive.recv().map_err(|_| io::Error::other("spawn failed"))??;
+    Ok((child, guard))
+}
+
+// A leftover file alone does not establish contention. Probe both Linux
+// advisory lock families without deleting the file or signalling a PID.
+#[cfg(target_os = "linux")]
+fn occupied(root: &Path) -> io::Result<bool> {
+    use std::os::fd::AsRawFd;
+    let file = match OpenOptions::new().read(true).write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(root.join("repo/repo.lock")) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("invalid repository lock"));
+    }
+    if let Err(e) = file.try_lock_exclusive() {
+        return if e.kind() == io::ErrorKind::WouldBlock { Ok(true) } else { Err(e) };
+    }
+    // SAFETY: initialized flock covering the whole file, valid descriptor.
+    unsafe {
+        let mut query: libc::flock = std::mem::zeroed();
+        query.l_type = libc::F_WRLCK as _;
+        query.l_whence = libc::SEEK_SET as _;
+        if libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut query) < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(query.l_type != libc::F_UNLCK as libc::c_short)
+    }
+}
+
 fn run(path: &Path, root: &Path, args: &[&str]) -> io::Result<(Child, Job)> {
     // KILL_ON_JOB_CLOSE also handles the WebView host exiting without destructors.
     // SAFETY: the job is unnamed, non-inheritable and owned by a single handle.
@@ -144,7 +208,7 @@ fn run(path: &Path, root: &Path, args: &[&str]) -> io::Result<(Child, Job)> {
         }
         job
     };
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "linux")))]
     let job = ();
     let mut cmd = Command::new(path);
     #[cfg(windows)]
@@ -178,7 +242,9 @@ fn run(path: &Path, root: &Path, args: &[&str]) -> io::Result<(Child, Job)> {
         cmd.env(key, root);
     }
     cmd.env("IPFS_PATH", root.join("repo"));
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
+    let (child, job) = supervised(cmd)?;
+    #[cfg(all(unix, not(target_os = "linux")))]
     let child = cmd.spawn()?;
     #[cfg(windows)]
     let mut child = cmd.spawn()?;
@@ -247,12 +313,23 @@ fn configure(c: &mut Value, port: u16, secret: &str) {
 }
 
 impl Node {
+    #[cfg(target_os = "linux")]
+    pub(in super::super) fn occupied(root: &Path) -> bool {
+        occupied(root).unwrap_or(true)
+    }
+
     pub(in super::super) fn running(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
     }
 
     pub(in super::super) fn start(root: &Path, active: impl Fn() -> bool) -> Result<Self, String> {
-        Self::spawn(root, active).map_err(|_| ERROR.to_string())
+        Self::spawn(root, active).map_err(|e| {
+            if e.kind() == io::ErrorKind::WouldBlock {
+                "IPFS repository busy. Retry after the other node exits.".to_string()
+            } else {
+                ERROR.to_string()
+            }
+        })
     }
 
     fn spawn(root: &Path, active: impl Fn() -> bool) -> io::Result<Self> {
@@ -270,6 +347,10 @@ impl Node {
             .truncate(false)
             .open(root.join("owned.lock"))?;
         lease.try_lock_exclusive()?;
+        #[cfg(target_os = "linux")]
+        if occupied(&root)? {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
         let (path, image) = checked_image(&root)?;
         let cfg = root.join("repo/config");
         if !cfg.try_exists()? {
@@ -353,6 +434,68 @@ mod tests {
     use super::*;
     use base64::{engine::general_purpose::STANDARD, Engine};
     use std::io::Cursor;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn repository_lock_tracks_ownership_without_removing_stale_files() {
+        use super::super::super::tests::Scratch;
+        let root = Scratch::new();
+        let repo = root.0.join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        let lock = repo.join("repo.lock");
+        assert!(!occupied(&root.0).unwrap());
+        fs::write(&lock, b"preserve").unwrap();
+        let owner = File::open(&lock).unwrap();
+        owner.try_lock_exclusive().unwrap();
+        assert!(Node::occupied(&root.0));
+        drop(owner);
+        assert!(!occupied(&root.0).unwrap());
+        assert_eq!(fs::read(lock).unwrap(), b"preserve");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn repository_lock_rejects_symlinks() {
+        use super::super::super::tests::Scratch;
+        let root = Scratch::new();
+        let repo = root.0.join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        let marker = root.0.join("marker");
+        let lock = repo.join("repo.lock");
+        fs::write(&marker, b"preserve").unwrap();
+        std::os::unix::fs::symlink(&marker, &lock).unwrap();
+        assert!(occupied(&root.0).is_err());
+        assert!(Node::occupied(&root.0));
+        assert!(lock.is_symlink());
+        assert_eq!(fs::read(marker).unwrap(), b"preserve");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn supervised_child_outlives_caller_until_guard_release() {
+        use std::os::unix::process::ExitStatusExt;
+        let (mut child, guard) = std::thread::spawn(|| {
+            let mut cmd = Command::new("sleep");
+            cmd.arg("10");
+            supervised(cmd).unwrap()
+        })
+        .join()
+        .unwrap();
+        sleep(Duration::from_millis(500));
+        assert!(child.try_wait().unwrap().is_none());
+        drop(guard);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert_eq!(status.signal(), Some(libc::SIGTERM));
+                return;
+            }
+            sleep(Duration::from_millis(20));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("child survived supervisor exit");
+    }
+
     impl crate::commands::community::Session {
         pub(crate) fn test_ipfs_connect(&self, other: &Self) {
             let from = self.ipfs.lock().unwrap();
